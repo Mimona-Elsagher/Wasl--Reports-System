@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" id="html-root">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+	<link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="apple-mobile-web-app-title" content="Wasl Reports">
+    <title>Wasl Academy</title>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --gold: #b4975a;
+            --dark-gold: #8e733f;
+            --cream: #fcfaf7;
+            --brown: #3d2c1d;
+        }
+        * { box-sizing: border-box; }
+        html, body { height: 100%; margin: 0; }
+        body {
+            font-family: 'Tajawal', 'Inter', sans-serif;
+            background: linear-gradient(160deg, #fcfaf7 0%, #f3ead9 100%);
+            color: var(--brown);
+            min-height: 100dvh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+        .app-shell {
+            width: 100%;
+            max-width: 430px;
+            background: #ffffff;
+            border-radius: 28px;
+            box-shadow: 0 20px 45px rgba(142, 115, 63, 0.18);
+            border: 1px solid rgba(180, 151, 90, 0.25);
+            padding: 32px 24px 28px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+        }
+        .logo-wrap {
+            width: 190px;
+            height: 190px;
+            border-radius: 50%;
+            overflow: hidden;
+            border: 3px solid var(--gold);
+            box-shadow: 0 8px 24px rgba(180, 151, 90, 0.3);
+            margin-bottom: 22px;
+            background: var(--cream);
+        }
+        .logo-wrap img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        h1 {
+            font-size: 22px;
+            font-weight: 800;
+            margin: 0 0 4px;
+            color: var(--brown);
+        }
+        p.subtitle {
+            font-size: 13.5px;
+            color: var(--dark-gold);
+            margin: 0 0 28px;
+            font-weight: 500;
+        }
+        .btn-group {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .nav-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            width: 100%;
+            padding: 16px 18px;
+            border-radius: 16px;
+            font-size: 16px;
+            font-weight: 700;
+            text-decoration: none;
+            transition: all 0.25s ease;
+            border: none;
+            cursor: pointer;
+        }
+        .nav-btn.primary {
+            background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%);
+            color: #ffffff;
+            box-shadow: 0 10px 20px rgba(142, 115, 63, 0.3);
+        }
+        .nav-btn.primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 14px 26px rgba(142, 115, 63, 0.38);
+        }
+        .nav-btn.secondary {
+            background: #ffffff;
+            color: var(--dark-gold);
+            border: 1.5px solid var(--gold);
+        }
+        .nav-btn.secondary:hover {
+            background: rgba(180, 151, 90, 0.08);
+            transform: translateY(-2px);
+        }
+        .nav-btn svg {
+            width: 20px;
+            height: 20px;
+            flex-shrink: 0;
+        }
+        .btn-sub {
+            font-weight: 400;
+            font-size: 12.5px;
+            opacity: 0.85;
+            display: block;
+            margin-top: 2px;
+        }
+        .footer-note {
+            margin-top: 26px;
+            font-size: 11.5px;
+            color: #a08a5f;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="app-shell">
+        <div class="logo-wrap">
+            <img src="logo.jpg" alt="Wasl Academy Logo">
+        </div>
+
+        <h1>أكاديمية وصل</h1>
+        <p class="subtitle">Connecting Hearts &amp; Minds through Islamic Knowledge &amp; Arabic language</p>
+
+        <div class="btn-group">
+            <a class="nav-btn primary" href="daily-report.html">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                <span>Daily Report</span>
+            </a>
+            <a class="nav-btn secondary" href="monthly-report.html">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+                <span>Monthly Report</span>
+            </a>
+        </div>
+
+        <div class="footer-note">Wasl Academy &mdash; Reporting Tools</div>
+    </div>
+
+</body>
+</html>
