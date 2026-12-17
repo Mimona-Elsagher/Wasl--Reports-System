@@ -4,7 +4,7 @@
                 Paste the /exec URL here once the script is deployed.
                 Until then the lists stay empty and adding is switched off. */
 window.WASL_CONFIG = {
-  SHEET_ID: "1z8-xsYr6e5_yztm6eIxkedafTPWm5sEeQuAkOk_-JM4",
+  SHEET_ID: "1IzDsDzX43tLz3dqsP8jl1cmuNWedZ6juCsKnWTZcUoU",
   SCRIPT_URL: "",
   TEACHER_TAB: "Teacher",
   STUDENT_TAB: "Student"
