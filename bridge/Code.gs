@@ -16,7 +16,7 @@ var SHEET_ID = '1IzDsDzX43tLz3dqsP8jl1cmuNWedZ6juCsKnWTZcUoU';
 var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'Monthly' };
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير'];
-var VERSION = 3;
+var VERSION = 4;
 
 function doGet(e) {
   var p = (e && e.parameter) || {};
@@ -41,6 +41,7 @@ function doPost(e) {
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (body.action === 'save') return json(saveReport(body));
     if (body.action === 'delete') return json(deleteReport(body));
+    if (body.action === 'deleteName') return json(deleteName(body));
     return json(addName(body));
   } catch (err) {
     return json({ ok: false, error: String(err) });
@@ -108,6 +109,65 @@ function saveReport(body) {
   }
 }
 
+/* ---------------- delete password (kept in the sheet, never in the page) ---------------- */
+var SETTINGS_TAB = 'Settings';
+var PASSWORD_LABEL = 'Delete password';
+var PASSWORD_CELL = 'B2';
+
+function settingsTab() {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName(SETTINGS_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(SETTINGS_TAB);
+    sh.getRange('A1').setValue('Setting');
+    sh.getRange('B1').setValue('Value');
+    sh.getRange('A2').setValue(PASSWORD_LABEL);
+    sh.getRange('B2').setValue('');
+    sh.getRange('A1:B1').setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setColumnWidth(1, 180);
+    sh.setColumnWidth(2, 220);
+  }
+  return sh;
+}
+
+function deletePass() {
+  var sh = settingsTab();
+  var v = sh.getRange(PASSWORD_CELL).getValue();
+  return String(v === null || v === undefined ? '' : v).trim();
+}
+
+function checkPass(pass) {
+  var real = deletePass();
+  if (!real) throw new Error('no-password');
+  if (String(pass === null || pass === undefined ? '' : pass) !== real) throw new Error('wrong-password');
+}
+
+function deleteName(body) {
+  var kind = body.kind === 'student' ? 'student' : (body.kind === 'teacher' ? 'teacher' : '');
+  if (!kind) throw new Error('missing kind');
+  var name = cleanName(body.name);
+  if (!name) throw new Error('missing name');
+  checkPass(body.pass);
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = tab(kind);
+    var last = sh.getLastRow();
+    if (last < 2) throw new Error('name not found');
+    var vals = sh.getRange(2, 1, last - 1, 1).getValues();
+    for (var i = 0; i < vals.length; i++) {
+      if (normText(vals[i][0]) === normText(name)) {
+        sh.deleteRow(i + 2);
+        return { ok: true, kind: kind, name: name, deleted: true, names: readNames(kind) };
+      }
+    }
+    throw new Error('name not found');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function deleteReport(body) {
   var kind = body.kind === 'monthly' ? 'monthly' : 'daily';
   var row = Number(body.row || 0) || 0;
@@ -116,6 +176,7 @@ function deleteReport(body) {
   var student = cleanName(body.student);
   if (!row) throw new Error('missing row');
   if (!date || !teacher || !student) throw new Error('missing identity');
+  checkPass(body.pass);
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);

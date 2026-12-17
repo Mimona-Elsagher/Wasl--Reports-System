@@ -238,13 +238,117 @@
             'No names on the list yet. Type the name here, or add it from the gear.')) + '</div>';
     } else {
       for (var i = 0; i < shown.length; i++) {
-        html += '<button type="button" class="wasl-dd-item" role="option" data-name="' + esc(shown[i]) + '">'
-          + esc(shown[i]) + '</button>';
+        html += '<div class="wasl-dd-row">'
+          + '<button type="button" class="wasl-dd-item" role="option" data-name="' + esc(shown[i]) + '">'
+          + esc(shown[i]) + '</button>'
+          + '<button type="button" class="wasl-dd-del" data-delname="' + esc(shown[i]) + '" aria-label="'
+          + T('حذف الاسم من القائمة', 'Delete this name from the list') + '">✕</button>'
+          + '</div>';
       }
     }
     dd.panel.innerHTML = html;
     dd.items = [].slice.call(dd.panel.querySelectorAll('.wasl-dd-item'));
     dd.idx = -1;
+    var bins = dd.panel.querySelectorAll('.wasl-dd-del');
+    for (var d = 0; d < bins.length; d++) {
+      bins[d].addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var name = this.getAttribute('data-delname');
+        var kind = dd.kind;
+        if (kind) askDeleteName(kind, name);
+      });
+    }
+  }
+
+  /* ---------------- delete a name from the Teacher / Student tab ---------------- */
+  function askDeleteName(kind, name) {
+    var who = kind === 'student' ? T('الطالب', 'student') : T('المعلم', 'teacher');
+    var listName = kind === 'student' ? T('قائمة الطلاب', 'Students list') : T('قائمة المعلمين', 'Teachers list');
+    confirmSheet(T('حذف الاسم؟', 'Delete this name?'),
+      T('هيتشال "' + name + '" من ' + listName + ' في الشيت. التقارير المحفوظة مش هتتأثر.',
+        '"' + name + '" will be removed from the ' + who + ' list in the sheet. Saved reports are not touched.'),
+      T('حذف', 'Delete'), T('إلغاء', 'Cancel'),
+      function (pass) {
+        bridgeDeleteName(kind, name, pass)
+          .then(function () {
+            toast(T('اتشال الاسم ✅', 'Name deleted ✅'));
+            closeDropdownIfOpen();
+            loadAll();
+            renderCard();
+          })
+          .catch(function (err) {
+            deleteError(err, T('ماتشالش، الاسم لسه موجود', 'Did not delete, the name is still there'));
+          });
+      }, { password: true });
+  }
+
+  function closeDropdownIfOpen() {
+    try { if (openDD) closeDropdown(openDD); } catch (e) {}
+  }
+
+  function confirmSheet(title, message, yesLabel, noLabel, onYes, opts) {
+    opts = opts || {};
+    var ov = document.getElementById('wasl-confirm');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'wasl-confirm';
+      ov.innerHTML = '<div id="wasl-confirm-card" role="dialog" aria-modal="true">'
+        + '<h3 id="wasl-confirm-title"></h3><p id="wasl-confirm-msg"></p>'
+        + '<input type="password" id="wasl-confirm-pass" autocomplete="off" '
+        + 'style="width:100%;margin:0 0 12px;padding:11px 12px;border-radius:12px;border:1px solid #e2d6bd;'
+        + 'font-family:inherit;font-size:16px">'
+        + '<div class="wasl-row" style="display:flex;gap:8px">'
+        + '<button type="button" class="wasl-btn" id="wasl-confirm-no" style="flex:1"></button>'
+        + '<button type="button" class="wasl-btn primary" id="wasl-confirm-yes" style="flex:1;background:#c0392b;border-color:#c0392b"></button>'
+        + '</div></div>';
+      document.body.appendChild(ov);
+    }
+    document.getElementById('wasl-confirm-title').textContent = title;
+    document.getElementById('wasl-confirm-msg').textContent = message;
+    document.getElementById('wasl-confirm-yes').textContent = yesLabel;
+    document.getElementById('wasl-confirm-no').textContent = noLabel;
+    var pass = document.getElementById('wasl-confirm-pass');
+    pass.value = '';
+    pass.placeholder = T('كلمة سر الحذف', 'Delete password');
+    pass.style.display = opts.password ? 'block' : 'none';
+    ov.classList.add('open');
+    if (opts.password) setTimeout(function () { try { pass.focus(); } catch (e) {} }, 60);
+    document.getElementById('wasl-confirm-no').onclick = function () { ov.classList.remove('open'); };
+    ov.onclick = function (e) { if (e.target === ov) ov.classList.remove('open'); };
+    document.getElementById('wasl-confirm-yes').onclick = function () {
+      var typed = pass.value;
+      ov.classList.remove('open');
+      onYes(typed);
+    };
+  }
+
+  function deleteError(err, fallback) {
+    var m = err && err.message;
+    if (m === 'no-password') {
+      toast(T('حددي كلمة سر الحذف في تاب Settings في الشيت الأول',
+              'Set the delete password in the sheet\'s Settings tab first'));
+    } else if (m === 'wrong-password') {
+      toast(T('كلمة السر غلط، ماحصلش حذف', 'Wrong password. Nothing was deleted.'));
+    } else if (m === 'needs-update' || (m && String(m).indexOf('missing kind') > -1)) {
+      toast(T('الربط في الشيت لسه بالنسخة القديمة', 'The sheet bridge needs its one-time update'));
+    } else {
+      toast(fallback || T('ماحصلش، جرّبي تاني', 'Did not work, try again'));
+    }
+  }
+
+  function bridgeDeleteName(kind, name, pass) {
+    if (!CFG.SCRIPT_URL) return Promise.reject(new Error('no-script'));
+    return fetch(CFG.SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'deleteName', kind: kind, name: name, pass: pass })
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+        return j;
+      });
   }
 
   var lastAdjustAt = 0;
@@ -324,6 +428,8 @@
     dd.list = list.slice();
     dd.onPick = onPick || null;
     dd.noFilter = true;
+    dd.kind = /teacher/.test(String(input.id || '')) ? 'teacher'
+            : (/student/.test(String(input.id || '')) ? 'student' : '');
     dd.maxH = maxH || 240;
     dd.panel.style.maxHeight = dd.maxH + 'px';
     if (extraClass) dd.wrap.classList.add(extraClass);
@@ -466,6 +572,21 @@
       + 'border-radius:10px;font-family:inherit;font-size:14px;font-weight:500;color:#3d2c1d;cursor:pointer}'
       + '.wasl-dd-item:hover,.wasl-dd-item.active{background:#f4ecdc}'
       + '.wasl-dd-empty{padding:12px;font-size:12.5px;color:#8e733f;line-height:1.7;text-align:start}'
+      + '.wasl-dd-row{display:flex;align-items:center;gap:6px}'
+      + '.wasl-dd-row .wasl-dd-item{flex:1 1 auto;min-width:0}'
+      + '.wasl-dd-del{flex:0 0 auto;border:1px solid #edc9c0;background:#fdf1ee;color:#b0453a;border-radius:9px;'
+      + 'width:30px;height:30px;line-height:1;font-size:13px;font-weight:800;cursor:pointer;padding:0}'
+      + '.wasl-names{margin:6px 0 0;display:flex;flex-direction:column;gap:6px}'
+      + '.wasl-name-row{display:flex;align-items:center;gap:6px;background:#fcfaf7;border:1px solid #efe4cf;'
+      + 'border-radius:10px;padding:6px 8px;font-size:13px;font-weight:600;color:#3d2c1d}'
+      + '.wasl-name-row span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
+      + '#wasl-confirm{position:fixed;inset:0;background:rgba(61,44,29,.45);display:none;align-items:center;'
+      + 'justify-content:center;padding:16px;z-index:95}'
+      + '#wasl-confirm.open{display:flex}'
+      + '#wasl-confirm-card{background:#fff;border-radius:20px;width:100%;max-width:360px;padding:18px 16px 14px;'
+      + 'font-family:Tajawal,Inter,sans-serif;color:#3d2c1d;box-shadow:0 22px 50px rgba(61,44,29,.32)}'
+      + '#wasl-confirm-card h3{margin:0 0 6px;font-size:16px;font-weight:800}'
+      + '#wasl-confirm-card p{margin:0 0 14px;font-size:13.5px;line-height:1.7;color:#6b5946}'
       + '.wasl-dd > input[readonly]{cursor:pointer}'
       + '.wasl-my-row{display:flex;gap:8px;align-items:stretch}'
       + '.wasl-my-row > .wasl-dd{flex:1 1 auto;min-width:0}'
@@ -527,13 +648,16 @@
       /* --- both pages fill the screen: the card reaches the bottom edge and the
              page's own action button sits at the bottom of it --- */
       + '.max-w-xl{min-height:calc(100dvh - 48px);display:flex;flex-direction:column}'
-      + '.app-shell{min-height:calc(100dvh - 24px)}'
+      + '.app-shell{min-height:calc(100dvh - 24px) !important}'
       + '.app-inner{flex:1 1 auto}'
-      + '#page-1,#page-2,#page-3,#page-4{flex:1 1 auto}'
+      + '#page-1,#page-2,#page-3,#page-4{flex:1 1 auto !important}'
       + '.page-container.active{flex:1 1 auto;display:flex;flex-direction:column}'
       + '#page-1 > *:last-child,#page-2 > *:last-child,#page-3 > *:last-child,#page-4 > *:last-child{margin-top:auto}'
-      + '.page-scroll{flex:1 1 auto;display:flex;flex-direction:column}'
-      + '.page-scroll > *:last-child{margin-top:auto}'
+      /* the page body spreads its own sections over the free height, so the space
+         never pools in one empty band above the page's action button */
+      + '.page-scroll{flex:1 1 auto !important;display:flex !important;flex-direction:column !important;'
+      + 'justify-content:space-between !important}'
+      + '.page-scroll > *:last-child{margin-top:0 !important}'
       /* --- wide screens: use the width instead of a narrow phone column --- */
       + '@media (min-width:1024px){'
       + '.max-w-xl{max-width:56rem !important}'
@@ -601,6 +725,7 @@
       + '<button type="button" class="wasl-btn primary" data-wasl-add="teacher">'
       + T('إضافة', 'Add') + '</button>'
       + '</div>'
+      + '<div class="wasl-names" id="wasl-names-teacher"></div>'
       + '<div class="wasl-sep"></div>'
       + '<p class="wasl-label">' + T('إضافة طالب/ة', 'Add a student') + '</p>'
       + '<div class="wasl-row">'
@@ -609,6 +734,7 @@
       + '<button type="button" class="wasl-btn primary" data-wasl-add="student">'
       + T('إضافة', 'Add') + '</button>'
       + '</div>'
+      + '<div class="wasl-names" id="wasl-names-student"></div>'
       + '<p class="wasl-note" id="wasl-note"></p>'
       + '<button type="button" class="wasl-close" id="wasl-close">' + T('إغلاق', 'Close') + '</button>';
 
@@ -631,6 +757,32 @@
       });
     }
     setNote();
+    fillNameLists();
+  }
+
+  function fillNameLists() {
+    ['teacher', 'student'].forEach(function (kind) {
+      var host = document.getElementById('wasl-names-' + kind);
+      if (!host) return;
+      var list = state[kind] || [];
+      if (!list.length) {
+        host.innerHTML = '<p class="wasl-note">' + T('مفيش أسماء في القائمة لسه.', 'No names on the list yet.') + '</p>';
+        return;
+      }
+      var html = '';
+      for (var i = 0; i < list.length; i++) {
+        html += '<div class="wasl-name-row"><span>' + esc(list[i]) + '</span>'
+          + '<button type="button" class="wasl-dd-del" data-delname="' + esc(list[i]) + '" data-delkind="' + kind
+          + '" aria-label="' + T('حذف الاسم من القائمة', 'Delete this name from the list') + '">✕</button></div>';
+      }
+      host.innerHTML = html;
+      var bins = host.querySelectorAll('.wasl-dd-del');
+      for (var j = 0; j < bins.length; j++) {
+        bins[j].addEventListener('click', function () {
+          askDeleteName(this.getAttribute('data-delkind'), this.getAttribute('data-delname'));
+        });
+      }
+    });
   }
 
   function setNote() {
@@ -1155,42 +1307,30 @@
 
   /* ---------------- delete one saved report ---------------- */
   function renderConfirmDelete(it) {
-    var body = document.getElementById('wr-body');
-    if (!body) return;
-    body.innerHTML = '<p class="wr-meta">' + T2('حذف التقرير؟', 'Delete this report?') + '</p>'
-      + '<p class="wr-meta">' + esc(it.student || '—') + ' · ' + esc(it.teacher || '') + ' · ' + esc(it.date || '') + '</p>'
-      + '<div class="wr-actions">'
-      + '<button type="button" class="wr-btn danger" id="wr-del-yes">' + T2('حذف', 'Delete') + '</button>'
-      + '<button type="button" class="wr-btn plain" id="wr-del-no">' + T2('إلغاء', 'Cancel') + '</button>'
-      + '</div>';
-    document.getElementById('wr-del-no').addEventListener('click', function () {
-      savedItem = null;
-      renderResults();
-    });
-    document.getElementById('wr-del-yes').addEventListener('click', function () {
-      var btn = this;
-      if (btn.disabled) return;
-      btn.disabled = true;
-      bridgeDelete(it)
-        .then(function () {
-          toast(T2('اتحذف التقرير ✅', 'Report deleted ✅'));
-          savedItem = null;
-          runFind();
-        })
-        .catch(function (err) {
-          savedError(err, T2('ماتحذفش، التقرير لسه موجود', 'Did not delete, the report is still there'));
-          btn.disabled = false;
-        });
-    });
+    var detail = (it.student || '—') + ' · ' + (it.teacher || '') + ' · ' + (it.date || '');
+    confirmSheet(T2('حذف التقرير؟', 'Delete this report?'),
+      T2('هيتشال تقرير ' + detail + ' من الشيت نهائي.', 'The report ' + detail + ' will be removed from the sheet.'),
+      T2('حذف', 'Delete'), T2('إلغاء', 'Cancel'),
+      function (pass) {
+        bridgeDelete(it, pass)
+          .then(function () {
+            toast(T2('اتحذف التقرير ✅', 'Report deleted ✅'));
+            savedItem = null;
+            runFind();
+          })
+          .catch(function (err) {
+            deleteError(err, T2('ماتحذفش، التقرير لسه موجود', 'Did not delete, the report is still there'));
+          });
+      }, { password: true });
   }
 
-  function bridgeDelete(it) {
+  function bridgeDelete(it, pass) {
     if (!CFG.SCRIPT_URL) return Promise.reject(new Error('no-script'));
     return fetch(CFG.SCRIPT_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ action: 'delete', kind: KIND, row: it.row, date: it.date,
-                             teacher: it.teacher, student: it.student })
+                             teacher: it.teacher, student: it.student, pass: pass })
     })
       .then(function (r) { return r.json(); })
       .then(function (j) {
