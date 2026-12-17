@@ -681,7 +681,10 @@
            the space never pools in one empty band above the action button */
         + '.page-scroll.wasl-spread{justify-content:space-between !important;row-gap:12px !important}'
         + '.page-scroll.wasl-spread > *{margin-top:0 !important}'
-        + '.page-scroll.wasl-spread > *:last-child{margin-top:0 !important}';
+        + '.page-scroll.wasl-spread > *:last-child{margin-top:0 !important}'
+        /* a block that holds the subjects grid grows instead of leaving a gap */
+        + '.wasl-grow{flex:1 1 auto !important;display:flex !important;flex-direction:column !important}'
+        + '.wasl-grow #subjects-checkboxes{flex:1 1 auto !important;grid-auto-rows:1fr !important}';
       document.head.appendChild(lay);
     }
   }
@@ -1442,6 +1445,8 @@
     for (var i = 0; i < list.length; i++) {
       if (list[i].children.length >= 3) list[i].classList.add('wasl-spread');
       else list[i].classList.remove('wasl-spread');
+      var last = list[i].lastElementChild;
+      if (last && last.querySelector && last.querySelector('#subjects-checkboxes')) last.classList.add('wasl-grow');
     }
   }
 
