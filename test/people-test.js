@@ -1,0 +1,159 @@
+/* People tab: generated from Staff and the Teacher list. node test/people-test.js */
+const fs = require('fs'), vm = require('vm');
+const code = fs.readFileSync(__dirname + '/../bridge/Code.gs', 'utf8');
+
+/* ---- a small sheet emulator: enough of the SpreadsheetApp surface Code.gs uses ---- */
+function makeSheet(name, rows) {
+  const grid = (rows || []).map(r => r.slice());
+  function cell(r, c) {
+    while (grid.length < r) grid.push([]);
+    const row = grid[r - 1];
+    while (row.length < c) row.push('');
+    return { get value() { return row[c - 1]; }, set value(v) { row[c - 1] = v; } };
+  }
+  const sheet = {
+    name, frozen: false,
+    getSheetName: () => name,
+    getLastRow: () => { let n = 0; grid.forEach((r, i) => { if (r.some(v => String(v || '') !== '')) n = i + 1; }); return n; },
+    getLastColumn: () => grid.reduce((m, r) => Math.max(m, r.length), 0),
+    setFrozenRows() { sheet.frozen = true; },
+    setColumnWidth() {},
+    deleteRow(r) { grid.splice(r - 1, 1); },
+    appendRow(vals) { const r = sheet.getLastRow() + 1; vals.forEach((v, i) => { cell(r, i + 1).value = v; }); },
+    getRange(a, b, c, d) {
+      let r0, c0, nr, nc;
+      if (typeof a === 'string') {
+        const m = a.match(/^([A-Z]+)(\d+)$/);
+        const col = m[1].split('').reduce((n, ch) => n * 26 + (ch.charCodeAt(0) - 64), 0);
+        r0 = Number(m[2]); c0 = col; nr = b || 1; nc = c || 1;
+      } else { r0 = a; c0 = b; nr = c || 1; nc = d || 1; }
+      const range = {
+        getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => cell(r0 + i, c0 + j).value)),
+        getDisplayValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => String(cell(r0 + i, c0 + j).value == null ? '' : cell(r0 + i, c0 + j).value))),
+        getValue: () => cell(r0, c0).value,
+        getDisplayValue: () => String(cell(r0, c0).value == null ? '' : cell(r0, c0).value),
+        setValue: v => { cell(r0, c0).value = v; return range; },
+        setValues: vals => { vals.forEach((row, i) => row.forEach((v, j) => { cell(r0 + i, c0 + j).value = v; })); return range; },
+        setNumberFormat: () => range,
+        setFontWeight: () => range,
+        setBackground: () => range,
+        clearContent: () => { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) cell(r0 + i, c0 + j).value = ''; return range; }
+      };
+      return range;
+    },
+    _grid: grid
+  };
+  return sheet;
+}
+
+function boot(sheets) {
+  const cache = {}, props = {};
+  const book = { getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = makeSheet(n, [])) };
+  const ctx = {
+    Utilities: { getUuid: () => 'uuid-' + Math.random().toString(16).slice(2), formatDate: () => '2026-12-17 18:00:00' },
+    Session: { getScriptTimeZone: () => 'Africa/Cairo' },
+    CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; }, deleteProperty: k => { delete props[k]; } }) },
+    ContentService: { MimeType: { JSON: 'application/json' }, createTextOutput: t => ({ getContent: () => t, setMimeType() { return this; } }) },
+    SpreadsheetApp: { openById: () => book },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    Logger: { log() {} }, console
+  };
+  vm.createContext(ctx);
+  vm.runInContext(code, ctx);
+  return ctx;
+}
+
+function setup(adminRolePass, staffRolePass) {
+  const settings = makeSheet('Settings', [
+    ['Setting', 'Value'],
+    ['Delete password', 'delpass1'],
+    ['Admin password', adminRolePass || ''],
+    ['Support & supervision password', staffRolePass || '']
+  ]);
+  /* a Staff tab made by the older build: four columns */
+  const staff = makeSheet('Staff', [
+    ['الدور', 'الاسم', 'مفعّل', 'أضيف في'],
+    ['admin', 'Head', 'نعم', '2026-12-01'],
+    ['support', 'رباب', 'نعم', '2026-12-01'],
+    ['supervision', 'Vis1', 'نعم', '2026-12-01']
+  ]);
+  const ctx = boot({ Settings: settings, Staff: staff });
+  return { ctx, settings, staff };
+}
+
+
+let fails = 0;
+function ok(label, cond, extra) {
+  console.log((cond ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : ''));
+  if (!cond) fails++;
+}
+function err(fn) { try { fn(); return ''; } catch (e) { return e.message; } }
+
+function fixture() {
+  const settings = makeSheet('Settings', [
+    ['Setting', 'Value'],
+    ['Delete password', 'delpass1'],
+    ['Admin password', 'adminpass1'],
+    ['Support & supervision password', 'supportpass1']
+  ]);
+  const staff = makeSheet('Staff', [
+    ['الدور', 'الاسم', 'مفعّل', 'أضيف في'],
+    ['admin', 'Mimona Elsagher', 'نعم', '2026-12-01'],
+    ['support', 'Rabab', 'نعم', '2026-12-01'],
+    ['support', 'Old Person', 'لا', '2026-12-01'],
+    ['supervision', 'Vis1', 'نعم', '2026-12-01']
+  ]);
+  const teacher = makeSheet('Teacher', [['الاسم'], ['Aziza Elnelly'], ['Menna Nour'], ['Hagar AbdulMoneam']]);
+  const student = makeSheet('Student', [['الاسم'], ['Haroun Alqirsh']]);
+  return { ctx: boot({ Settings: settings, Staff: staff, Teacher: teacher, Student: student }), staff, teacher };
+}
+
+{
+  const { ctx } = fixture();
+  const admin = { __role: 'admin' };
+  const list = ctx.peopleList(admin);
+  const names = list.people.map(p => p.role + ':' + p.name).sort();
+  ok('every active staff member is in People', names.indexOf('admin:Mimona Elsagher') > -1 && names.indexOf('support:Rabab') > -1 && names.indexOf('supervision:Vis1') > -1, names.join(', '));
+  ok('a switched-off staff member is not', names.join(',').indexOf('Old Person') < 0);
+  ok('teachers come from the Teacher list', list.people.filter(p => p.role === 'teacher').length === 3);
+  ok('teachers are marked as teaching', list.people.filter(p => p.role === 'teacher').every(p => p.teaches === true));
+  ok('staff are not marked as teaching', list.people.filter(p => p.role !== 'teacher').every(p => p.teaches === false));
+  ok('every person has an id', list.people.every(p => /^p[0-9a-f]{8}$/.test(p.person_id)));
+
+  /* ids do not move when the tab is rebuilt */
+  const before = {};
+  list.people.forEach(p => { before[p.role + '|' + p.name] = p.person_id; });
+  const again = ctx.peopleRefresh(admin).people;
+  const after = {};
+  again.forEach(p => { after[p.role + '|' + p.name] = p.person_id; });
+  ok('rebuilding keeps every id', JSON.stringify(before) === JSON.stringify(after));
+
+  /* a new teacher appears on the next build, with a new id */
+  ctx.addName({ __role: 'admin', kind: 'teacher', name: 'New Teacher' });
+  const grown = ctx.peopleRefresh(admin).people;
+  const nt = grown.filter(p => p.name === 'New Teacher')[0];
+  ok('a new teacher is picked up', !!nt && nt.role === 'teacher' && nt.teaches === true);
+  ok('the old ids still hold', grown.filter(p => p.name === 'Menna Nour')[0].person_id === before['teacher|Menna Nour']);
+
+  /* a teacher who leaves the list leaves People */
+  ctx.deleteName({ __role: 'admin', kind: 'teacher', name: 'New Teacher' });
+  ok('a removed teacher is gone', ctx.peopleRefresh(admin).people.filter(p => p.name === 'New Teacher').length === 0);
+
+  /* only staff may read it */
+  ok('a teacher token cannot read People', err(() => ctx.peopleList({ __role: 'teacher' })) === 'not-admin');
+  ok('a student token cannot read People', err(() => ctx.peopleList({ __role: 'student' })) === 'not-admin');
+  ok('support may read People', ctx.peopleList({ __role: 'support' }).people.length > 0);
+  ok('only administration may force a rebuild', err(() => ctx.peopleRefresh({ __role: 'support' })) === 'not-admin');
+
+  /* the picker list is teachers only */
+  const tp = ctx.teacherPeople({ __role: 'support' }).people;
+  ok('the teacher picker holds teachers only', tp.length === 3 && tp.every(p => p.role === 'teacher' && p.teaches === true));
+
+  /* nothing in the payload leaks a password */
+  const dump = JSON.stringify(list) + JSON.stringify(tp);
+  ok('no password in the People payload', dump.indexOf('adminpass1') < 0 && dump.indexOf('supportpass1') < 0);
+}
+
+console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');
+process.exit(fails ? 1 : 0);

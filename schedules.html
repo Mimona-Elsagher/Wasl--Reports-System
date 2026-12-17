@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" id="html-root">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <script>
+    /* her phone keeps old copies of these pages: every visit opens a fresh copy once */
+    (function () {
+        try {
+            if (/[?&]t=/.test(location.search)) return;
+            var p = location.pathname.split('/').pop() || 'index.html';
+            var q = (location.search ? location.search + '&t=' : '?t=') + Date.now() + (location.hash || '');
+            location.replace(p + q);
+        } catch (e) {}
+    })();
+    </script>
+    <script src="wasl-theme.js?v=1"></script>
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="apple-mobile-web-app-title" content="Wasl Reports">
+    <title>Schedules | Wasl Academy</title>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root { --gold: #b4975a; --dark-gold: #8e733f; --cream: #fcfaf7; --brown: #3d2c1d; }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; max-width: 100%; overflow-x: hidden; }
+        body {
+            font-family: 'Inter', 'Tajawal', sans-serif;
+            background: linear-gradient(160deg, #fcfaf7 0%, #f3ead9 100%);
+            color: var(--brown);
+            min-height: 100dvh;
+            padding: 58px 16px 20px;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+        }
+        html[lang="ar"] body { font-family: 'Tajawal', 'Inter', sans-serif; }
+        .app-shell {
+            width: 100%; max-width: 430px; margin: 0 auto;
+            background: #fff; border-radius: 24px;
+            box-shadow: 0 20px 45px rgba(142, 115, 63, .18);
+            border: 1px solid rgba(180, 151, 90, .25);
+            padding: 16px 16px 20px;
+        }
+        .top-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+        .pill {
+            padding: 7px 14px; border-radius: 999px; border: 1.5px solid var(--gold); background: #fff;
+            color: var(--dark-gold); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+        }
+        h1 { font-size: 18px; font-weight: 800; margin: 0 0 2px; }
+        .sub { font-size: 12.5px; color: var(--dark-gold); margin: 0 0 14px; font-weight: 600; }
+        .card { border: 1px solid #efe4cf; border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; background: #fff; }
+        .card h3 { margin: 0 0 8px; font-size: 13.5px; font-weight: 800; color: var(--dark-gold); }
+        .row { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+        .row > * { flex: 1 1 120px; min-width: 0; }
+        label.fld { display: block; font-size: 11.5px; font-weight: 800; color: #8a7a5c; margin: 0 0 4px; }
+        input, select {
+            width: 100%; padding: 10px 11px; border-radius: 11px; border: 1px solid #e2d6bd;
+            font-family: inherit; font-size: 15px; background: #fff; color: var(--brown);
+        }
+        .days { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 10px; }
+        .day {
+            padding: 7px 11px; border-radius: 999px; border: 1.5px solid #e2d6bd; background: #f7f2e8;
+            font-family: inherit; font-size: 12.5px; font-weight: 800; color: var(--brown); cursor: pointer;
+        }
+        .day.on { background: linear-gradient(135deg,#b4975a 0%,#8e733f 100%); color: #fff; border-color: #8e733f; }
+        .btn {
+            padding: 10px 14px; border-radius: 11px; border: 1.5px solid #8e733f;
+            background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%);
+            color: #fff; font-family: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer;
+        }
+        .btn.plain { background: #f7f2e8; color: var(--brown); border-color: #e2d6bd; }
+        .btn:disabled { opacity: .6; }
+        .msg { font-size: 12.5px; margin: 0 0 10px; min-height: 16px; font-weight: 700; }
+        .msg.err { color: #c0392b; }
+        .msg.ok { color: #2f7a4d; }
+        .sch { border-bottom: 1px solid #f0e7d6; padding: 10px 2px; }
+        .sch:last-child { border-bottom: none; }
+        .sch.off { opacity: .6; }
+        .sch .who { font-size: 14px; font-weight: 800; }
+        .sch .when { font-size: 12.5px; color: #8e733f; font-weight: 700; margin-top: 3px; }
+        .sch .acts { display: flex; gap: 6px; margin-top: 8px; }
+        .mini {
+            padding: 7px 10px; border-radius: 10px; border: 1px solid #e2d6bd; background: #f7f2e8;
+            color: var(--brown); font-family: inherit; font-size: 11.5px; font-weight: 800; cursor: pointer;
+        }
+        .mini.gold { border-color: #b4975a; background: #fdf7ea; color: var(--dark-gold); }
+        .empty { font-size: 13px; color: var(--dark-gold); text-align: center; padding: 14px 4px; }
+        .back-list {
+            width: 100%; margin-top: 14px; padding: 12px; border-radius: 14px; font-size: 13.5px;
+            border: 1.5px solid #e2d6bd; background: #f7f2e8; color: var(--brown); font-weight: 800;
+            font-family: inherit; cursor: pointer;
+        }
+        @media (min-width: 1024px) { .app-shell { max-width: 760px; } }
+    </style>
+    <link rel="stylesheet" href="wasl-dark.css?v=8">
+</head>
+<body>
+
+    <div class="app-shell">
+        <div class="top-row">
+            <button type="button" class="pill" id="back" data-en="← Back" data-ar="→ رجوع">← Back</button>
+            <button type="button" class="pill" id="lang-btn" data-en="العربية" data-ar="English">العربية</button>
+        </div>
+        <h1 id="title"></h1>
+        <p class="sub" id="sub"></p>
+
+        <div class="card">
+            <h3 id="form-title"></h3>
+            <div class="row">
+                <div>
+                    <label class="fld" id="lbl-student"></label>
+                    <select id="f-student"></select>
+                </div>
+                <div>
+                    <label class="fld" id="lbl-teacher"></label>
+                    <select id="f-teacher"></select>
+                </div>
+            </div>
+            <label class="fld" id="lbl-days"></label>
+            <div class="days" id="f-days"></div>
+            <div class="row">
+                <div>
+                    <label class="fld" id="lbl-time"></label>
+                    <input type="time" id="f-time" step="300">
+                </div>
+                <div>
+                    <label class="fld" id="lbl-length"></label>
+                    <select id="f-length">
+                        <option value="30">30</option>
+                        <option value="45">45</option>
+                        <option value="60">60</option>
+                        <option value="90">90</option>
+                    </select>
+                </div>
+            </div>
+            <div class="row">
+                <div>
+                    <label class="fld" id="lbl-start"></label>
+                    <input type="date" id="f-start">
+                </div>
+                <div>
+                    <label class="fld" id="lbl-period"></label>
+                    <select id="f-period"></select>
+                </div>
+            </div>
+            <div class="row">
+                <button type="button" class="btn" id="f-save" data-en="Save the schedule" data-ar="حفظ الجدول">Save the schedule</button>
+                <button type="button" class="btn plain" id="f-cancel" data-en="Cancel" data-ar="إلغاء">Cancel</button>
+            </div>
+        </div>
+        <p class="msg" id="msg"></p>
+
+        <div class="card">
+            <h3 id="list-title"></h3>
+            <div id="list"></div>
+        </div>
+
+        <button type="button" class="back-list" id="back-list" data-en="⬅️ Back to the hub" data-ar="⬅️ رجوع للقائمة">⬅️ Back to the hub</button>
+    </div>
+
+    <script src="wasl-lang.js"></script>
+    <script src="wasl-nav.js?v=7"></script>
+    <script src="wasl-session.js?v=2"></script>
+    <script src="wasl-token.js?v=2"></script>
+    <script src="wasl-config.js"></script>
+    <script>
+    (function () {
+        var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
+        var STAFF = { admin: 1, support: 1 };
+        if (!role || !STAFF[role.role]) { location.replace('hub.html'); return; }
+        var CFG = window.WASL_CONFIG || {};
+        var DAYS = [
+            { n: 6, en: 'Sat', ar: 'السبت' },
+            { n: 0, en: 'Sun', ar: 'الأحد' },
+            { n: 1, en: 'Mon', ar: 'الاثنين' },
+            { n: 2, en: 'Tue', ar: 'الثلاثاء' },
+            { n: 3, en: 'Wed', ar: 'الأربعاء' },
+            { n: 4, en: 'Thu', ar: 'الخميس' },
+            { n: 5, en: 'Fri', ar: 'الجمعة' }
+        ];
+        var PERIODS = [
+            { v: 'weekly', en: 'Every week', ar: 'كل أسبوع' },
+            { v: 'biweekly', en: 'Every two weeks', ar: 'كل أسبوعين' }
+        ];
+        var picked = {};
+        var editing = null;
+        var schedules = [];
+        var students = [];
+        var teachers = [];
+
+        function L(en, ar) { return (window.WASL_LANG && WASL_LANG.get() === 'ar') ? ar : en; }
+        function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+        function dayLabel(n) {
+            for (var i = 0; i < DAYS.length; i++) if (String(DAYS[i].n) === String(n)) return L(DAYS[i].en, DAYS[i].ar);
+            return String(n);
+        }
+        function daysLabel(csv) {
+            return String(csv || '').split(',').filter(Boolean).map(dayLabel).join(' · ');
+        }
+        function periodLabel(v) {
+            for (var i = 0; i < PERIODS.length; i++) if (PERIODS[i].v === v) return L(PERIODS[i].en, PERIODS[i].ar);
+            return v;
+        }
+
+        function paintStatic() {
+            document.getElementById('title').textContent = L('Schedules', 'الجداول');
+            document.getElementById('sub').textContent = L('Who studies with whom, and when.', 'مين بيدرس مع مين، وامتى.');
+            document.getElementById('form-title').textContent = editing ? L('Edit the schedule', 'تعديل الجدول') : L('Add a schedule', 'إضافة جدول');
+            document.getElementById('lbl-student').textContent = L('Student', 'الطالب');
+            document.getElementById('lbl-teacher').textContent = L('Teacher', 'المعلم');
+            document.getElementById('lbl-days').textContent = L('Days', 'الأيام');
+            document.getElementById('lbl-time').textContent = L('Time', 'الوقت');
+            document.getElementById('lbl-length').textContent = L('Minutes', 'المدة بالدقايق');
+            document.getElementById('lbl-start').textContent = L('Starts on', 'يبدأ من');
+            document.getElementById('lbl-period').textContent = L('Repeats', 'التكرار');
+            document.getElementById('list-title').textContent = L('The schedules', 'الجداول');
+            document.getElementById('f-save').textContent = editing ? L('Save changes', 'حفظ التعديل') : L('Save the schedule', 'حفظ الجدول');
+            document.getElementById('f-cancel').textContent = L('Cancel', 'إلغاء');
+            document.getElementById('back-list').textContent = L('⬅️ Back to the hub', '⬅️ رجوع للقائمة');
+
+            var per = document.getElementById('f-period');
+            per.innerHTML = '';
+            PERIODS.forEach(function (p) {
+                var o = document.createElement('option');
+                o.value = p.v; o.textContent = L(p.en, p.ar);
+                per.appendChild(o);
+            });
+            paintDays();
+        }
+        function paintDays() {
+            var box = document.getElementById('f-days');
+            box.innerHTML = '';
+            DAYS.forEach(function (d) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'day' + (picked[d.n] ? ' on' : '');
+                b.textContent = L(d.en, d.ar);
+                b.addEventListener('click', function () {
+                    picked[d.n] = !picked[d.n];
+                    paintDays();
+                });
+                box.appendChild(b);
+            });
+        }
+        paintStatic();
+
+        function setMsg(text, ok) {
+            var el = document.getElementById('msg');
+            el.textContent = text || '';
+            el.className = 'msg' + (text ? (ok ? ' ok' : ' err') : '');
+        }
+        function errText(m) {
+            if (m === 'not-admin') return L('Only administration and support can change schedules.', 'الإدارة والدعم الفني بس هما اللي يعدّلوا الجداول.');
+            if (m === 'unauthorized' || m === 'wrong-password') return L('Your session ended, sign in again.', 'جلستك انتهت، سجّلي الدخول تاني.');
+            if (m === 'missing student') return L('Pick the student.', 'اختاري الطالب.');
+            if (m === 'missing teacher') return L('Pick the teacher.', 'اختاري المعلم.');
+            if (m === 'missing days') return L('Pick at least one day.', 'اختاري يوم واحد على الأقل.');
+            if (m === 'missing time') return L('Set the time.', 'حددي الوقت.');
+            if (m === 'missing start date') return L('Set the start date.', 'حددي تاريخ البداية.');
+            if (m === 'bad length') return L('The length must be between 15 and 240 minutes.', 'المدة لازم تكون بين ١٥ و٢٤٠ دقيقة.');
+            if (m === 'bad period') return L('Pick how often it repeats.', 'حددي التكرار.');
+            if (m === 'duplicate-schedule') return L('This student already has that teacher at that time on those days.', 'الطالب عنده نفس المعلم في نفس الوقت في الأيام دي.');
+            if (m === 'schedule not found') return L('That schedule is gone, reload the page.', 'الجدول مش موجود، حدّثي الصفحة.');
+            if (m === 'unknown action') return L('The sheet bridge needs the new version first.', 'الربط محتاج النسخة الجديدة الأول.');
+            return L('Could not save, try again.', 'مش قادرة أحفظ، جرّبي تاني.');
+        }
+        function post(body) {
+            return fetch(CFG.SCRIPT_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify(body)
+            }).then(function (r) { return r.json(); });
+        }
+
+        function fillSelect(id, items, selected) {
+            var el = document.getElementById(id);
+            el.innerHTML = '';
+            var first = document.createElement('option');
+            first.value = '';
+            first.textContent = L('Choose', 'اختاري');
+            el.appendChild(first);
+            items.forEach(function (it) {
+                var o = document.createElement('option');
+                o.value = it; o.textContent = it;
+                if (selected && selected === it) o.selected = true;
+                el.appendChild(o);
+            });
+        }
+
+        function render() {
+            var box = document.getElementById('list');
+            if (!schedules.length) {
+                box.innerHTML = '<p class="empty">' + L('No schedules yet.', 'مفيش جداول لسه.') + '</p>';
+                return;
+            }
+            var html = '';
+            schedules.slice().sort(function (a, b) {
+                if (a.state !== b.state) return a.state === 'active' ? -1 : 1;
+                return String(b.start_date).localeCompare(String(a.start_date));
+            }).forEach(function (s) {
+                html += '<div class="sch' + (s.state === 'active' ? '' : ' off') + '">'
+                    + '<div class="who">' + esc(s.student) + ' · ' + esc(s.teacher) + '</div>'
+                    + '<div class="when">' + esc(daysLabel(s.days)) + ' · ' + esc(s.time) + ' · '
+                    + esc(String(s.length)) + ' ' + L('min', 'دقيقة') + ' · '
+                    + L('from', 'من') + ' ' + esc(s.start_date) + ' · ' + esc(periodLabel(s.period))
+                    + (s.state === 'active' ? '' : ' · ' + L('stopped', 'موقوف')) + '</div>'
+                    + '<div class="acts">'
+                    + '<button type="button" class="mini gold" data-edit="' + esc(s.schedule_id) + '">' + L('Edit', 'تعديل') + '</button>'
+                    + '<button type="button" class="mini" data-stop="' + esc(s.schedule_id) + '">'
+                    + (s.state === 'active' ? L('Stop', 'إيقاف') : L('Restart', 'تشغيل')) + '</button>'
+                    + '</div></div>';
+            });
+            box.innerHTML = html;
+
+            [].forEach.call(box.querySelectorAll('[data-edit]'), function (b) {
+                b.addEventListener('click', function () { startEdit(b.getAttribute('data-edit')); });
+            });
+            [].forEach.call(box.querySelectorAll('[data-stop]'), function (b) {
+                b.addEventListener('click', function () {
+                    var id = b.getAttribute('data-stop');
+                    var s = schedules.filter(function (x) { return x.schedule_id === id; })[0];
+                    if (!s) return;
+                    var next = s.state === 'active' ? 'stopped' : 'active';
+                    var q = next === 'stopped'
+                        ? L('Stop the schedule of ' + s.student + ' with ' + s.teacher + '? No new lessons will be made for it.',
+                            'أوقف جدول ' + s.student + ' مع ' + s.teacher + '؟ مش هيتعمل دروس جديدة عليه.')
+                        : L('Restart the schedule of ' + s.student + ' with ' + s.teacher + '?',
+                            'أشغّل جدول ' + s.student + ' مع ' + s.teacher + ' تاني؟');
+                    if (!window.confirm(q)) return;
+                    b.disabled = true;
+                    post({ action: 'scheduleStop', schedule_id: id, state: next })
+                        .then(function (j) {
+                            if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                            schedules = j.schedules || [];
+                            render();
+                            setMsg(L('Saved.', 'تم الحفظ.'), true);
+                        })
+                        .catch(function (e) { setMsg(errText(e && e.message), false); })
+                        .then(function () { b.disabled = false; });
+                });
+            });
+        }
+
+        function startEdit(id) {
+            var s = schedules.filter(function (x) { return x.schedule_id === id; })[0];
+            if (!s) return;
+            editing = s;
+            picked = {};
+            String(s.days || '').split(',').forEach(function (d) { if (d !== '') picked[Number(d)] = true; });
+            fillSelect('f-student', students, s.student);
+            fillSelect('f-teacher', teachers, s.teacher);
+            document.getElementById('f-time').value = s.time || '';
+            document.getElementById('f-length').value = String(s.length || 45);
+            document.getElementById('f-start').value = s.start_date || '';
+            document.getElementById('f-period').value = s.period || 'weekly';
+            paintStatic();
+            document.getElementById('form-title').scrollIntoView({ block: 'start' });
+        }
+
+        function clearForm() {
+            editing = null;
+            picked = {};
+            fillSelect('f-student', students, '');
+            fillSelect('f-teacher', teachers, '');
+            document.getElementById('f-time').value = '';
+            document.getElementById('f-length').value = '45';
+            document.getElementById('f-start').value = new Date().toISOString().slice(0, 10);
+            document.getElementById('f-period').value = 'weekly';
+            paintStatic();
+        }
+
+        document.getElementById('f-save').addEventListener('click', function () {
+            var btn = this;
+            var days = Object.keys(picked).filter(function (k) { return picked[k]; }).join(',');
+            var body = {
+                action: 'scheduleSave',
+                student: document.getElementById('f-student').value,
+                teacher: document.getElementById('f-teacher').value,
+                days: days,
+                time: document.getElementById('f-time').value,
+                length: Number(document.getElementById('f-length').value),
+                start_date: document.getElementById('f-start').value,
+                period: document.getElementById('f-period').value
+            };
+            if (editing) body.schedule_id = editing.schedule_id;
+            btn.disabled = true;
+            post(body)
+                .then(function (j) {
+                    if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                    schedules = j.schedules || [];
+                    clearForm();
+                    render();
+                    setMsg(L('Saved.', 'تم الحفظ.'), true);
+                })
+                .catch(function (e) { setMsg(errText(e && e.message), false); })
+                .then(function () { btn.disabled = false; });
+        });
+        document.getElementById('f-cancel').addEventListener('click', function () { setMsg(''); clearForm(); });
+
+        function load() {
+            var url = CFG.SCRIPT_URL + (CFG.SCRIPT_URL.indexOf('?') > -1 ? '&' : '?') + 'action=list&kind=student&t=' + Date.now();
+            fetch(url, { cache: 'no-store' })
+                .then(function (r) { return r.json(); })
+                .then(function (j) { students = (j && j.names) || []; fillSelect('f-student', students, ''); })
+                .catch(function () { students = []; });
+            post({ action: 'teacherPeople' })
+                .then(function (j) {
+                    teachers = (j && j.people || []).map(function (p) { return p.name; });
+                    fillSelect('f-teacher', teachers, '');
+                })
+                .catch(function () { teachers = []; });
+            post({ action: 'scheduleList' })
+                .then(function (j) {
+                    if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                    schedules = j.schedules || [];
+                    render();
+                })
+                .catch(function (e) {
+                    document.getElementById('list').innerHTML = '<p class="empty">' + esc(errText(e && e.message)) + '</p>';
+                });
+        }
+
+        document.getElementById('back').addEventListener('click', function () { if (history.length > 1) history.back(); });
+        document.getElementById('back-list').addEventListener('click', function () { location.href = 'hub.html'; });
+        document.getElementById('lang-btn').addEventListener('click', function () {
+            if (window.WASL_LANG) WASL_LANG.toggle();
+            paintStatic();
+            render();
+        });
+
+        clearForm();
+        load();
+    })();
+    </script>
+</body>
+</html>

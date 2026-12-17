@@ -1,0 +1,171 @@
+/* Schedules: add, edit, stop, who may touch them. node test/schedule-test.js */
+const fs = require('fs'), vm = require('vm');
+const code = fs.readFileSync(__dirname + '/../bridge/Code.gs', 'utf8');
+
+/* ---- a small sheet emulator: enough of the SpreadsheetApp surface Code.gs uses ---- */
+function makeSheet(name, rows) {
+  const grid = (rows || []).map(r => r.slice());
+  function cell(r, c) {
+    while (grid.length < r) grid.push([]);
+    const row = grid[r - 1];
+    while (row.length < c) row.push('');
+    return { get value() { return row[c - 1]; }, set value(v) { row[c - 1] = v; } };
+  }
+  const sheet = {
+    name, frozen: false,
+    getSheetName: () => name,
+    getLastRow: () => { let n = 0; grid.forEach((r, i) => { if (r.some(v => String(v || '') !== '')) n = i + 1; }); return n; },
+    getLastColumn: () => grid.reduce((m, r) => Math.max(m, r.length), 0),
+    setFrozenRows() { sheet.frozen = true; },
+    setColumnWidth() {},
+    deleteRow(r) { grid.splice(r - 1, 1); },
+    appendRow(vals) { const r = sheet.getLastRow() + 1; vals.forEach((v, i) => { cell(r, i + 1).value = v; }); },
+    getRange(a, b, c, d) {
+      let r0, c0, nr, nc;
+      if (typeof a === 'string') {
+        const m = a.match(/^([A-Z]+)(\d+)$/);
+        const col = m[1].split('').reduce((n, ch) => n * 26 + (ch.charCodeAt(0) - 64), 0);
+        r0 = Number(m[2]); c0 = col; nr = b || 1; nc = c || 1;
+      } else { r0 = a; c0 = b; nr = c || 1; nc = d || 1; }
+      const range = {
+        getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => cell(r0 + i, c0 + j).value)),
+        getDisplayValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => String(cell(r0 + i, c0 + j).value == null ? '' : cell(r0 + i, c0 + j).value))),
+        getValue: () => cell(r0, c0).value,
+        getDisplayValue: () => String(cell(r0, c0).value == null ? '' : cell(r0, c0).value),
+        setValue: v => { cell(r0, c0).value = v; return range; },
+        setValues: vals => { vals.forEach((row, i) => row.forEach((v, j) => { cell(r0 + i, c0 + j).value = v; })); return range; },
+        setNumberFormat: () => range,
+        setFontWeight: () => range,
+        setBackground: () => range,
+        clearContent: () => { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) cell(r0 + i, c0 + j).value = ''; return range; }
+      };
+      return range;
+    },
+    _grid: grid
+  };
+  return sheet;
+}
+
+function boot(sheets) {
+  const cache = {}, props = {};
+  const book = { getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = makeSheet(n, [])) };
+  const ctx = {
+    Utilities: { getUuid: () => 'uuid-' + Math.random().toString(16).slice(2), formatDate: () => '2026-12-17 18:00:00' },
+    Session: { getScriptTimeZone: () => 'Africa/Cairo' },
+    CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; }, deleteProperty: k => { delete props[k]; } }) },
+    ContentService: { MimeType: { JSON: 'application/json' }, createTextOutput: t => ({ getContent: () => t, setMimeType() { return this; } }) },
+    SpreadsheetApp: { openById: () => book },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    Logger: { log() {} }, console
+  };
+  vm.createContext(ctx);
+  vm.runInContext(code, ctx);
+  return ctx;
+}
+
+function setup(adminRolePass, staffRolePass) {
+  const settings = makeSheet('Settings', [
+    ['Setting', 'Value'],
+    ['Delete password', 'delpass1'],
+    ['Admin password', adminRolePass || ''],
+    ['Support & supervision password', staffRolePass || '']
+  ]);
+  /* a Staff tab made by the older build: four columns */
+  const staff = makeSheet('Staff', [
+    ['الدور', 'الاسم', 'مفعّل', 'أضيف في'],
+    ['admin', 'Head', 'نعم', '2026-12-01'],
+    ['support', 'رباب', 'نعم', '2026-12-01'],
+    ['supervision', 'Vis1', 'نعم', '2026-12-01']
+  ]);
+  const ctx = boot({ Settings: settings, Staff: staff });
+  return { ctx, settings, staff };
+}
+
+
+
+let fails = 0;
+function ok(label, cond, extra) {
+  console.log((cond ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : ''));
+  if (!cond) fails++;
+}
+function err(fn) { try { fn(); return ''; } catch (e) { return e.message; } }
+
+function fixture() {
+  const settings = makeSheet('Settings', [
+    ['Setting', 'Value'],
+    ['Delete password', 'delpass1'],
+    ['Admin password', 'adminpass1'],
+    ['Support & supervision password', 'supportpass1']
+  ]);
+  const staff = makeSheet('Staff', [
+    ['الدور', 'الاسم', 'مفعّل', 'أضيف في'],
+    ['admin', 'Mimona Elsagher', 'نعم', '2026-12-01'],
+    ['support', 'Rabab', 'نعم', '2026-12-01']
+  ]);
+  const teacher = makeSheet('Teacher', [['الاسم'], ['Aziza Elnelly'], ['Menna Nour']]);
+  const student = makeSheet('Student', [['الاسم'], ['Haroun Alqirsh'], ['Muhammad Abdullah']]);
+  return { ctx: boot({ Settings: settings, Staff: staff, Teacher: teacher, Student: student }) };
+}
+
+const base = { student: 'Haroun Alqirsh', teacher: 'Menna Nour', days: '0,2', time: '17:30', length: 45, start_date: '2026-12-20', period: 'weekly' };
+
+{
+  const { ctx } = fixture();
+  const admin = { __role: 'admin' };
+  ok('there are no schedules to begin with', ctx.scheduleList(admin).schedules.length === 0);
+
+  const made = ctx.scheduleSave(Object.assign({ __role: 'support' }, base));
+  ok('support can add a schedule', made.ok === true && !!made.schedule_id, made.schedule_id);
+  const one = ctx.scheduleList(admin).schedules[0];
+  ok('it is stored with every field', one.student === base.student && one.teacher === base.teacher && one.days === '0,2' && one.time === '17:30' && one.length === 45 && one.start_date === '2026-12-20' && one.period === 'weekly' && one.state === 'active', JSON.stringify(one));
+
+  ok('the same schedule twice is refused',
+    err(() => ctx.scheduleSave(Object.assign({ __role: 'admin' }, base))) === 'duplicate-schedule');
+  ok('a different time is a different schedule',
+    ctx.scheduleSave(Object.assign({ __role: 'admin' }, base, { time: '18:30' })).ok === true);
+
+  ok('no days is refused', err(() => ctx.scheduleSave(Object.assign({ __role: 'admin' }, base, { days: '', time: '19:00' }))) === 'missing days');
+  ok('a bad time is refused', err(() => ctx.scheduleSave(Object.assign({ __role: 'admin' }, base, { time: '25:99', days: '1' }))) === 'missing time');
+  ok('a silly length is refused', err(() => ctx.scheduleSave(Object.assign({ __role: 'admin' }, base, { length: 5, days: '1' }))) === 'bad length');
+  ok('a bad start date is refused', err(() => ctx.scheduleSave(Object.assign({ __role: 'admin' }, base, { start_date: '20-12-2026', days: '1' }))) === 'missing start date');
+  ok('an unknown repeat is refused', err(() => ctx.scheduleSave(Object.assign({ __role: 'admin' }, base, { period: 'daily', days: '1' }))) === 'bad period');
+
+  /* editing */
+  const edit = ctx.scheduleSave(Object.assign({ __role: 'support' }, base, { schedule_id: made.schedule_id, time: '16:00', length: 60 }));
+  ok('support can edit a schedule', edit.ok === true && edit.updated === true);
+  const edited = ctx.scheduleList(admin).schedules.filter(s => s.schedule_id === made.schedule_id)[0];
+  ok('the edit landed', edited.time === '16:00' && edited.length === 60, edited.time + '/' + edited.length);
+
+  /* stopping and restarting */
+  const stopped = ctx.scheduleStop({ __role: 'support', schedule_id: made.schedule_id });
+  ok('support can stop a schedule', stopped.ok === true && stopped.state === 'stopped');
+  ok('a stopped schedule keeps its row', ctx.scheduleList(admin).schedules.filter(s => s.schedule_id === made.schedule_id).length === 1);
+  const back = ctx.scheduleStop({ __role: 'admin', schedule_id: made.schedule_id, state: 'active' });
+  ok('it can be restarted', back.state === 'active');
+
+  /* who may touch them */
+  ok('a teacher cannot add a schedule', err(() => ctx.scheduleSave(Object.assign({ __role: 'teacher' }, base, { days: '3' }))) === 'not-admin');
+  ok('a student cannot add a schedule', err(() => ctx.scheduleSave(Object.assign({ __role: 'student' }, base, { days: '3' }))) === 'not-admin');
+  ok('a teacher cannot stop a schedule', err(() => ctx.scheduleStop({ __role: 'teacher', schedule_id: made.schedule_id })) === 'not-admin');
+  ok('supervision cannot add a schedule', err(() => ctx.scheduleSave(Object.assign({ __role: 'supervision' }, base, { days: '3' }))) === 'not-admin');
+
+  /* a teacher reads only their own, a student only theirs */
+  const t = ctx.scheduleList({ __role: 'teacher', name: 'Menna Nour' });
+  ok('a teacher sees their own schedules', t.schedules.length === 2 && t.schedules.every(s => s.teacher === 'Menna Nour'));
+  const t2 = ctx.scheduleList({ __role: 'teacher', name: 'Aziza Elnelly' });
+  ok('another teacher sees none of them', t2.schedules.length === 0);
+  const st = ctx.scheduleList({ __role: 'student', name: 'Haroun Alqirsh' });
+  ok('a student sees their own schedules', st.schedules.length === 2 && st.schedules.every(s => s.student === 'Haroun Alqirsh'));
+
+  /* the sheet really holds the columns, in order */
+  const sh = ctx.scheduleTab();
+  const header = sh.getRange(1, 1, 1, 12).getDisplayValues()[0].join('|');
+  ok('the tab has the twelve columns', header === 'schedule_id|student|teacher|days|time|length|start_date|period|state|created_at|created_by|updated_at', header);
+
+  /* nothing leaks a password */
+  ok('no password in the schedule payload', JSON.stringify(ctx.scheduleList(admin)).indexOf('adminpass1') < 0);
+}
+
+console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');
+process.exit(fails ? 1 : 0);

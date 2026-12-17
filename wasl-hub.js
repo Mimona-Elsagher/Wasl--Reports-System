@@ -93,6 +93,16 @@
             });
         }
 
+        /* the schedules screen belongs to administration and technical support */
+        if (role.role === 'admin' || role.role === 'support') {
+            var sch = document.createElement('a');
+            sch.className = 'menu-btn';
+            sch.id = 'hub-schedules';
+            sch.href = 'schedules.html';
+            sch.textContent = L('Schedules', 'الجداول');
+            menu.appendChild(sch);
+        }
+
         /* the settings page sits with the administration entries, and only an
            administration session ever sees it */
         if (role.role === 'admin') {

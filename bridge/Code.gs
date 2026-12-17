@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 30;
+var VERSION = 31;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -99,6 +99,12 @@ function doPost(e) {
     if (action === 'recent') return json(recentAdditions(body));
     if (action === 'staffLogin') return json(staffLogin(body));
     if (action === 'staffSave') return json(staffSave(body));
+    if (action === 'scheduleList') return json(scheduleList(body));
+    if (action === 'scheduleSave') return json(scheduleSave(body));
+    if (action === 'scheduleStop') return json(scheduleStop(body));
+    if (action === 'peopleList') return json(peopleList(body));
+    if (action === 'peopleRefresh') return json(peopleRefresh(body));
+    if (action === 'teacherPeople') return json(teacherPeople(body));
     if (action === 'passList') return json(passList(body));
     if (action === 'passSetName') return json(passSetName(body));
     if (action === 'passClearName') return json(passClearName(body));
@@ -150,6 +156,8 @@ function addName(body) {
   }
   sh.appendRow([name]);
   return { ok: true, kind: kind, name: name, names: readNames(kind) };
+  /* the People tab is generated from these lists, so it is rebuilt with them */
+  try { ensurePeople(); } catch (e) {}
 }
 
 /* renaming a student or teacher: administration only, the same duplicate rule.
@@ -600,6 +608,307 @@ function publicStaff() {
   return readStaff().map(function (r) {
     return { row: r.row, role: r.role, name: r.name, active: r.active, added: r.added, duplicate: !!r.duplicate, hasPass: !!r.pass };
   });
+}
+
+
+
+/* ---------------- Schedules: who studies with whom, when ----------------
+   One row per repeating appointment. Nothing here makes lessons; that comes next.
+   Columns: schedule_id | student | teacher | days | time | length | start_date |
+            period | state | created_at | created_by | updated_at
+   days is the weekday numbers, Sunday = 0, joined by commas. period is weekly or
+   every two weeks. state is active or stopped; a stopped schedule keeps its history. */
+var SCHEDULE_TAB = 'Schedules';
+var SCHEDULE_HEADERS = ['schedule_id', 'student', 'teacher', 'days', 'time', 'length',
+                        'start_date', 'period', 'state', 'created_at', 'created_by', 'updated_at'];
+var SCHEDULE_COLS = SCHEDULE_HEADERS.length;
+var SCHEDULE_PERIODS = ['weekly', 'biweekly'];
+
+function scheduleTab() {
+  var ss = openSettings();
+  var sh = ss.getSheetByName(SCHEDULE_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(SCHEDULE_TAB);
+    sh.getRange(1, 1, 1, SCHEDULE_COLS).setValues([SCHEDULE_HEADERS]);
+    sh.getRange(1, 1, 1, SCHEDULE_COLS).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function readSchedules() {
+  var sh = scheduleTab();
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var v = sh.getRange(2, 1, last - 1, SCHEDULE_COLS).getDisplayValues();
+  var out = [];
+  for (var i = 0; i < v.length; i++) {
+    var id = String(v[i][0] || '').trim();
+    if (!id) continue;
+    out.push({
+      row: i + 2,
+      schedule_id: id,
+      student: cleanName(v[i][1]),
+      teacher: cleanName(v[i][2]),
+      days: String(v[i][3] || '').trim(),
+      time: String(v[i][4] || '').trim(),
+      length: Number(v[i][5] || 0) || 0,
+      start_date: String(v[i][6] || '').trim(),
+      period: String(v[i][7] || '').trim().toLowerCase() || 'weekly',
+      state: String(v[i][8] || '').trim().toLowerCase() || 'active',
+      created_at: String(v[i][9] || '').trim(),
+      created_by: cleanName(v[i][10]),
+      updated_at: String(v[i][11] || '').trim()
+    });
+  }
+  return out;
+}
+
+function scheduleId() {
+  return 'sch' + String(new Date().getTime()).slice(-9) + String(Math.floor(Math.random() * 900) + 100);
+}
+
+function cleanDays(raw) {
+  var parts = String(raw == null ? '' : raw).split(',');
+  var seen = {}, out = [];
+  for (var i = 0; i < parts.length; i++) {
+    var raw = String(parts[i]).trim();
+    if (!raw) continue;
+    var n = Number(raw);
+    if (!(n >= 0 && n <= 6)) continue;
+    if (seen[n]) continue;
+    seen[n] = 1;
+    out.push(n);
+  }
+  out.sort(function (a, b) { return a - b; });
+  return out.join(',');
+}
+
+function cleanTime(raw) {
+  var m = String(raw == null ? '' : raw).trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return '';
+  var h = Number(m[1]), mi = Number(m[2]);
+  if (h > 23 || mi > 59) return '';
+  return (h < 10 ? '0' : '') + h + ':' + (mi < 10 ? '0' : '') + mi;
+}
+
+/* who is allowed to see and change schedules: administration and technical support */
+function scheduleList(body) {
+  var role = String((body && body.__role) || '');
+  var all = readSchedules();
+  if (role === 'admin' || role === 'support') {
+    return { ok: true, version: VERSION, schedules: all };
+  }
+  if (role === 'supervision') return { ok: true, version: VERSION, schedules: [] };
+  var me = cleanName(body && body.name) || cleanName(body && body.__staff);
+  if (role === 'teacher') {
+    return { ok: true, version: VERSION, schedules: all.filter(function (x) { return normText(x.teacher) === normText(me); }) };
+  }
+  if (role === 'student') {
+    return { ok: true, version: VERSION, schedules: all.filter(function (x) { return normText(x.student) === normText(me); }) };
+  }
+  throw new Error('not-admin');
+}
+
+/* adding, editing and stopping a schedule is administration and technical support */
+function requireScheduleEditor(body) {
+  var r = requireStaff(body);
+  if (r !== 'admin' && r !== 'support') throw new Error('not-admin');
+  return r;
+}
+
+function scheduleSave(body) {
+  requireScheduleEditor(body);
+  var student = cleanName(body.student);
+  var teacher = cleanName(body.teacher);
+  var days = cleanDays(body.days);
+  var time = cleanTime(body.time);
+  var length = Number(body.length || 0) || 0;
+  var start = normDate(body.start_date);
+  var period = String(body.period || 'weekly').trim().toLowerCase();
+  var id = String(body.schedule_id || '').trim();
+  if (!student) throw new Error('missing student');
+  if (!teacher) throw new Error('missing teacher');
+  if (!days) throw new Error('missing days');
+  if (!time) throw new Error('missing time');
+  if (length < 15 || length > 240) throw new Error('bad length');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) throw new Error('missing start date');
+  if (SCHEDULE_PERIODS.indexOf(period) < 0) throw new Error('bad period');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = scheduleTab();
+    var rows = readSchedules();
+    /* the same student, teacher, day set and time is one schedule, not two */
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (id && r.schedule_id === id) continue;
+      if (normText(r.student) === normText(student) && normText(r.teacher) === normText(teacher)
+          && r.days === days && r.time === time && r.start_date === start && r.state === 'active') {
+        throw new Error('duplicate-schedule');
+      }
+    }
+    var who = cleanName(body.__staff) || cleanName(body.actor);
+    if (id) {
+      var target = null;
+      for (var j = 0; j < rows.length; j++) if (rows[j].schedule_id === id) target = rows[j];
+      if (!target) throw new Error('schedule not found');
+      sh.getRange(target.row, 2, 1, 7).setValues([[student, teacher, days, time, length, start, period]]);
+      sh.getRange(target.row, 12).setValue(nowStamp());
+      return { ok: true, version: VERSION, updated: true, schedule_id: id, schedules: readSchedules() };
+    }
+    var newId = scheduleId();
+    sh.appendRow([newId, student, teacher, days, time, length, start, period, 'active', nowStamp(), who, nowStamp()]);
+    return { ok: true, version: VERSION, added: true, schedule_id: newId, schedules: readSchedules() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* stopping keeps the row and its history; it only stops making new lessons */
+function scheduleStop(body) {
+  requireScheduleEditor(body);
+  var id = String(body.schedule_id || '').trim();
+  if (!id) throw new Error('missing schedule');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = scheduleTab();
+    var rows = readSchedules();
+    var target = null;
+    for (var i = 0; i < rows.length; i++) if (rows[i].schedule_id === id) target = rows[i];
+    if (!target) throw new Error('schedule not found');
+    var want = String(body.state || 'stopped').trim().toLowerCase() === 'active' ? 'active' : 'stopped';
+    sh.getRange(target.row, 9).setValue(want);
+    sh.getRange(target.row, 12).setValue(nowStamp());
+    return { ok: true, version: VERSION, state: want, schedules: readSchedules() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ---------------- People: one row per person, generated, never typed ----------------
+   The tab is built from what she already keeps: the Staff tab (administration, support,
+   supervision) and the Teacher list. Nobody types in it. person_id is stable: the same
+   role and name keeps the id it had, so a lesson or a schedule can point at a person
+   and a rename in Staff only changes the name, never the identity. */
+var PEOPLE_TAB = 'People';
+var PEOPLE_HEADERS = ['person_id', 'name', 'role', 'teaches', 'updated_at'];
+
+function peopleTab() {
+  var ss = openSettings();
+  var sh = ss.getSheetByName(PEOPLE_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(PEOPLE_TAB);
+    sh.getRange(1, 1, 1, PEOPLE_HEADERS.length).setValues([PEOPLE_HEADERS]);
+    sh.getRange(1, 1, 1, PEOPLE_HEADERS.length).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+/* a short stable id for a person, from their role and name */
+function personId(role, name) {
+  var key = String(role || '') + '|' + normText(name);
+  var h = 5381;
+  for (var i = 0; i < key.length; i++) h = ((h * 33) ^ key.charCodeAt(i)) & 0xffffffff;
+  var h2 = 52711;
+  for (var j = key.length - 1; j >= 0; j--) h2 = ((h2 * 31) ^ key.charCodeAt(j)) & 0xffffffff;
+  var hex = function (n) { var t = (n >>> 0).toString(16); while (t.length < 8) t = '0' + t; return t; };
+  return 'p' + hex(h).slice(0, 4) + hex(h2).slice(0, 4);
+}
+
+/* who exists right now: the staff roles, then every teacher in the Teacher list */
+function peopleSource() {
+  var out = [];
+  var staff = readStaff();
+  for (var i = 0; i < staff.length; i++) {
+    var r = staff[i];
+    if (!r.active || r.duplicate) continue;
+    if (r.role !== 'admin' && r.role !== 'support' && r.role !== 'supervision') continue;
+    out.push({ name: r.name, role: r.role, teaches: 'no' });
+  }
+  var teachers = readNames('teacher');
+  for (var t = 0; t < teachers.length; t++) {
+    var nm = cleanName(teachers[t]);
+    if (!nm) continue;
+    out.push({ name: nm, role: 'teacher', teaches: 'yes' });
+  }
+  return out;
+}
+
+function readPeople() {
+  var sh = peopleTab();
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var v = sh.getRange(2, 1, last - 1, PEOPLE_HEADERS.length).getDisplayValues();
+  var out = [];
+  for (var i = 0; i < v.length; i++) {
+    var id = String(v[i][0] || '').trim();
+    var name = cleanName(v[i][1]);
+    var role = String(v[i][2] || '').trim().toLowerCase();
+    if (!id || !name || !role) continue;
+    out.push({ person_id: id, name: name, role: role, teaches: String(v[i][3] || '').trim().toLowerCase() === 'yes' });
+  }
+  return out;
+}
+
+/* rebuild the tab from Staff and the Teacher list, keeping every id that still matches */
+function ensurePeople() {
+  var want = peopleSource();
+  var have = {};
+  var existing = readPeople();
+  for (var i = 0; i < existing.length; i++) {
+    var k = existing[i].role + '|' + normText(existing[i].name);
+    if (!have[k]) have[k] = existing[i].person_id;
+  }
+  var rows = [];
+  var seen = {};
+  for (var j = 0; j < want.length; j++) {
+    var w = want[j];
+    var key = w.role + '|' + normText(w.name);
+    if (seen[key]) continue;
+    seen[key] = 1;
+    var id = have[key] || personId(w.role, w.name);
+    rows.push([id, w.name, w.role, w.teaches, nowStamp()]);
+  }
+  var sh = peopleTab();
+  var last = sh.getLastRow();
+  if (last > 1) sh.getRange(2, 1, last - 1, PEOPLE_HEADERS.length).clearContent();
+  if (rows.length) sh.getRange(2, 1, rows.length, PEOPLE_HEADERS.length).setValues(rows);
+  return readPeople();
+}
+
+
+/* staff only: a teacher or student token is refused, even though it is a real session */
+function requireStaff(body) {
+  var r = String((body && body.__role) || '');
+  if (r === 'admin' || r === 'support' || r === 'supervision') return r;
+  var who = staffByPass(body && body.pass);
+  if (!who) throw new Error('not-admin');
+  return who.role;
+}
+
+/* the list the schedules screen reads: no passwords, no report text */
+function peopleList(body) {
+  requireStaff(body);
+  var people = readPeople();
+  if (!people.length) people = ensurePeople();
+  return { ok: true, version: VERSION, people: people };
+}
+
+function peopleRefresh(body) {
+  checkAdmin(body);
+  return { ok: true, version: VERSION, people: ensurePeople() };
+}
+
+/* teachers only, for the pickers */
+function teacherPeople(body) {
+  requireStaff(body);
+  var all = readPeople();
+  if (!all.length) all = ensurePeople();
+  var people = all.filter(function (p) { return p.teaches; });
+  return { ok: true, version: VERSION, people: people };
 }
 
 /* ---------------- the Settings page: one password per person ----------------
