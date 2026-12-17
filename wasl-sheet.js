@@ -1475,6 +1475,9 @@
     openSavedView();
     runFind();
     if (ROLE.role === 'student') openSavedView();
+    /* the page's own language lands after boot: paint the bottom nav again once it is */
+    refreshSavedLabels();
+    setTimeout(refreshSavedLabels, 400);
     loadAll().then(function () {
       var si = document.getElementById('wr-student');
       var ti = document.getElementById('wr-teacher');
