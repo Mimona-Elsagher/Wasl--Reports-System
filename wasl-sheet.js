@@ -891,7 +891,9 @@
     }
     setNote();
     fillNameLists();
-    if (typeof loadAll === 'function') loadAll().then(fillNameLists);
+    /* a notification link opens the report, not this panel: the two list calls can
+       wait until the panel is actually opened */
+    if (typeof loadAll === 'function' && !isDeepLink()) loadAll().then(fillNameLists);
   }
 
   /* The panel only adds names. The name rows (and their X delete buttons) live in the
@@ -2219,14 +2221,14 @@
       + ' · ' + esc(savedItem.date || '') + '</p>'
       + '<div class="wr-text" id="wr-text"></div>'
       + '<div class="wr-actions">'
-      + '<button type="button" class="wr-btn primary" id="wr-copy">' + T2('نسخ', 'Copy') + '</button>'
+      + '<button type="button" class="wr-btn primary" id="wr-share">' + T2('مشاركة', 'Share') + '</button>'
       + '<button type="button" class="wr-btn" id="wr-edit">' + T2('تعديل', 'Edit') + '</button>'
       + '<button type="button" class="wr-btn plain" id="wr-back">' + T2('رجوع', 'Back') + '</button>'
       + '</div>';
     document.getElementById('wr-text').textContent = savedItem.report || '';
-    document.getElementById('wr-copy').addEventListener('click', function () {
-      copyText(savedItem.report || '');
-      toast(T2('تم النسخ ✅', 'Copied ✅'));
+    /* the same share choice the saved list offers: as a message, or as a PDF file */
+    document.getElementById('wr-share').addEventListener('click', function () {
+      shareMenu(savedItem, this);
     });
     document.getElementById('wr-edit').addEventListener('click', renderEdit);
     document.getElementById('wr-back').addEventListener('click', function () { savedItem = null; renderResults(); });
@@ -2350,6 +2352,14 @@
     buildSavedDialog();
     savedItem = null;
     openSavedView();
+    /* ask for that one report: the link carries its date, teacher and student, so the
+       sheet is not searched wide and then filtered in the page */
+    var fDate = document.getElementById('wr-date');
+    var fStudent = document.getElementById('wr-student');
+    var fTeacher = document.getElementById('wr-teacher');
+    if (fDate && want.date) fDate.value = want.date;
+    if (fStudent && want.student) fStudent.value = want.student;
+    if (fTeacher && want.teacher) fTeacher.value = want.teacher;
     var start = findDone;
     runFind();
     var tries = 0;
@@ -2422,14 +2432,18 @@
       });
     }
     if (ROLE.role === 'student') openSavedView(true);
-    loadAll().then(function () {
-      var si = document.getElementById('wr-student');
-      var ti = document.getElementById('wr-teacher');
-      if (si) attachSelect(si, state.student || [], null, 'wr-dd', 200);
-      if (ti) attachSelect(ti, state.teacher || [], null, 'wr-dd', 200);
-      applyRoleFilters();
-      maybeOpenFromLink();
-    });
+    /* a notification link needs the one report, not the name lists: the two list
+       calls were two more round trips before the page was finished */
+    if (!isDeepLink()) {
+      loadAll().then(function () {
+        var si = document.getElementById('wr-student');
+        var ti = document.getElementById('wr-teacher');
+        if (si) attachSelect(si, state.student || [], null, 'wr-dd', 200);
+        if (ti) attachSelect(ti, state.teacher || [], null, 'wr-dd', 200);
+        applyRoleFilters();
+        maybeOpenFromLink();
+      });
+    }
   }
 
   if (document.readyState === 'loading') {

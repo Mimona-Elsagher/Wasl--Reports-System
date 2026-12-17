@@ -4,13 +4,26 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <script>
-    /* her phone keeps old copies of these pages: every visit opens a fresh copy once */
+    /* Her phone keeps old copies of these pages. Once per build, not once per open:
+       the build id is checked with a tiny request, and the page only reloads when it
+       has actually changed, so opening a notification link is one load, not two. */
     (function () {
         try {
             if (/[?&]t=/.test(location.search)) return;
-            var p = location.pathname.split('/').pop() || 'index.html';
-            var q = (location.search ? location.search + '&t=' : '?t=') + Date.now() + (location.hash || '');
-            location.replace(p + q);
+            var KEY = 'wasl_build_v1';
+            fetch('build.json?cb=' + Date.now(), { cache: 'no-store' })
+                .then(function (r) { return r.ok ? r.text() : ''; })
+                .then(function (txt) {
+                    var id = String(txt || '').trim().slice(0, 60);
+                    if (!id) return;
+                    var seen = null;
+                    try { seen = localStorage.getItem(KEY); } catch (e) {}
+                    if (seen === id) return;
+                    try { localStorage.setItem(KEY, id); } catch (e) {}
+                    var p = location.pathname.split('/').pop() || 'index.html';
+                    var q = (location.search ? location.search + '&t=' : '?t=') + Date.now() + (location.hash || '');
+                    location.replace(p + q);
+                })['catch'](function () {});
         } catch (e) {}
     })();
     </script>
@@ -1031,6 +1044,6 @@
     </script>
     <!-- Wasl: teacher & student lists from the Google Sheet -->
     <script src="wasl-config.js?v=11"></script>
-    <script src="wasl-sheet.js?v=75"></script>
+    <script src="wasl-sheet.js?v=76"></script>
 </body>
 </html>
