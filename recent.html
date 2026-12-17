@@ -3,6 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <script>
+    /* her phone keeps old copies of these pages: every visit opens a fresh copy once */
+    (function () {
+        try {
+            if (/[?&]t=/.test(location.search)) return;
+            var p = location.pathname.split('/').pop() || 'index.html';
+            var q = (location.search ? location.search + '&t=' : '?t=') + Date.now() + (location.hash || '');
+            location.replace(p + q);
+        } catch (e) {}
+    })();
+    </script>
+
     <link rel="manifest" href="manifest.json">
     <link rel="apple-touch-icon" href="icon.png">
     <meta name="apple-mobile-web-app-capable" content="yes">

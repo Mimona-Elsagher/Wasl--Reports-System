@@ -3,6 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script>
+    /* her phone keeps old copies of these pages: every visit opens a fresh copy once */
+    (function () {
+        try {
+            if (/[?&]t=/.test(location.search)) return;
+            var p = location.pathname.split('/').pop() || 'index.html';
+            var q = (location.search ? location.search + '&t=' : '?t=') + Date.now() + (location.hash || '');
+            location.replace(p + q);
+        } catch (e) {}
+    })();
+    </script>
+
     <title>Daily | Wasl Academy</title>
     <script src="wasl-lang.js?v=2"></script>
     <script src="wasl-session.js?v=1"></script>
@@ -966,6 +978,6 @@
     </script>
     <!-- Wasl: teacher & student lists from the Google Sheet -->
     <script src="wasl-config.js?v=11"></script>
-    <script src="wasl-sheet.js?v=64"></script>
+    <script src="wasl-sheet.js?v=65"></script>
 </body>
 </html>
