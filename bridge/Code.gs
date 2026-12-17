@@ -16,7 +16,7 @@ var SHEET_ID = '1IzDsDzX43tLz3dqsP8jl1cmuNWedZ6juCsKnWTZcUoU';
 var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'Monthly' };
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير'];
-var VERSION = 4;
+var VERSION = 5;
 
 function doGet(e) {
   var p = (e && e.parameter) || {};
@@ -39,13 +39,24 @@ function doGet(e) {
 function doPost(e) {
   try {
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
-    if (body.action === 'save') return json(saveReport(body));
-    if (body.action === 'delete') return json(deleteReport(body));
-    if (body.action === 'deleteName') return json(deleteName(body));
-    return json(addName(body));
+    var action = body.action || 'add';
+    if (action === 'save') return json(saveReport(body));
+    if (action === 'delete') return json(deleteReport(body));
+    if (action === 'deleteName') return json(deleteName(body));
+    if (action === 'checkPass') { checkPass(body.pass); return json({ ok: true, version: VERSION }); }
+    if (action === 'findAll') return json(findAllReports(body));
+    if (action === 'findMany') return json(findManyReports(body));
+    if (action === 'add' || action === 'addName') return json(addName(body));
+    return json({ ok: false, error: 'unknown action' });
   } catch (err) {
-    return json({ ok: false, error: String(err) });
+    return json({ ok: false, error: errText(err) });
   }
+}
+
+/* keeps the error code the page checks ("no-password", "wrong-password", ...) */
+function errText(err) {
+  if (err && err.message) return String(err.message);
+  return String(err);
 }
 
 /* ---------------- names ---------------- */
@@ -54,6 +65,7 @@ function addName(body) {
   if (!kind) throw new Error('missing kind');
   var name = cleanName(body.name);
   if (!name) throw new Error('missing name');
+  checkPass(body.pass);
   if (name.length > 120) name = name.slice(0, 120);
 
   var sh = tab(kind);
@@ -194,6 +206,47 @@ function deleteReport(body) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/* ---------------- admin views: password checked before any row comes back ---------------- */
+function allReports(kind) {
+  var sh = reportTab(kind);
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var vals = sh.getRange(2, 1, last - 1, 4).getValues();
+  var out = [];
+  for (var i = 0; i < vals.length; i++) {
+    var date = normDate(vals[i][0]);
+    var teacher = cleanName(vals[i][1]);
+    var student = cleanName(vals[i][2]);
+    var report = String(vals[i][3] === null || vals[i][3] === undefined ? '' : vals[i][3]);
+    if (!date && !teacher && !student && !report) continue;
+    out.push({ row: i + 2, date: date, teacher: teacher, student: student, report: report });
+  }
+  out.sort(function (a, b) {
+    if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+    return a.row - b.row;
+  });
+  return out;
+}
+
+function findAllReports(body) {
+  var kind = body.kind === 'monthly' ? 'monthly' : 'daily';
+  checkPass(body.pass);
+  var rows = allReports(kind);
+  return { ok: true, kind: kind, total: rows.length, reports: rows };
+}
+
+function findManyReports(body) {
+  var kind = body.kind === 'monthly' ? 'monthly' : 'daily';
+  checkPass(body.pass);
+  var students = (body.students || []).map(normText).filter(function (v) { return !!v; });
+  var teachers = (body.teachers || []).map(normText).filter(function (v) { return !!v; });
+  if (!students.length && !teachers.length) throw new Error('no names');
+  var rows = allReports(kind).filter(function (r) {
+    return students.indexOf(normText(r.student)) > -1 || teachers.indexOf(normText(r.teacher)) > -1;
+  });
+  return { ok: true, kind: kind, total: rows.length, reports: rows };
 }
 
 function findReports(kind, p) {

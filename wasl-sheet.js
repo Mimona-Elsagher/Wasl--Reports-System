@@ -512,7 +512,7 @@
     return fetch(CFG.SCRIPT_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'add', kind: kind, name: name })
+      body: JSON.stringify({ action: 'add', kind: kind, name: name, pass: gearPass })
     })
       .then(function (r) { return r.json(); })
       .then(function (j) {
@@ -639,6 +639,14 @@
       + '.wr-item-sub{font-size:12px;color:#8e733f;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
       + '.wr-msg{font-size:13px;color:#8e733f;line-height:1.9;text-align:center;padding:18px 4px}'
       + '.wr-count{font-size:12px;font-weight:700;color:#8e733f;margin:0 0 8px;text-align:end}'
+      + '.wr-admin{display:flex;gap:8px;padding:0 16px 10px}'
+      + '.wr-admin-btn{flex:1 1 0;border:1.5px solid #e2d6bd;background:#f7f2e8;color:#8e733f;border-radius:12px;'
+      + 'padding:9px 8px;font-family:inherit;font-size:12.5px;font-weight:800;cursor:pointer}'
+      + '.wr-pick-g{margin:0 0 10px}'
+      + '.wr-pick-h{font-size:12.5px;font-weight:800;color:#8e733f;margin:0 0 6px}'
+      + '.wr-pick-r{display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid #efe4cf;'
+      + 'border-radius:11px;margin-bottom:6px;background:#fff;font-size:13px;font-weight:700;color:#3d2c1d}'
+      + '.wr-pick-r input{width:18px;height:18px;accent-color:#8e733f;flex:0 0 auto}'
       + '.wr-meta{font-size:12.5px;color:#8e733f;margin:0 0 8px;font-weight:700}'
       + '.wr-text{white-space:pre-wrap;font-family:inherit;font-size:13.5px;line-height:1.8;background:#fcfaf7;'
       + 'border:1px solid #efe4cf;border-radius:14px;padding:12px;margin:0 0 10px;max-height:46vh;overflow:auto}'
@@ -702,6 +710,7 @@
   }
 
   /* ---------------- dialog ---------------- */
+  var gearPass = null; // the password typed to open Settings, kept in memory only
   var GEAR_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
     + 'stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/>'
     + '<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 '
@@ -830,7 +839,38 @@
     }
   }
 
+  function bridgeCheckPass(pass) {
+    if (!CFG.SCRIPT_URL) return Promise.reject(new Error('no-script'));
+    return fetch(CFG.SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'checkPass', pass: pass })
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+        return j;
+      });
+  }
+
+  /* Settings opens only after the sheet confirms the password */
   function openDialog() {
+    if (gearPass) { openDialogNow(); return; }
+    confirmSheet(T('فتح الإعدادات', 'Open Settings'),
+      T('اكتبي كلمة سر الحذف عشان تفتحي الإعدادات.',
+        'Enter the delete password to open Settings.'),
+      T('فتح', 'Open'), T('إلغاء', 'Cancel'),
+      function (pass) {
+        if (!pass) { toast(T('محتاجة كلمة السر', 'The password is needed')); return; }
+        bridgeCheckPass(pass)
+          .then(function () { gearPass = pass; openDialogNow(); })
+          .catch(function (err) {
+            deleteError(err, T('ماتفتحتش الإعدادات، كلمة السر غلط', 'Settings stayed closed. Wrong password.'));
+          });
+      }, { password: true });
+  }
+
+  function openDialogNow() {
     var lang = isAr() ? 'ar' : 'en';
     if (lang !== builtLang) renderCard();
     document.getElementById('wasl-overlay').classList.add('open');
@@ -1223,7 +1263,12 @@
           : '<div class="wr-dates">'
             + '<select id="wr-year"></select><select id="wr-month"></select><select id="wr-day"></select>'
             + '</div>')
-      + '</div><div class="wr-body" id="wr-body"></div></div>';
+      + '</div>'
+      + '<div class="wr-admin">'
+      + '<button type="button" class="wr-admin-btn" id="wr-all">' + T2('كل التقارير', 'All reports') + '</button>'
+      + '<button type="button" class="wr-admin-btn" id="wr-multi">' + T2('أكتر من اسم', 'Several names') + '</button>'
+      + '</div>'
+      + '<div class="wr-body" id="wr-body"></div></div>';
     document.body.appendChild(ov);
     document.getElementById('wr-close').addEventListener('click', closeSaved);
     ov.addEventListener('click', function (e) { if (e.target === ov) closeSaved(); });
@@ -1239,6 +1284,10 @@
       var el = document.getElementById(id);
       if (el) el.addEventListener('change', function () { fillDateOptions(lastDailyList, true); runFind(); });
     });
+    var allBtn = document.getElementById('wr-all');
+    if (allBtn) allBtn.addEventListener('click', function () { askAdminPass(showAll); });
+    var multiBtn = document.getElementById('wr-multi');
+    if (multiBtn) multiBtn.addEventListener('click', renderMultiPicker);
     if (KIND === 'daily') fillDateOptions([], true);
     refreshSavedLabels();
   }
@@ -1319,6 +1368,118 @@
   /* the saved list stays empty until a student or a teacher is chosen;
      the date fields only narrow that person's reports and never show reports on their own */
   var REQUIRE_NAME = true;
+  var multiActive = false;
+  var countPrefix = null;
+
+  function askAdminPass(onOk) {
+    confirmSheet(T2('كلمة السر', 'Password'),
+      T2('العرض ده محتاج كلمة سر الحذف.', 'This view needs the delete password.'),
+      T2('عرض', 'Show'), T2('إلغاء', 'Cancel'),
+      function (pass) {
+        if (!pass) { toast(T2('محتاجة كلمة السر', 'The password is needed')); return; }
+        onOk(pass);
+      }, { password: true });
+  }
+
+  function adminError(err) {
+    var m = err && err.message;
+    if (m === 'no-password') return T2('حددي كلمة سر الحذف في تاب Settings في الشيت الأول',
+      'Set the delete password in the sheet\'s Settings tab first');
+    if (m === 'wrong-password') return T2('كلمة السر غلط، مفيش حاجة ظهرت', 'Wrong password. Nothing was shown.');
+    if (m === 'needs-update') return T2('الربط في الشيت لسه بالنسخة القديمة', 'The sheet bridge needs its one-time update');
+    return T2('ماحصلش، جرّبي تاني', 'Did not work, try again');
+  }
+
+  function bridgeAdmin(action, extra) {
+    if (!CFG.SCRIPT_URL) return Promise.reject(new Error('no-script'));
+    var body = { action: action, kind: KIND };
+    for (var k in (extra || {})) body[k] = extra[k];
+    return fetch(CFG.SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(body)
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+        return j;
+      });
+  }
+
+  function showAll(pass) {
+    var body = document.getElementById('wr-body');
+    if (!body) return;
+    body.innerHTML = '<p class="wr-msg">' + T2('بيدوّر...', 'Searching...') + '</p>';
+    bridgeAdmin('findAll', { pass: pass })
+      .then(function (j) {
+        savedList = j.reports || [];
+        countPrefix = T2('كل التقارير', 'All reports');
+        multiActive = true;
+        renderResults();
+      })
+      .catch(function (err) { body.innerHTML = '<p class="wr-msg">' + adminError(err) + '</p>'; });
+  }
+
+  function showMany(students, teachers, pass) {
+    var body = document.getElementById('wr-body');
+    if (!body) return;
+    body.innerHTML = '<p class="wr-msg">' + T2('بيدوّر...', 'Searching...') + '</p>';
+    bridgeAdmin('findMany', { students: students, teachers: teachers, pass: pass })
+      .then(function (j) {
+        savedList = j.reports || [];
+        countPrefix = T2('الأسماء المختارة', 'Selected names');
+        multiActive = true;
+        renderResults();
+      })
+      .catch(function (err) { body.innerHTML = '<p class="wr-msg">' + adminError(err) + '</p>'; });
+  }
+
+  function renderMultiPicker() {
+    var body = document.getElementById('wr-body');
+    if (!body) return;
+    multiActive = true;
+    countPrefix = null;
+    savedList = [];
+    function group(kind, label) {
+      var list = state[kind] || [];
+      var h = '<div class="wr-pick-g"><div class="wr-pick-h">' + label + '</div>';
+      if (!list.length) {
+        h += '<p class="wr-msg">' + T2('مفيش أسماء في القائمة.', 'No names on the list.') + '</p>';
+      } else {
+        for (var i = 0; i < list.length; i++) {
+          h += '<label class="wr-pick-r"><input type="checkbox" data-pick="' + kind + '" value="'
+            + esc(list[i]) + '"><span>' + esc(list[i]) + '</span></label>';
+        }
+      }
+      return h + '</div>';
+    }
+    body.innerHTML = '<p class="wr-count">' + T2('اختاري الأسماء', 'Choose names') + '</p>'
+      + group('student', T2('الطلاب', 'Students'))
+      + group('teacher', T2('المعلمين', 'Teachers'))
+      + '<div class="wr-actions" style="margin-top:10px">'
+      + '<button type="button" class="wr-btn primary" id="wr-pick-go">' + T2('عرض', 'Show') + '</button>'
+      + '<button type="button" class="wr-btn plain" id="wr-pick-back">' + T2('رجوع', 'Back') + '</button>'
+      + '</div>';
+    document.getElementById('wr-pick-back').addEventListener('click', function () {
+      multiActive = false;
+      countPrefix = null;
+      runFind();
+    });
+    document.getElementById('wr-pick-go').addEventListener('click', function () {
+      var students = [], teachers = [];
+      var boxes = body.querySelectorAll('[data-pick]');
+      for (var i = 0; i < boxes.length; i++) {
+        if (!boxes[i].checked) continue;
+        if (boxes[i].getAttribute('data-pick') === 'student') students.push(boxes[i].value);
+        else teachers.push(boxes[i].value);
+      }
+      if (!students.length && !teachers.length) {
+        toast(T2('اختاري اسم واحد على الأقل', 'Choose at least one name'));
+        return;
+      }
+      askAdminPass(function (pass) { showMany(students, teachers, pass); });
+    });
+  }
 
   function emptyPrompt(body) {
     body.innerHTML = '<p class="wr-msg">'
@@ -1329,6 +1490,8 @@
   function runFind() {
     var body = document.getElementById('wr-body');
     if (!body) return;
+    multiActive = false;
+    countPrefix = null;
     var daily = KIND === 'daily';
     var pick = daily ? dailyPick() : null;
     var student = txt('wr-student');
@@ -1379,6 +1542,7 @@
   }
 
   function matchCount(n) {
+    if (countPrefix) return countPrefix + ': ' + n;
     if (isAr()) return 'تقارير مطابقة: ' + n;
     return n + (n === 1 ? ' matching report' : ' matching reports');
   }
