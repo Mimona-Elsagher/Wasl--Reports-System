@@ -393,8 +393,8 @@
         </div>
 
         <div class="footer-note" id="footer-note">
-            <div class="f1">وصل أكاديمي سيستم</div>
-            <div class="f2"><span>جميع الحقوق محفوظة</span><span id="footer-owner"></span></div>
+            <div class="f1">Wasl Academy System</div>
+            <div class="f2" id="footer-rights"></div>
         </div>
     </div>
 
@@ -455,22 +455,21 @@
             if (window.WASL_SESSION) { WASL_SESSION.save(role, pass, name, token, tokenExp); return; }
         }
         function isSelf(role) { return role === 'teacher' || role === 'student'; }
-        /* the owner line reads the administration name from the saved list, so it always
-           matches what she typed there. No name saved yet: the line stays short. */
-        (function footerOwner() {
-            var el = document.getElementById('footer-owner');
-            var url = (window.WASL_CONFIG || {}).SCRIPT_URL;
-            if (!el || !url) return;
-            fetch(url + (url.indexOf('?') > -1 ? '&' : '?') + 'action=staffNames&role=admin&t=' + Date.now(),
-                { cache: 'no-store' })
-                .then(function (r) { return r.json(); })
-                .then(function (j) {
-                    var n = (j && j.names && j.names.length) ? String(j.names[0]).trim() : '';
-                    el.textContent = n ? ' · ' + n : '';
-                })
-                .catch(function () {});
-        })();
+        /* The copyright line. Her two names are set here, one per language, and the line
+           follows the language toggle. Until a name is set the line is just the rights
+           text, with no stray separator. */
+        var FOOTER_NAME = { en: '', ar: '' };
+        function paintFooter() {
+            var el = document.getElementById('footer-rights');
+            if (!el) return;
+            var ar = !!(window.WASL_LANG && WASL_LANG.get() === 'ar');
+            var rights = ar ? 'جميع الحقوق محفوظة' : 'All rights reserved';
+            var name = String(FOOTER_NAME[ar ? 'ar' : 'en'] || '').trim();
+            el.textContent = name ? rights + ' · ' + name : rights;
+        }
+        paintFooter();
         function paint() {
+            paintFooter();
             var cur = readRole();
             var btns = document.querySelectorAll('#role-grid .role-btn');
             for (var i = 0; i < btns.length; i++) {
