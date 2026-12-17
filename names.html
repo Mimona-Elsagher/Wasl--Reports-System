@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" id="html-root">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <script>
+    /* her phone keeps old copies of these pages: every visit opens a fresh copy once */
+    (function () {
+        try {
+            if (/[?&]t=/.test(location.search)) return;
+            var p = location.pathname.split('/').pop() || 'index.html';
+            var q = (location.search ? location.search + '&t=' : '?t=') + Date.now() + (location.hash || '');
+            location.replace(p + q);
+        } catch (e) {}
+    })();
+    </script>
+    <script src="wasl-theme.js?v=1"></script>
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="apple-mobile-web-app-title" content="Wasl Reports">
+    <title>Names | Wasl Academy</title>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root { --gold: #b4975a; --dark-gold: #8e733f; --cream: #fcfaf7; --brown: #3d2c1d; }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; }
+        body {
+            font-family: 'Inter', 'Tajawal', sans-serif;
+            background: linear-gradient(160deg, #fcfaf7 0%, #f3ead9 100%);
+            color: var(--brown);
+            min-height: 100dvh;
+            padding: 16px;
+            display: flex;
+            justify-content: center;
+        }
+        html[lang="ar"] body { font-family: 'Tajawal', 'Inter', sans-serif; }
+        .app-shell {
+            width: 100%;
+            max-width: 430px;
+            background: #fff;
+            border-radius: 24px;
+            box-shadow: 0 20px 45px rgba(142, 115, 63, .18);
+            border: 1px solid rgba(180, 151, 90, .25);
+            padding: 16px 16px 20px;
+            align-self: flex-start;
+        }
+        .top-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+        .pill {
+            padding: 7px 14px; border-radius: 999px; border: 1.5px solid var(--gold); background: #fff;
+            color: var(--dark-gold); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+        }
+        h1 { font-size: 18px; font-weight: 800; margin: 0 0 2px; }
+        .sub { font-size: 12.5px; color: var(--dark-gold); margin: 0 0 14px; font-weight: 600; }
+        .item {
+            border: 1px solid #efe4cf; border-radius: 16px; padding: 12px 14px; margin-bottom: 8px; background: #fff;
+            display: flex; align-items: center; gap: 10px;
+        }
+        .item .num {
+            flex: 0 0 auto; width: 24px; height: 24px; border-radius: 999px; background: #f7f2e8;
+            border: 1px solid #e2d6bd; color: var(--dark-gold); font-size: 11.5px; font-weight: 800;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .item-top { font-size: 14px; font-weight: 800; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .msg { font-size: 13px; color: var(--dark-gold); text-align: center; padding: 26px 6px; line-height: 1.8; }
+        .back-list {
+            width: 100%; margin-top: 14px; padding: 12px; border-radius: 14px; font-size: 13.5px;
+            border: 1.5px solid #e2d6bd; background: #f7f2e8; color: var(--brown); font-weight: 800;
+            font-family: inherit; cursor: pointer;
+        }
+    </style>
+    <link rel="stylesheet" href="wasl-dark.css?v=2">
+</head>
+<body>
+
+    <div class="app-shell">
+        <div class="top-row">
+            <button type="button" class="pill" id="back" data-en="← Back" data-ar="→ رجوع">← Back</button>
+            <button type="button" class="pill" id="lang-btn" data-en="العربية" data-ar="English">العربية</button>
+        </div>
+        <h1 id="title"></h1>
+        <p class="sub" id="sub"></p>
+        <div id="list"></div>
+        <button type="button" class="back-list" id="back-list" data-en="⬅️ Back to list" data-ar="⬅️ رجوع للقائمة">⬅️ Back to list</button>
+    </div>
+
+    <script src="wasl-lang.js"></script>
+    <script src="wasl-session.js?v=1"></script>
+    <script src="wasl-config.js"></script>
+    <script>
+    (function () {
+        var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
+        var isStaff = role && (role.role === 'admin' || role.role === 'support');
+        if (!isStaff) { location.replace('hub.html'); return; }
+
+        var qs = new URLSearchParams(location.search);
+        var kind = qs.get('kind') === 'teachers' ? 'teacher' : 'student';
+        var isTeachers = kind === 'teacher';
+
+        function L(en, ar) { return (window.WASL_LANG && WASL_LANG.get() === 'ar') ? ar : en; }
+        function esc(s) {
+            return String(s === null || s === undefined ? '' : s)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+
+        function paintStatic() {
+            document.getElementById('title').textContent = isTeachers ? L('Teachers', 'المعلمون') : L('Students', 'الطلاب');
+            document.getElementById('sub').textContent = L('From the sheet', 'من الشيت');
+            document.getElementById('back-list').textContent = L('⬅️ Back to list', '⬅️ رجوع للقائمة');
+        }
+        paintStatic();
+
+        var names = [];
+
+        function render() {
+            var box = document.getElementById('list');
+            if (!names.length) {
+                box.innerHTML = '<p class="msg">' + L('No names in the sheet yet.', 'مفيش أسماء في الشيت لسه.') + '</p>';
+                return;
+            }
+            document.getElementById('sub').textContent = L(names.length + ' names · from the sheet',
+                names.length + ' اسم · من الشيت');
+            var html = '';
+            for (var i = 0; i < names.length; i++) {
+                html += '<div class="item"><span class="num">' + (i + 1) + '</span>'
+                    + '<span class="item-top">' + esc(names[i]) + '</span></div>';
+            }
+            box.innerHTML = html;
+        }
+
+        /* same source the saved-reports filters use: the sheet bridge, sheet tab as backup */
+        function clean(list) {
+            var seen = {}, out = [];
+            (list || []).forEach(function (n) {
+                n = String(n === null || n === undefined ? '' : n).trim();
+                if (!n) return;
+                var k = n.toLowerCase();
+                if (seen[k]) return;
+                seen[k] = 1;
+                out.push(n);
+            });
+            out.sort(function (x, y) { return String(x).localeCompare(String(y), 'ar'); });
+            return out;
+        }
+
+        function fromSheet() {
+            var cfg = window.WASL_CONFIG || {};
+            var tab = isTeachers ? cfg.TEACHER_TAB : cfg.STUDENT_TAB;
+            var url = 'https://docs.google.com/spreadsheets/d/' + cfg.SHEET_ID +
+                '/gviz/tq?tqx=out:json&headers=1&sheet=' + encodeURIComponent(tab);
+            return fetch(url, { cache: 'no-store' })
+                .then(function (r) { if (!r.ok) throw new Error('sheet ' + r.status); return r.text(); })
+                .then(function (t) {
+                    var body = t.substring(t.indexOf('(') + 1, t.lastIndexOf(')'));
+                    var j = JSON.parse(body);
+                    var rows = (j.table && j.table.rows) || [];
+                    var out = [];
+                    rows.forEach(function (row) {
+                        var c = row.c && row.c[0];
+                        if (c && c.v !== null && c.v !== undefined) out.push(String(c.v));
+                    });
+                    return out;
+                });
+        }
+
+        function fromScript() {
+            var url = (window.WASL_CONFIG || {}).SCRIPT_URL;
+            if (!url) return Promise.reject(new Error('no-script'));
+            return fetch(url + (url.indexOf('?') > -1 ? '&' : '?') + 'action=list&kind=' + kind + '&t=' + Math.random(),
+                { cache: 'no-store' })
+                .then(function (r) { if (!r.ok) throw new Error('script ' + r.status); return r.json(); })
+                .then(function (j) { return (j && j.names) || []; });
+        }
+
+        var primary = (window.WASL_CONFIG || {}).SCRIPT_URL ? fromScript() : fromSheet();
+        primary.catch(function () { return (window.WASL_CONFIG || {}).SCRIPT_URL ? fromSheet() : Promise.reject(new Error('none')); })
+            .then(function (list) { names = clean(list); render(); })
+            .catch(function () {
+                document.getElementById('list').innerHTML = '<p class="msg">'
+                    + L('Could not load the names, try again.', 'مش قادرة أحمّل الأسماء، جرّبي تاني.') + '</p>';
+            });
+
+        document.getElementById('back').addEventListener('click', function () { location.href = 'hub.html'; });
+        document.getElementById('back-list').addEventListener('click', function () { location.href = 'hub.html'; });
+        document.getElementById('lang-btn').addEventListener('click', function () {
+            if (window.WASL_LANG) WASL_LANG.toggle();
+            paintStatic();
+            render();
+        });
+    })();
+    </script>
+</body>
+</html>

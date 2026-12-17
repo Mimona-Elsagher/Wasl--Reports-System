@@ -47,13 +47,26 @@
             a.textContent = L(p.en, p.ar);
             menu.appendChild(a);
         });
-        /* administration and technical support only: the daily reports of today and yesterday */
+        /* administration and technical support only: the daily reports of today and yesterday,
+           then the full student and teacher lists from the sheet */
         if (role.role === 'admin' || role.role === 'support') {
             var r = document.createElement('a');
             r.className = 'menu-btn';
             r.href = 'recent.html';
             r.textContent = L('Last two days', 'آخر يومين');
             menu.appendChild(r);
+
+            var s1 = document.createElement('a');
+            s1.className = 'menu-btn';
+            s1.href = 'names.html?kind=students';
+            s1.textContent = L('Students', 'الطلاب');
+            menu.appendChild(s1);
+
+            var t1 = document.createElement('a');
+            t1.className = 'menu-btn';
+            t1.href = 'names.html?kind=teachers';
+            t1.textContent = L('Teachers', 'المعلمون');
+            menu.appendChild(t1);
         }
     }
 
