@@ -420,7 +420,7 @@
                 location.href = role === 'student' ? 'student.html' : (role === 'teacher' ? 'teacher.html' : 'daily-report.html');
                 return;
             }
-            var pass = typed;
+            var pass = String(typed || '').trim();
             if (!pass) {
                 document.getElementById('role-err').textContent = L('Type the password.', 'اكتبي كلمة السر.');
                 return;

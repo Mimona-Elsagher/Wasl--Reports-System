@@ -871,6 +871,7 @@
 
   function bridgeCheckPass(pass) {
     if (!CFG.SCRIPT_URL) return Promise.reject(new Error('no-script'));
+    pass = String(pass === null || pass === undefined ? '' : pass).trim();
     return fetch(CFG.SCRIPT_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -898,7 +899,7 @@
       function (pass) {
         if (!pass) { toast(T('محتاجة كلمة السر', 'The password is needed')); return; }
         bridgeCheckPass(pass)
-          .then(function () { gearPass = pass; openDialogNow(); })
+          .then(function () { gearPass = String(pass || '').trim(); openDialogNow(); })
           .catch(function (err) {
             deleteError(err, T('ماتفتحتش الإعدادات، كلمة السر غلط', 'Settings stayed closed. Wrong password.'));
           });
