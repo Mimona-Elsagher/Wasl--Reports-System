@@ -55,25 +55,27 @@
         .sub { font-size: 12.5px; color: var(--dark-gold); margin: 0 0 14px; font-weight: 600; }
         .item {
             border: 1px solid #efe4cf; border-radius: 16px; padding: 12px 14px; margin-bottom: 8px; background: #fff;
-            display: flex; align-items: center; gap: 10px;
+            display: flex; align-items: center; gap: 10px; flex-wrap: wrap; box-sizing: border-box; max-width: 100%;
         }
         .item .num {
             flex: 0 0 auto; width: 24px; height: 24px; border-radius: 999px; background: #f7f2e8;
             border: 1px solid #e2d6bd; color: var(--dark-gold); font-size: 11.5px; font-weight: 800;
             display: flex; align-items: center; justify-content: center;
         }
-        .item-top { font-size: 14px; font-weight: 800; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .item-top { font-size: 14px; font-weight: 800; min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .item .acts { display: flex; gap: 6px; flex: 0 0 auto; margin-inline-start: auto; }
         .item .mini {
             border: 1px solid #e2d6bd; background: #f7f2e8; color: #3d2c1d; font-family: inherit;
             font-size: 13px; font-weight: 700; padding: 5px 9px; border-radius: 10px; cursor: pointer; line-height: 1;
         }
         .item .mini.del { color: #a3341f; border-color: #e8c9c1; background: #fdf3f1; }
-        .item .edit { display: flex; gap: 6px; flex: 1 1 100%; margin-top: 8px; }
+        /* the edit line stays on one line inside the row and inside the card, even on a phone */
+        .item .edit { display: flex; gap: 6px; flex: 1 1 100%; width: 100%; min-width: 0; margin-top: 8px; box-sizing: border-box; }
         .item .edit input {
-            flex: 1 1 auto; min-width: 0; padding: 8px 10px; border-radius: 10px;
-            border: 1px solid #e2d6bd; font-family: inherit; font-size: 15px;
+            flex: 1 1 0; min-width: 0; width: 100%; padding: 8px 10px; border-radius: 10px;
+            border: 1px solid #e2d6bd; font-family: inherit; font-size: 15px; box-sizing: border-box;
         }
+        .item .edit .mini { flex: 0 0 auto; }
         html.wasl-dark .item .mini { background: #33291d; color: #e9d9b6; border-color: #54452f; }
         html.wasl-dark .item .mini.del { background: #3a231d; color: #f0b6a8; border-color: #6b3a2c; }
         html.wasl-dark .item .edit input { background: #2a231a; color: #f2e9d8; border-color: #54452f; }
