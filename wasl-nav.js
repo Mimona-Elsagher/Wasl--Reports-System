@@ -36,10 +36,15 @@
             var bar = document.createElement('div');
             bar.id = 'wasl-nav';
             bar.setAttribute('role', 'navigation');
-            bar.innerHTML = '<button type="button" id="wasl-nav-home" aria-label="Home" title="Home">\uD83C\uDFE0</button>';
+            bar.innerHTML = '<button type="button" id="wasl-nav-home" aria-label="Home" title="Home">\uD83C\uDFE0</button>'
+                + '<button type="button" id="wasl-nav-menu" aria-label="Menu" title="Menu">\u2630</button>';
             document.body.appendChild(bar);
             document.getElementById('wasl-nav-home').addEventListener('click', function () {
                 location.href = 'index.html';
+            });
+            /* the menu opens this role's own list of options */
+            document.getElementById('wasl-nav-menu').addEventListener('click', function () {
+                location.href = 'hub.html';
             });
             var pad = parseFloat(getComputedStyle(document.body).paddingTop) || 0;
             if (pad < 50) document.body.style.paddingTop = '50px';
