@@ -209,7 +209,7 @@
         }
         function errText(m) {
             if (m === 'not-admin') return L('Only an administration account can change the team.', 'الإدارة بس هي اللي تقدر تعدّل الفريق.');
-            if (m === 'wrong-password') return L('Your session expired, sign in again.', 'جلستك انتهت، سجّلي الدخول تاني.');
+            if (m === 'wrong-password' || m === 'unauthorized') return L('Your session expired, sign in again.', 'جلستك انتهت، سجّلي الدخول تاني.');
             if (m === 'duplicate-name') return L('That name is already in this role.', 'الاسم ده موجود بالفعل في الدور ده.');
             if (m === 'missing password') return L('Type a password.', 'اكتبي كلمة السر.');
             if (m === 'missing name') return L('Type a name.', 'اكتبي الاسم.');
