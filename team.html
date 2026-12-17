@@ -117,7 +117,6 @@
                 <input type="text" id="new-name" autocapitalize="words" spellcheck="false">
                 <button type="button" class="btn" id="add-btn" data-en="Add" data-ar="إضافة">Add</button>
             </div>
-            <p class="hint" id="pass-hint"></p>
         </div>
         <p class="msg" id="msg"></p>
 
@@ -163,8 +162,6 @@
             document.getElementById('sub').textContent = L('Who can sign in, and with what.', 'مين يقدر يدخل، وبأي كلمة سر.');
             document.getElementById('add-title').textContent = L('Add a person', 'إضافة شخص');
             document.getElementById('new-name').placeholder = L('Name', 'الاسم');
-            var hint = document.getElementById('pass-hint');
-            if (hint) hint.textContent = L('Passwords do not change here: everyone in a role signs in with the one password for that role, and picks their name.', 'كلمات السر مش بتتغير من هنا: كل واحد في الدور بيدخل بكلمة سر الدور الواحدة، وبيختار اسمه.');
             document.getElementById('back-list').textContent = L('⬅️ Back to list', '⬅️ رجوع للقائمة');
             var sel = document.getElementById('new-role');
             /* support and supervision are never offered the administration list */
@@ -182,12 +179,14 @@
         function paintMode() {
             var sel = document.getElementById('new-role');
             if (sel) sel.value = mode;
+            /* a names page holds one role: there is nothing to pick, so the picker
+               is not drawn at all, for an admin session too */
+            var selRow = sel && sel.parentNode;
+            if (selRow && selRow.className.indexOf('row') > -1) selRow.style.display = isNames(mode) ? 'none' : '';
             document.getElementById('title').textContent = roleLabel(mode);
             document.getElementById('sub').textContent = isNames(mode)
                 ? L('The names in this list.', 'الأسماء في القائمة دي.')
                 : L('Who can sign in, and with what.', 'مين يقدر يدخل، وبأي كلمة سر.');
-            var hint = document.getElementById('pass-hint');
-            if (hint) hint.style.display = isNames(mode) ? 'none' : '';
             document.getElementById('add-title').textContent = L('Add a name', 'إضافة اسم');
             setMsg('');
         }
