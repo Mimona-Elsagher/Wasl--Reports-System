@@ -106,6 +106,8 @@
             <h3 id="add-title"></h3>
             <div class="row">
                 <select id="new-role">
+                    <option value="students" data-en="Students" data-ar="الطلاب">Students</option>
+                    <option value="teachers" data-en="Teachers" data-ar="المعلمون">Teachers</option>
                     <option value="admin" data-en="Administration" data-ar="الإدارة">Administration</option>
                     <option value="support" data-en="Technical Support" data-ar="الدعم الفني">Technical Support</option>
                     <option value="supervision" data-en="Supervision" data-ar="الإشراف">Supervision</option>
@@ -140,6 +142,9 @@
         var onlyRole = String(qs.get('role') || '').toLowerCase();
         if (!STAFF[onlyRole] || (!isAdmin && onlyRole === 'admin')) onlyRole = '';
         var CFG = window.WASL_CONFIG || {};
+        var MODES = { students: 1, teachers: 1, support: 1, supervision: 1, admin: 1 };
+        var mode = MODES[onlyRole] ? onlyRole : (isAdmin ? 'admin' : role.role);
+        function isNames(m) { return m === 'students' || m === 'teachers'; }
 
         function L(en, ar) { return (window.WASL_LANG && WASL_LANG.get() === 'ar') ? ar : en; }
         function esc(s) {
@@ -148,6 +153,8 @@
         function roleLabel(r) {
             if (r === 'admin') return L('Administration', 'الإدارة');
             if (r === 'support') return L('Technical Support', 'الدعم الفني');
+            if (r === 'students') return L('Students', 'الطلاب');
+            if (r === 'teachers') return L('Teachers', 'المعلمون');
             return L('Supervision', 'الإشراف');
         }
 
@@ -172,12 +179,19 @@
             }
         }
         paintStatic();
-        if (onlyRole) {
-            document.getElementById('title').textContent = roleLabel(onlyRole);
-            document.getElementById('sub').textContent = isAdmin
-                ? L('Who can sign in, and with what.', 'مين يقدر يدخل، وبأي كلمة سر.')
-                : L('The names in this role.', 'الأسماء في الدور ده.');
+        function paintMode() {
+            var sel = document.getElementById('new-role');
+            if (sel) sel.value = mode;
+            document.getElementById('title').textContent = roleLabel(mode);
+            document.getElementById('sub').textContent = isNames(mode)
+                ? L('The names in this list.', 'الأسماء في القائمة دي.')
+                : L('Who can sign in, and with what.', 'مين يقدر يدخل، وبأي كلمة سر.');
+            var hint = document.getElementById('pass-hint');
+            if (hint) hint.style.display = isNames(mode) ? 'none' : '';
+            document.getElementById('add-title').textContent = L('Add a name', 'إضافة اسم');
+            setMsg('');
         }
+        paintMode();
 
         function setMsg(text, ok) {
             var el = document.getElementById('msg');
@@ -204,16 +218,29 @@
         }
 
         var staff = [];
+        var names = [];
 
         function render() {
             var box = document.getElementById('staff');
+            if (isNames(mode)) {
+                if (!names.length) {
+                    box.innerHTML = '<p class="empty">' + L('No names in this list yet.', 'مفيش أسماء في القائمة دي لسه.') + '</p>';
+                    return;
+                }
+                var h = '<div class="card"><h3>' + esc(roleLabel(mode)) + '</h3>';
+                names.forEach(function (n) {
+                    h += '<div class="member"><div class="who"><div class="nm">' + esc(n) + '</div></div></div>';
+                });
+                box.innerHTML = h + '</div>';
+                return;
+            }
             if (!staff.length) {
                 box.innerHTML = '<p class="empty">' + L('No named accounts yet. Each role still uses its shared password.',
                     'مفيش حسابات بالأسماء لسه. كل دور لسه بيستخدم كلمة السر المشتركة.') + '</p>';
                 return;
             }
             var html = '';
-            var groups = onlyRole ? [onlyRole] : ['admin', 'support', 'supervision'];
+            var groups = [mode];
             if (!isAdmin) groups = groups.filter(function (r) { return r !== 'admin'; });
             groups.forEach(function (r) {
                 var rows = staff.filter(function (x) { return x.role === r; });
@@ -283,6 +310,17 @@
         }
 
         function loadStaff() {
+            if (isNames(mode)) {
+                var kind = mode === 'teachers' ? 'teacher' : 'student';
+                fetch(CFG.SCRIPT_URL + (CFG.SCRIPT_URL.indexOf('?') > -1 ? '&' : '?') + 'action=list&kind=' + kind + '&t=' + Date.now(), { cache: 'no-store' })
+                    .then(function (r) { return r.json(); })
+                    .then(function (j) {
+                        names = (j && j.names) || [];
+                        render();
+                    })
+                    .catch(function () { names = []; render(); });
+                return;
+            }
             post({ action: 'staffList' })
                 .then(function (j) {
                     if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
@@ -296,22 +334,37 @@
 
         document.getElementById('add-btn').addEventListener('click', function () {
             var b = this;
-            var r = document.getElementById('new-role').value;
+            var r = mode;
             var name = String(document.getElementById('new-name').value || '').replace(/\s+/g, ' ').trim();
             if (!name) { setMsg(L('Type a name.', 'اكتبي الاسم.'), false); return; }
             b.disabled = true;
-            post({ action: 'staffSave', role: r, name: name, active: true })
+            var req = isNames(mode)
+                ? post({ action: 'add', kind: mode === 'teachers' ? 'teacher' : 'student', name: name })
+                : post({ action: 'staffSave', role: r, name: name, active: true });
+            req
                 .then(function (j) {
                     if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
-                    staff = j.staff || [];
                     document.getElementById('new-name').value = '';
-                    render();
-                    setMsg(L('Added.', 'تمت الإضافة.'), true);
+                    if (isNames(mode)) {
+                        names = j.names || names;
+                        render();
+                        setMsg(j.duplicate ? L('That name is already in the list.', 'الاسم ده موجود في القائمة بالفعل.')
+                                           : L('Added.', 'تمت الإضافة.'), true);
+                    } else {
+                        staff = j.staff || [];
+                        render();
+                        setMsg(L('Added.', 'تمت الإضافة.'), true);
+                    }
                 })
                 .catch(function (e) { setMsg(errText(e && e.message), false); })
                 .then(function () { b.disabled = false; });
         });
 
+        document.getElementById('new-role').addEventListener('change', function () {
+            mode = this.value;
+            paintMode();
+            loadStaff();
+        });
         document.getElementById('back').addEventListener('click', function () { if (history.length > 1) history.back(); else location.href = 'hub.html'; });
         document.getElementById('back-list').addEventListener('click', function () { location.href = 'hub.html'; });
         document.getElementById('lang-btn').addEventListener('click', function () {
