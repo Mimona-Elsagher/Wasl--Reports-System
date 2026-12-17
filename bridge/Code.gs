@@ -15,9 +15,9 @@
 var SHEET_ID = '1IzDsDzX43tLz3dqsP8jl1cmuNWedZ6juCsKnWTZcUoU';
 var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'Monthly' };
 var HEADER = 'الاسم';
-var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة'];
+var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 31;
+var VERSION = 32;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -99,7 +99,15 @@ function doPost(e) {
     if (action === 'recent') return json(recentAdditions(body));
     if (action === 'staffLogin') return json(staffLogin(body));
     if (action === 'staffSave') return json(staffSave(body));
+    if (action === 'lessonList') return json(lessonList(body));
+    if (action === 'lessonMark') return json(lessonMark(body));
+    if (action === 'lessonEdit') return json(lessonEdit(body));
+    if (action === 'lessonDelete') return json(lessonDelete(body));
+    if (action === 'lessonSummary') return json(lessonSummary(body));
+    if (action === 'generateLessons') return json(generateLessons(body));
     if (action === 'scheduleList') return json(scheduleList(body));
+    if (action === 'myStudents') return json(myStudents(body));
+    if (action === 'lessonGet') return json(lessonGet(body));
     if (action === 'scheduleSave') return json(scheduleSave(body));
     if (action === 'scheduleStop') return json(scheduleStop(body));
     if (action === 'peopleList') return json(peopleList(body));
@@ -226,6 +234,7 @@ function saveReport(body) {
       sh.getRange(row, 1, 1, 4).setValues([[date, teacher, student, report]]);
       var who = actorName(body);
       if (who) sh.getRange(row, 6).setValue(who);
+      if (body.lesson_id) { sh.getRange(row, 7).setNumberFormat('@'); sh.getRange(row, 7).setValue(String(body.lesson_id)); }
       var had = String(sh.getRange(row, 5).getDisplayValue() || '').trim();
       if (!had) {
         sh.getRange(row, 5).setNumberFormat('@');
@@ -233,10 +242,10 @@ function saveReport(body) {
       }
       return { ok: true, kind: kind, row: row, updated: true, addedAt: String(sh.getRange(row, 5).getDisplayValue() || '') };
     }
-    sh.appendRow([date, teacher, student, report, nowStamp(), actorName(body)]);
+    sh.appendRow([date, teacher, student, report, nowStamp(), actorName(body), String(body.lesson_id || '')]);
     var addedRow = sh.getLastRow();
     sh.getRange(addedRow, 5).setNumberFormat('yyyy-mm-dd hh:mm:ss');
-    return { ok: true, kind: kind, row: addedRow, updated: false, addedAt: nowStamp() };
+    return { ok: true, kind: kind, row: addedRow, updated: false, addedAt: nowStamp(), lesson_id: String(body.lesson_id || '') };
   } finally {
     lock.releaseLock();
   }
@@ -787,6 +796,350 @@ function scheduleStop(body) {
   }
 }
 
+
+/* ---------------- Lessons: the dated copies of a schedule ----------------
+   One row per lesson. Nothing here edits a schedule; a lesson is what the teacher
+   marks and what a report attaches to.
+   Columns: lesson_id | schedule_id | date | time | length | teacher | student |
+            status | marked_at | marked_by | edited_at | edited_by | created_at
+   status is empty until the teacher marks it: done, apologized or absent. The
+   teacher's mark is final; only administration may change a recorded lesson. */
+var LESSON_TAB = 'Lessons';
+var LESSON_HEADERS = ['lesson_id', 'schedule_id', 'date', 'time', 'length', 'teacher', 'student',
+                      'status', 'marked_at', 'marked_by', 'edited_at', 'edited_by', 'created_at'];
+var LESSON_COLS = LESSON_HEADERS.length;
+var LESSON_STATUSES = ['done', 'apologized', 'absent'];
+var LESSON_AHEAD_DAYS = 14;
+
+/* the students a teacher is linked to: from their schedules and their lessons.
+   A teacher's student field is a list to pick from, never typing. */
+function myStudents(body) {
+  var role = String((body && body.__role) || '');
+  var me = cleanName(body && body.name) || cleanName(body && body.__staff);
+  if (role !== 'teacher' && role !== 'admin' && role !== 'support' && role !== 'supervision') throw new Error('not-admin');
+  if (!me) throw new Error('missing name');
+  var seen = {};
+  var out = [];
+  function add(n) {
+    var nm = cleanName(n);
+    if (!nm) return;
+    var k = normText(nm);
+    if (seen[k]) return;
+    seen[k] = 1;
+    out.push(nm);
+  }
+  try {
+    var sch = readSchedules();
+    for (var i = 0; i < sch.length; i++) if (normText(sch[i].teacher) === normText(me)) add(sch[i].student);
+  } catch (e) {}
+  try {
+    var les = readLessons();
+    for (var j = 0; j < les.length; j++) if (normText(les[j].teacher) === normText(me)) add(les[j].student);
+  } catch (e2) {}
+  out.sort(function (a, b) { return a.localeCompare(b, 'ar'); });
+  return { ok: true, version: VERSION, students: out };
+}
+
+function lessonTab() {
+  var ss = openSettings();
+  var sh = ss.getSheetByName(LESSON_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(LESSON_TAB);
+    sh.getRange(1, 1, 1, LESSON_COLS).setValues([LESSON_HEADERS]);
+    sh.getRange(1, 1, 1, LESSON_COLS).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setFrozenRows(1);
+    sh.getRange('C:C').setNumberFormat('@');
+  }
+  return sh;
+}
+
+function readLessons() {
+  var sh = lessonTab();
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var v = sh.getRange(2, 1, last - 1, LESSON_COLS).getDisplayValues();
+  var out = [];
+  for (var i = 0; i < v.length; i++) {
+    var id = String(v[i][0] || '').trim();
+    if (!id) continue;
+    out.push({
+      row: i + 2,
+      lesson_id: id,
+      schedule_id: String(v[i][1] || '').trim(),
+      date: String(v[i][2] || '').trim(),
+      time: String(v[i][3] || '').trim(),
+      length: Number(v[i][4] || 0) || 0,
+      teacher: cleanName(v[i][5]),
+      student: cleanName(v[i][6]),
+      status: String(v[i][7] || '').trim().toLowerCase(),
+      marked_at: String(v[i][8] || '').trim(),
+      marked_by: cleanName(v[i][9]),
+      edited_at: String(v[i][10] || '').trim(),
+      edited_by: cleanName(v[i][11]),
+      created_at: String(v[i][12] || '').trim()
+    });
+  }
+  return out;
+}
+
+function lessonId() {
+  return 'les' + String(new Date().getTime()).slice(-9) + String(Math.floor(Math.random() * 900) + 100);
+}
+
+function dateKey(d) {
+  return Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+}
+
+function addDays(d, n) {
+  var x = new Date(d.getTime());
+  x.setDate(x.getDate() + n);
+  return x;
+}
+
+/* every lesson a schedule should have between today and the horizon */
+function lessonsWanted(schedule, fromDate, toDate) {
+  var days = String(schedule.days || '').split(',').map(function (x) { return Number(x); });
+  var startParts = String(schedule.start_date || '').split('-');
+  if (startParts.length !== 3) return [];
+  var start = new Date(Number(startParts[0]), Number(startParts[1]) - 1, Number(startParts[2]));
+  if (isNaN(start.getTime())) return [];
+  var out = [];
+  for (var d = new Date(fromDate.getTime()); d <= toDate; d = addDays(d, 1)) {
+    if (d < start) continue;
+    if (days.indexOf(d.getDay()) < 0) continue;
+    if (schedule.period === 'biweekly') {
+      var weeks = Math.floor((d - start) / (7 * 24 * 3600 * 1000));
+      if (weeks % 2 !== 0) continue;
+    }
+    out.push(dateKey(d));
+  }
+  return out;
+}
+
+/* makes the lessons that should exist but do not. Safe to run any number of times:
+   a lesson is unique by its schedule, date and time. */
+function generateLessons_(daysAhead) {
+  var ahead = Number(daysAhead || LESSON_AHEAD_DAYS) || LESSON_AHEAD_DAYS;
+  var tz = Session.getScriptTimeZone();
+  var today = new Date(Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd') + 'T00:00:00');
+  var horizon = addDays(today, ahead);
+  var schedules = readSchedules().filter(function (s) { return s.state === 'active'; });
+  var existing = {};
+  var have = readLessons();
+  for (var i = 0; i < have.length; i++) existing[have[i].schedule_id + '|' + have[i].date + '|' + have[i].time] = 1;
+  var rows = [];
+  for (var s = 0; s < schedules.length; s++) {
+    var sch = schedules[s];
+    var dates = lessonsWanted(sch, today, horizon);
+    for (var d = 0; d < dates.length; d++) {
+      var key = sch.schedule_id + '|' + dates[d] + '|' + sch.time;
+      if (existing[key]) continue;
+      existing[key] = 1;
+      rows.push([lessonId(), sch.schedule_id, dates[d], sch.time, sch.length, sch.teacher, sch.student,
+                 '', '', '', '', '', nowStamp()]);
+    }
+  }
+  if (rows.length) {
+    var sh = lessonTab();
+    var last = sh.getLastRow();
+    if (last < 2) sh.getRange(2, 1, rows.length, LESSON_COLS).setValues(rows);
+    else sh.getRange(last + 1, 1, rows.length, LESSON_COLS).setValues(rows);
+  }
+  return { created: rows.length, schedules: schedules.length, horizon: dateKey(horizon) };
+}
+
+/* the nightly run: one trigger, made the first time the bridge is asked for lessons */
+function ensureNightlyTrigger() {
+  try {
+    var all = ScriptApp.getProjectTriggers();
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].getHandlerFunction && all[i].getHandlerFunction() === 'nightlyLessons') return true;
+    }
+    ScriptApp.newTrigger('nightlyLessons').timeBased().everyDays(1).atHour(1).create();
+    return true;
+  } catch (e) { return false; }
+}
+
+function nightlyLessons() {
+  generateLessons_(LESSON_AHEAD_DAYS);
+}
+
+function generateLessons(body) {
+  requireScheduleEditor(body);
+  ensureNightlyTrigger();
+  var out = generateLessons_(body && body.days_ahead);
+  return { ok: true, version: VERSION, created: out.created, schedules: out.schedules, horizon: out.horizon };
+}
+
+/* the lessons a person should see: their own if they are a teacher or a student */
+/* one lesson, for the report form opened from a lesson card */
+function lessonGet(body) {
+  var id = String((body && body.lesson_id) || '').trim();
+  if (!id) throw new Error('missing lesson');
+  var role = String((body && body.__role) || '');
+  var me = cleanName(body && body.name) || cleanName(body && body.__staff);
+  var lessons = readLessons();
+  var found = null;
+  for (var i = 0; i < lessons.length; i++) if (lessons[i].lesson_id === id) found = lessons[i];
+  if (!found) throw new Error('lesson not found');
+  if (role === 'teacher' && normText(found.teacher) !== normText(me)) throw new Error('not-admin');
+  if (role === 'student' && normText(found.student) !== normText(me)) throw new Error('not-admin');
+  return { ok: true, version: VERSION, lesson: found };
+}
+
+function lessonList(body) {
+  var role = String((body && body.__role) || '');
+  var all = readLessons();
+  var from = String((body && body.from) || '').trim();
+  var to = String((body && body.to) || '').trim();
+  var me = cleanName(body && body.name) || cleanName(body && body.__staff);
+  var out = all;
+  if (role === 'teacher') out = all.filter(function (x) { return normText(x.teacher) === normText(me); });
+  else if (role === 'student') out = all.filter(function (x) { return normText(x.student) === normText(me); });
+  else if (role === 'admin' || role === 'support' || role === 'supervision') out = all;
+  else throw new Error('not-admin');
+  if (from) out = out.filter(function (x) { return x.date >= from; });
+  if (to) out = out.filter(function (x) { return x.date <= to; });
+  out.sort(function (a, b) {
+    if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+    return a.time < b.time ? 1 : -1;
+  });
+  /* which of them already have a saved report: a lesson without one is not paid */
+  var withReport = {};
+  try {
+    var d = findReports('daily', {});
+    for (var i = 0; i < d.length; i++) if (d[i].lesson_id) withReport[d[i].lesson_id] = 1;
+  } catch (e) {}
+  out = out.slice(0, 400).map(function (x) {
+    x.has_report = !!withReport[x.lesson_id];
+    return x;
+  });
+  return { ok: true, version: VERSION, lessons: out };
+}
+
+/* the teacher's tap is final. Administration may correct a recorded lesson. */
+function lessonMark(body) {
+  var id = String((body && body.lesson_id) || '').trim();
+  var status = String((body && body.status) || '').trim().toLowerCase();
+  if (!id) throw new Error('missing lesson');
+  if (LESSON_STATUSES.indexOf(status) < 0) throw new Error('bad status');
+  var role = String((body && body.__role) || '');
+  var who = cleanName(body && body.__staff) || cleanName(body && body.name);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = lessonTab();
+    var lessons = readLessons();
+    var target = null;
+    for (var i = 0; i < lessons.length; i++) if (lessons[i].lesson_id === id) target = lessons[i];
+    if (!target) throw new Error('lesson not found');
+    if (role === 'teacher') {
+      if (normText(target.teacher) !== normText(who)) throw new Error('not-your-lesson');
+      if (target.status) throw new Error('already-marked');
+    } else if (role !== 'admin') {
+      throw new Error('not-admin');
+    }
+    sh.getRange(target.row, 8).setValue(status);
+    sh.getRange(target.row, 9).setValue(nowStamp());
+    sh.getRange(target.row, 10).setValue(who);
+    return { ok: true, version: VERSION, lesson_id: id, status: status };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* administration only: correcting a lesson that is already recorded */
+function lessonEdit(body) {
+  checkAdmin(body);
+  var id = String((body && body.lesson_id) || '').trim();
+  if (!id) throw new Error('missing lesson');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = lessonTab();
+    var lessons = readLessons();
+    var target = null;
+    for (var i = 0; i < lessons.length; i++) if (lessons[i].lesson_id === id) target = lessons[i];
+    if (!target) throw new Error('lesson not found');
+    var date = body.date ? normDate(body.date) : target.date;
+    var time = body.time ? cleanTime(body.time) : target.time;
+    var length = body.length ? Number(body.length) : target.length;
+    var teacher = body.teacher ? cleanName(body.teacher) : target.teacher;
+    var student = body.student ? cleanName(body.student) : target.student;
+    var status = body.status === undefined || body.status === null || body.status === ''
+      ? target.status : String(body.status).trim().toLowerCase();
+    if (status && LESSON_STATUSES.indexOf(status) < 0) throw new Error('bad status');
+    if (!date) throw new Error('missing date');
+    if (!time) throw new Error('missing time');
+    if (!(length >= 15 && length <= 240)) throw new Error('bad length');
+    sh.getRange(target.row, 3, 1, 5).setValues([[date, time, length, teacher, student]]);
+    sh.getRange(target.row, 8).setValue(status);
+    if (status && status !== target.status) {
+      sh.getRange(target.row, 9).setValue(nowStamp());
+      sh.getRange(target.row, 10).setValue(cleanName(body.__staff) || cleanName(body.actor));
+    }
+    sh.getRange(target.row, 11).setValue(nowStamp());
+    sh.getRange(target.row, 12).setValue(cleanName(body.__staff) || cleanName(body.actor));
+    return { ok: true, version: VERSION, lesson_id: id };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* the lessons a teacher still has to mark, and the money they add up to */
+/* administration removes a lesson that should not be there at all */
+function lessonDelete(body) {
+  checkAdmin(body);
+  var id = String((body && body.lesson_id) || '').trim();
+  if (!id) throw new Error('missing lesson');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = lessonTab();
+    var lessons = readLessons();
+    var target = null;
+    for (var i = 0; i < lessons.length; i++) if (lessons[i].lesson_id === id) target = lessons[i];
+    if (!target) throw new Error('lesson not found');
+    sh.deleteRow(target.row);
+    return { ok: true, version: VERSION, lesson_id: id };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function lessonSummary(body) {
+  var role = String((body && body.__role) || '');
+  var me = cleanName(body && body.name) || cleanName(body && body.__staff);
+  var all = readLessons();
+  if (role === 'teacher') all = all.filter(function (x) { return normText(x.teacher) === normText(me); });
+  else if (role === 'admin' || role === 'support' || role === 'supervision') all = all;
+  else throw new Error('not-admin');
+  var withReport = {};
+  try {
+    var d = findReports('daily', {});
+    for (var i = 0; i < d.length; i++) if (d[i].lesson_id) withReport[d[i].lesson_id] = 1;
+  } catch (e) {}
+  var out = { marked: 0, done: 0, apologized: 0, absent: 0, waiting: 0, paid: 0, paid_minutes: 0, unpaid_done: 0 };
+  for (var j = 0; j < all.length; j++) {
+    var l = all[j];
+    if (!l.status) { out.waiting++; continue; }
+    out.marked++;
+    if (l.status === 'done') {
+      out.done++;
+      /* a done lesson counts only once its report is saved */
+      if (withReport[l.lesson_id]) { out.paid++; out.paid_minutes += l.length; }
+      else out.unpaid_done++;
+    } else if (l.status === 'absent') {
+      out.absent++;
+      out.paid++;
+      out.paid_minutes += l.length;
+    } else if (l.status === 'apologized') {
+      out.apologized++;
+    }
+  }
+  return { ok: true, version: VERSION, summary: out };
+}
+
 /* ---------------- People: one row per person, generated, never typed ----------------
    The tab is built from what she already keeps: the Staff tab (administration, support,
    supervision) and the Teacher list. Nobody types in it. person_id is stable: the same
@@ -1205,7 +1558,7 @@ function findReports(kind, p) {
   var sh = reportTab(kind);
   var last = sh.getLastRow();
   if (last < 2) return [];
-  var values = sh.getRange(2, 1, last - 1, 4).getValues();
+  var values = sh.getRange(2, 1, last - 1, 7).getValues();
   var qs = normText(p.student), qt = normText(p.teacher), qd = normDate(p.date);
   var exS = String(p.exactStudent || '') === 'true' || p.exactStudent === true;
   var exT = String(p.exactTeacher || '') === 'true' || p.exactTeacher === true;
@@ -1222,7 +1575,7 @@ function findReports(kind, p) {
       if (exT ? normText(t) !== qt : normText(t).indexOf(qt) < 0) continue;
     }
     if (qd && d.indexOf(qd) !== 0 && qd.indexOf(d) !== 0) continue;
-    out.push({ row: i + 2, date: d, teacher: t, student: s, report: rep });
+    out.push({ row: i + 2, date: d, teacher: t, student: s, report: rep, lesson_id: String(r[6] || '') });
   }
   out.sort(function (a, b) {
     if (a.date === b.date) return b.row - a.row;
@@ -1272,6 +1625,13 @@ function ensureAddedColumn(sh) {
     sh.getRange(1, 6).setValue('بواسطة');
     sh.getRange(1, 6).setFontWeight('bold').setBackground('#f4ecdc');
     sh.setColumnWidth(6, 130);
+  }
+  /* the lesson a report belongs to: the one column this build adds to a report tab */
+  if (String(sh.getRange(1, 7).getValue() || '').trim() !== 'lesson_id') {
+    sh.getRange(1, 7).setValue('lesson_id');
+    sh.getRange(1, 7).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.getRange('G:G').setNumberFormat('@');
+    sh.setColumnWidth(7, 150);
   }
 }
 

@@ -1,0 +1,232 @@
+/* Lessons: generation, marking, correction, pay counts. node test/lesson-test.js */
+const fs = require('fs'), vm = require('vm');
+const code = fs.readFileSync(__dirname + '/../bridge/Code.gs', 'utf8');
+
+/* ---- a small sheet emulator: enough of the SpreadsheetApp surface Code.gs uses ---- */
+function makeSheet(name, rows) {
+  const grid = (rows || []).map(r => r.slice());
+  function cell(r, c) {
+    while (grid.length < r) grid.push([]);
+    const row = grid[r - 1];
+    while (row.length < c) row.push('');
+    return { get value() { return row[c - 1]; }, set value(v) { row[c - 1] = v; } };
+  }
+  const sheet = {
+    name, frozen: false,
+    getSheetName: () => name,
+    getLastRow: () => { let n = 0; grid.forEach((r, i) => { if (r.some(v => String(v || '') !== '')) n = i + 1; }); return n; },
+    getLastColumn: () => grid.reduce((m, r) => Math.max(m, r.length), 0),
+    setFrozenRows() { sheet.frozen = true; },
+    setColumnWidth() {},
+    deleteRow(r) { grid.splice(r - 1, 1); },
+    appendRow(vals) { const r = sheet.getLastRow() + 1; vals.forEach((v, i) => { cell(r, i + 1).value = v; }); },
+    getRange(a, b, c, d) {
+      let r0, c0, nr, nc;
+      if (typeof a === 'string') {
+        if (a.indexOf(':') > -1) {          /* a whole column, C:C */
+          const colName = a.split(':')[0];
+          const col = colName.split('').reduce((n, ch) => n * 26 + (ch.charCodeAt(0) - 64), 0);
+          r0 = 1; c0 = col; nr = Math.max(1, sheet.getLastRow()); nc = 1;
+          const range = {
+            getValues: () => Array.from({ length: nr }, (_, i) => [cell(r0 + i, c0).value]),
+            getDisplayValues: () => Array.from({ length: nr }, (_, i) => [String(cell(r0 + i, c0).value == null ? '' : cell(r0 + i, c0).value)]),
+            getValue: () => cell(r0, c0).value,
+            getDisplayValue: () => String(cell(r0, c0).value == null ? '' : cell(r0, c0).value),
+            setValue: v => { cell(r0, c0).value = v; return range; },
+            setValues: vals => { vals.forEach((row, i) => row.forEach((v, j) => { cell(r0 + i, c0 + j).value = v; })); return range; },
+            setNumberFormat: () => range, setFontWeight: () => range, setBackground: () => range,
+            clearContent: () => { for (let i = 0; i < nr; i++) cell(r0 + i, c0).value = ''; return range; }
+          };
+          return range;
+        }
+        const m = a.match(/^([A-Z]+)(\d+)$/);
+        const col = m[1].split('').reduce((n, ch) => n * 26 + (ch.charCodeAt(0) - 64), 0);
+        r0 = Number(m[2]); c0 = col; nr = b || 1; nc = c || 1;
+      } else { r0 = a; c0 = b; nr = c || 1; nc = d || 1; }
+      const range = {
+        getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => cell(r0 + i, c0 + j).value)),
+        getDisplayValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => String(cell(r0 + i, c0 + j).value == null ? '' : cell(r0 + i, c0 + j).value))),
+        getValue: () => cell(r0, c0).value,
+        getDisplayValue: () => String(cell(r0, c0).value == null ? '' : cell(r0, c0).value),
+        setValue: v => { cell(r0, c0).value = v; return range; },
+        setValues: vals => { vals.forEach((row, i) => row.forEach((v, j) => { cell(r0 + i, c0 + j).value = v; })); return range; },
+        setNumberFormat: () => range,
+        setFontWeight: () => range,
+        setBackground: () => range,
+        clearContent: () => { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) cell(r0 + i, c0 + j).value = ''; return range; }
+      };
+      return range;
+    },
+    _grid: grid
+  };
+  return sheet;
+}
+
+function boot(sheets) {
+  const cache = {}, props = {};
+  const book = { getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = makeSheet(n, [])) };
+  const ctx = {
+    Utilities: { getUuid: () => 'uuid-' + Math.random().toString(16).slice(2),
+               formatDate: (d, tz, fmt) => {
+                 const p = n => ('0' + n).slice(-2);
+                 if (fmt === 'yyyy-MM-dd') return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+                 return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+               } },
+    Session: { getScriptTimeZone: () => 'Africa/Cairo' },
+    CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; }, deleteProperty: k => { delete props[k]; } }) },
+    ContentService: { MimeType: { JSON: 'application/json' }, createTextOutput: t => ({ getContent: () => t, setMimeType() { return this; } }) },
+    SpreadsheetApp: { openById: () => book },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    ScriptApp: { getProjectTriggers: () => [], newTrigger: () => ({ timeBased: () => ({ everyDays: () => ({ atHour: () => ({ create: () => ({}) }) }) }) }) },
+    Logger: { log() {} }, console
+  };
+  vm.createContext(ctx);
+  vm.runInContext(code, ctx);
+  return ctx;
+}
+
+function setup(adminRolePass, staffRolePass) {
+  const settings = makeSheet('Settings', [
+    ['Setting', 'Value'],
+    ['Delete password', 'delpass1'],
+    ['Admin password', adminRolePass || ''],
+    ['Support & supervision password', staffRolePass || '']
+  ]);
+  /* a Staff tab made by the older build: four columns */
+  const staff = makeSheet('Staff', [
+    ['الدور', 'الاسم', 'مفعّل', 'أضيف في'],
+    ['admin', 'Head', 'نعم', '2026-12-01'],
+    ['support', 'رباب', 'نعم', '2026-12-01'],
+    ['supervision', 'Vis1', 'نعم', '2026-12-01']
+  ]);
+  const ctx = boot({ Settings: settings, Staff: staff });
+  return { ctx, settings, staff };
+}
+
+
+
+
+let fails = 0;
+function ok(label, cond, extra) {
+  console.log((cond ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : ''));
+  if (!cond) fails++;
+}
+function err(fn) { try { fn(); return ''; } catch (e) { return e.message; } }
+function iso(d) { const p = n => ('0' + n).slice(-2); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
+function daysAgo(n) { const d = new Date(); d.setDate(d.getDate() - n); return iso(d); }
+
+function fixture() {
+  const settings = makeSheet('Settings', [
+    ['Setting', 'Value'],
+    ['Delete password', 'delpass1'],
+    ['Admin password', 'adminpass1'],
+    ['Support & supervision password', 'supportpass1']
+  ]);
+  const staff = makeSheet('Staff', [['الدور', 'الاسم', 'مفعّل', 'أضيف في'], ['admin', 'Mimona Elsagher', 'نعم', '2026-12-01'], ['support', 'Rabab', 'نعم', '2026-12-01']]);
+  const teacher = makeSheet('Teacher', [['الاسم'], ['Menna Nour'], ['Aziza Elnelly']]);
+  const student = makeSheet('Student', [['الاسم'], ['Haroun Alqirsh'], ['Muhammad Abdullah']]);
+  const daily = makeSheet('Daily', [['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id']]);
+  const monthly = makeSheet('Monthly', [['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id']]);
+  const ctx = boot({ Settings: settings, Staff: staff, Teacher: teacher, Student: student, Daily: daily, Monthly: monthly });
+  return { ctx };
+}
+
+{
+  const { ctx } = fixture();
+  const admin = { __role: 'admin' };
+
+  /* a schedule that started two weeks ago, every day, so there is history and future */
+  const sch = ctx.scheduleSave(Object.assign({ __role: 'admin' }, {
+    student: 'Haroun Alqirsh', teacher: 'Menna Nour', days: '0,1,2,3,4,5,6',
+    time: '17:30', length: 45, start_date: daysAgo(14), period: 'weekly'
+  }));
+  ok('a daily schedule is in place', sch.ok === true);
+
+  const gen = ctx.generateLessons(admin);
+  ok('generation makes the lessons', gen.created >= 14, 'created ' + gen.created);
+  ok('it stops at the horizon', gen.horizon === (function(){ const d = new Date(); d.setDate(d.getDate() + 14); return iso(d); })(), gen.horizon);
+  ok('running it again makes nothing', ctx.generateLessons(admin).created === 0);
+
+  const lessons = ctx.lessonList(admin).lessons;
+  ok('no lesson is dated before today', lessons.every(l => l.date >= daysAgo(0)), JSON.stringify(lessons.map(l => l.date).slice(-3)));
+  ok('every lesson starts unmarked', lessons.every(l => l.status === ''), JSON.stringify(lessons.map(l => l.status).slice(0, 3)));
+
+  /* a teacher marks their own lesson, once */
+  const today = lessons.filter(l => l.date === daysAgo(0))[0];
+  const marked = ctx.lessonMark({ __role: 'teacher', name: 'Menna Nour', lesson_id: today.lesson_id, status: 'done' });
+  ok('a teacher marks their own lesson', marked.ok === true && marked.status === 'done');
+  ok('the mark cannot be changed by the teacher', err(() => ctx.lessonMark({ __role: 'teacher', name: 'Menna Nour', lesson_id: today.lesson_id, status: 'absent' })) === 'already-marked');
+  ok('another teacher cannot mark it', err(() => ctx.lessonMark({ __role: 'teacher', name: 'Aziza Elnelly', lesson_id: lessons[1].lesson_id, status: 'done' })) === 'not-your-lesson');
+  ok('support cannot mark a lesson', err(() => ctx.lessonMark({ __role: 'support', lesson_id: lessons[1].lesson_id, status: 'done' })) === 'not-admin');
+  ok('a made up status is refused', err(() => ctx.lessonMark({ __role: 'teacher', name: 'Menna Nour', lesson_id: lessons[1].lesson_id, status: 'maybe' })) === 'bad status');
+
+  /* administration may correct a recorded lesson; support may not */
+  const fixed = ctx.lessonEdit(Object.assign({}, admin, { lesson_id: today.lesson_id, status: 'absent' }));
+  ok('administration can correct a recorded lesson', fixed.ok === true);
+  ok('support cannot', err(() => ctx.lessonEdit({ __role: 'support', lesson_id: today.lesson_id, status: 'done' })) === 'not-admin');
+  ok('a teacher cannot', err(() => ctx.lessonEdit({ __role: 'teacher', name: 'Menna Nour', lesson_id: today.lesson_id, status: 'done' })) === 'not-admin');
+
+  /* money: done needs a report, absent counts, apologized does not */
+  const sum1 = ctx.lessonSummary(admin).summary;
+  ok('an absent lesson is paid without a report', sum1.paid === 1 && sum1.absent === 1, JSON.stringify(sum1));
+  const second = lessons.filter(l => l.status === '')[0];
+  ctx.lessonMark({ __role: 'teacher', name: 'Menna Nour', lesson_id: second.lesson_id, status: 'done' });
+  const sum2 = ctx.lessonSummary(admin).summary;
+  ok('a done lesson with no report is not paid yet', sum2.unpaid_done === 1 && sum2.paid === 1, JSON.stringify(sum2));
+
+  /* the report that makes it count */
+  ctx.saveReport({ __role: 'teacher', name: 'Menna Nour', kind: 'daily', date: second.date, teacher: second.teacher, student: second.student, report: 'a real report', lesson_id: second.lesson_id });
+  const sum3 = ctx.lessonSummary(admin).summary;
+  ok('the same lesson is paid once its report is saved', sum3.paid === 2 && sum3.unpaid_done === 0, JSON.stringify(sum3));
+  ok('the paid minutes add up', sum3.paid_minutes === 90, String(sum3.paid_minutes));
+  const listed = ctx.lessonList(admin).lessons.filter(l => l.lesson_id === second.lesson_id)[0];
+  ok('the lesson knows it has a report', listed.has_report === true);
+  const reportRow = ctx.findReports('daily', {}).filter(r => r.lesson_id === second.lesson_id)[0];
+  ok('the report carries the lesson id', !!reportRow && reportRow.lesson_id === second.lesson_id);
+
+  /* who sees what */
+  const mine = ctx.lessonList({ __role: 'teacher', name: 'Menna Nour' }).lessons;
+  ok('a teacher sees their own lessons', mine.length > 0 && mine.every(l => l.teacher === 'Menna Nour'));
+  ok('another teacher sees none', ctx.lessonList({ __role: 'teacher', name: 'Nobody Else' }).lessons.length === 0);
+  const stud = ctx.lessonList({ __role: 'student', name: 'Haroun Alqirsh' }).lessons;
+  ok('a student sees their own lessons', stud.length > 0 && stud.every(l => l.student === 'Haroun Alqirsh'));
+  ok('a stranger cannot list lessons', err(() => ctx.lessonList({ __role: 'guest' })) === 'not-admin');
+
+  /* the teacher's own students: a list to pick from, not typing */
+  const my = ctx.myStudents({ __role: 'teacher', name: 'Menna Nour' });
+  ok('a teacher gets the students of their own schedules', my.ok && my.students.indexOf('Haroun Alqirsh') > -1, JSON.stringify(my.students));
+  ok('a teacher with no schedule gets an empty list', ctx.myStudents({ __role: 'teacher', name: 'Nobody Else' }).students.length === 0);
+
+  /* one lesson, for the report form opened from a lesson card */
+  const one = ctx.lessonGet({ __role: 'teacher', name: 'Menna Nour', lesson_id: second.lesson_id });
+  ok('the lesson opens for its own teacher', one.ok && one.lesson.lesson_id === second.lesson_id);
+  ok('another teacher cannot open it', err(() => ctx.lessonGet({ __role: 'teacher', name: 'Nobody Else', lesson_id: second.lesson_id })) === 'not-admin');
+
+  /* a two-weekly schedule skips alternate weeks */
+  const { ctx: ctx2 } = fixture();
+  ctx2.scheduleSave(Object.assign({ __role: 'admin' }, {
+    student: 'Muhammad Abdullah', teacher: 'Aziza Elnelly', days: '0,1,2,3,4,5,6',
+    time: '10:00', length: 30, start_date: daysAgo(14), period: 'biweekly'
+  }));
+  const g2 = ctx2.generateLessons({ __role: 'admin' });
+  const l2 = ctx2.lessonList({ __role: 'admin' }).lessons;
+  const perWeek = {};
+  l2.forEach(l => { const w = Math.floor((new Date(l.date) - new Date(l2[l2.length - 1].date)) / (7 * 24 * 3600 * 1000)); perWeek[w] = (perWeek[w] || 0) + 1; });
+  ok('every two weeks makes about half as many lessons', g2.created > 0 && g2.created <= 9, 'created ' + g2.created);
+
+  /* administration removes a lesson that should not be there */
+  const all = ctx.lessonList({ __role: 'admin' }).lessons;
+  const doomed = all[0].lesson_id;
+  ok('support cannot delete a lesson', err(() => ctx.lessonDelete({ __role: 'support', lesson_id: doomed })) === 'not-admin');
+  const del = ctx.lessonDelete({ __role: 'admin', lesson_id: doomed });
+  ok('administration deletes the lesson', del.ok && !ctx.lessonList({ __role: 'admin' }).lessons.some(l => l.lesson_id === doomed));
+
+  /* stopping a schedule stops new lessons */
+  const before = ctx.generateLessons(admin).created;
+  ctx.scheduleStop({ __role: 'admin', schedule_id: sch.schedule_id });
+  ok('a stopped schedule makes no more lessons', ctx.generateLessons(admin).created === 0, 'was ' + before);
+}
+
+console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');
+process.exit(fails ? 1 : 0);

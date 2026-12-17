@@ -135,6 +135,25 @@
 
   function loadAll() { return Promise.all([load('teacher'), load('student')]); }
 
+  /* the students this teacher actually teaches: their schedules and their lessons */
+  function loadMyStudents() {
+    if (ROLE.role !== 'teacher' || !CFG.SCRIPT_URL) return Promise.resolve([]);
+    return fetch(CFG.SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'myStudents' })
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        var list = clean((j && j.students) || []);
+        if (!list.length) return list;
+        state.student = list;
+        fillFields('student', list);
+        return list;
+      })
+      .catch(function () { return []; });
+  }
+
   /* ---------------- dropdowns ---------------- */
   function fields(kind) {
     var found = [];
@@ -201,9 +220,13 @@
                list: [], items: [], idx: -1 };
     input.__waslDD = dd;
 
-    /* staff see the whole student list on tap; a teacher gets suggestions only after typing */
+    /* a teacher's student field opens on their own linked students, no typing;
+       a student sees nothing to pick; staff see the whole list */
+    if (dd.kind === 'student' && ROLE.role === 'teacher') {
+      input.setAttribute('readonly', 'readonly');
+    }
     function mayOpen() {
-      if (dd.kind === 'student' && !isStaff() && !String(dd.input.value || '').trim()) return false;
+      if (dd.kind === 'student' && !isStaff() && ROLE.role !== 'teacher' && !String(dd.input.value || '').trim()) return false;
       return true;
     }
     dd.mayOpen = mayOpen;
@@ -1280,7 +1303,36 @@
       });
   }
 
+  /* opened from a lesson card: the date, the teacher and the student are already known,
+     and the saved report remembers which lesson it belongs to */
+  var lessonId = (function () {
+    try {
+      var m = String(location.search || '').match(/[?&]lesson=([^&]+)/);
+      return m ? decodeURIComponent(m[1]) : '';
+    } catch (e) { return ''; }
+  })();
+
+  function openFromLesson() {
+    if (!lessonId || !CFG.SCRIPT_URL) return;
+    fetch(CFG.SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'lessonGet', lesson_id: lessonId })
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        var x = (j && j.lesson) || null;
+        if (!x) return;
+        setVal('teacher-name', x.teacher);
+        setVal('student-name', x.student);
+        setVal('report-date', x.date);
+        if (typeof refreshDatePicker === 'function') { try { refreshDatePicker(); } catch (e) {} }
+      })
+      .catch(function () {});
+  }
+
   function bridgeSave(payload) {
+    if (lessonId && !payload.lesson_id) payload.lesson_id = lessonId;
     if (!CFG.SCRIPT_URL) return Promise.reject(new Error('no-script'));
     payload.action = 'save';
     return fetch(CFG.SCRIPT_URL, {
@@ -2402,6 +2454,8 @@
   function boot() {
     injectStyle();
     buildDialog();
+    loadMyStudents();
+    openFromLesson();
     setupMonthYear();
     watchLanguage();
     buildSavedBar();

@@ -147,6 +147,31 @@
         .logo-wrap img { width: 100%; height: 100%; object-fit: cover; }
         h1 { font-size: 20px; font-weight: 800; margin: 0 0 4px; }
         .who { font-size: 13.5px; color: var(--dark-gold); margin: 0 0 20px; font-weight: 700; }
+        .today { width: 100%; margin: 0 0 16px; }
+        .today h2 { font-size: 13px; font-weight: 800; color: var(--dark-gold); margin: 0 0 8px; text-align: start; }
+        .lesson-card {
+            border: 1px solid #efe4cf; border-radius: 16px; padding: 11px 12px; margin: 0 0 8px;
+            background: #fffdf8; text-align: start;
+        }
+        .lesson-card .when { font-size: 12.5px; font-weight: 800; color: #8e733f; }
+        .lesson-card .who2 { font-size: 14.5px; font-weight: 800; margin: 2px 0 6px; }
+        .lesson-card .state { font-size: 12px; font-weight: 800; }
+        .lesson-card .state.done { color: #2f7a4d; }
+        .lesson-card .state.apologized { color: #a08a5f; }
+        .lesson-card .state.absent { color: #c0392b; }
+        .lesson-acts { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+        .lesson-acts button {
+            flex: 1 1 0; padding: 9px 8px; border-radius: 11px; border: 1.5px solid #e2d6bd; background: #f7f2e8;
+            color: var(--brown); font-family: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer;
+        }
+        .lesson-acts button.done { border-color: #2f7a4d; color: #2f7a4d; }
+        .lesson-acts button.absent { border-color: #c0392b; color: #c0392b; }
+        .lesson-link {
+            display: block; margin-top: 8px; padding: 9px 8px; border-radius: 11px;
+            border: 1.5px solid #d9c9a3; background: #fff; color: var(--dark-gold);
+            font-size: 12.5px; font-weight: 800; text-align: center; text-decoration: none;
+        }
+        .today .empty { font-size: 13px; color: #a08a5f; padding: 10px 2px; text-align: start; }
         .menu { width: 100%; display: flex; flex-direction: column; gap: 12px; }
         .menu-btn {
             display: block;
@@ -199,6 +224,8 @@
         <h1>Wasl Academy</h1>
         <p class="who" id="who"></p>
 
+        <div class="today" id="hub-today"></div>
+
         <div class="menu" id="hub-menu"></div>
 
         <button type="button" class="switch" id="switch-name" data-en="Change name" data-ar="تغيير الاسم">Change name</button>
@@ -209,7 +236,7 @@
     <script src="wasl-session.js?v=2"></script>
     <script src="wasl-token.js?v=2"></script>
     <script src="wasl-config.js"></script>
-    <script src="wasl-hub.js?v=7"></script>
+    <script src="wasl-hub.js?v=8"></script>
     <script src="wasl-bell.js?v=5"></script>
 </body>
 </html>

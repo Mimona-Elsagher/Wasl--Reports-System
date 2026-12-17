@@ -1,0 +1,71 @@
+/* The hub with today's lessons on top, and the lessons card on the schedules page.
+   node test/hub-lesson-ui.js  -> screenshots in /downloads/hub-*.png */
+const fs = require('fs'), path = require('path'), http = require('http');
+const { execFile } = require('child_process');
+const ROOT = path.join(__dirname, '..');
+const PORT = 8097;
+
+const today = (() => { const d = new Date(); const two = n => (n < 10 ? '0' : '') + n; return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); })();
+
+const LESSONS = [
+  { lesson_id: 'L1', schedule_id: 'S1', date: today, time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: '', marked_at: '', marked_by: '', has_report: false },
+  { lesson_id: 'L2', schedule_id: 'S1', date: today, time: '18:30', length: 45, teacher: 'Menna Nour', student: 'Malak Ibrahim', status: 'absent', marked_at: '2026-12-17 18:40:00', marked_by: 'Menna Nour', has_report: false }
+];
+
+const server = http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://127.0.0.1');
+  const send = o => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+  if (u.pathname === '/wasl-config.js') {
+    res.writeHead(200, { 'Content-Type': 'application/javascript' });
+    res.end('window.WASL_CONFIG={SHEET_ID:"x",SCRIPT_URL:"http://127.0.0.1:' + PORT + '/exec",TEACHER_TAB:"Teacher",STUDENT_TAB:"Student"};');
+    return;
+  }
+  if (u.pathname === '/exec') {
+    let b = '';
+    req.on('data', c => { b += c; });
+    req.on('end', () => {
+      let body = {};
+      try { body = JSON.parse(b || '{}'); } catch (e) {}
+      const action = body.action || u.searchParams.get('action') || '';
+      if (action === 'lessonList') return send({ ok: true, version: 32, lessons: LESSONS });
+      if (action === 'lessonMark') return send({ ok: true, version: 32, lesson_id: body.lesson_id });
+      if (action === 'scheduleList') return send({ ok: true, version: 32, schedules: [] });
+      if (action === 'teacherPeople') return send({ ok: true, version: 32, people: [{ name: 'Menna Nour' }] });
+      if (action === 'list') return send({ ok: true, version: 32, names: ['Haroun Alqirsh', 'Malak Ibrahim'] });
+      if (action === 'myStudents') return send({ ok: true, version: 32, students: ['Haroun Alqirsh', 'Malak Ibrahim'] });
+      return send({ ok: true, version: 32, lessons: LESSONS });
+    });
+    return;
+  }
+  const file = path.join(ROOT, u.pathname === '/' ? 'index.html' : u.pathname.replace(/^\//, ''));
+  if (!file.startsWith(ROOT) || !fs.existsSync(file)) { res.writeHead(404); res.end('no'); return; }
+  let body = fs.readFileSync(file, 'utf8');
+  const sess = u.searchParams.get('who') === 'admin'
+    ? { role: 'admin', name: 'Mimona Elsagher', pass: 'p', token: 'tok-admin', exp: Date.now() + 3600000, tokenExp: Date.now() + 3600000 }
+    : { role: 'teacher', name: 'Menna Nour', pass: 'p', token: 'tok-teach', exp: Date.now() + 3600000, tokenExp: Date.now() + 3600000 };
+  const seed = '<script>try{localStorage.setItem("wasl_role_v1",' + JSON.stringify(JSON.stringify(sess)) + ');localStorage.setItem("wasl_lang_v1","ar");}catch(e){}</script>\n';
+  body = body.replace('<head>', '<head>' + seed);
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+  res.end(body);
+});
+
+function shoot(url, shot, width) {
+  return new Promise(resolve => {
+    const args = ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars',
+      '--window-size=' + (width || 390) + ',1000', '--screenshot=' + shot,
+      '--virtual-time-budget=9000', 'http://127.0.0.1:' + PORT + url];
+    execFile('/usr/bin/google-chrome', args, { timeout: 60000 }, err => {
+      setTimeout(() => resolve({ shot, err: err ? String(err.message || err).slice(0, 200) : '' }), 300);
+    });
+  });
+}
+
+(async () => {
+  await new Promise(r => server.listen(PORT, '127.0.0.1', r));
+  const a = await shoot('/hub.html?who=teacher', '/downloads/hub-teacher.png', 390);
+  const b = await shoot('/schedules.html?who=admin', '/downloads/hub-lessons-admin.png', 390);
+  console.log('shots: ' + a.shot + ' ' + b.shot);
+  if (a.err) console.log('hub error: ' + a.err);
+  if (b.err) console.log('schedules error: ' + b.err);
+  server.close();
+})();

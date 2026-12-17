@@ -158,6 +158,15 @@
             <div id="list"></div>
         </div>
 
+        <div class="card">
+            <h3 id="lessons-title"></h3>
+            <p class="sub" id="lessons-sub"></p>
+            <div class="row">
+                <button type="button" class="btn plain" id="lessons-make" data-en="Make the next two weeks" data-ar="توليد دروس الأسبوعين الجايين">Make the next two weeks</button>
+            </div>
+            <div id="lessons"></div>
+        </div>
+
         <button type="button" class="back-list" id="back-list" data-en="⬅️ Back to the hub" data-ar="⬅️ رجوع للقائمة">⬅️ Back to the hub</button>
     </div>
 
@@ -220,6 +229,9 @@
             document.getElementById('f-save').textContent = editing ? L('Save changes', 'حفظ التعديل') : L('Save the schedule', 'حفظ الجدول');
             document.getElementById('f-cancel').textContent = L('Cancel', 'إلغاء');
             document.getElementById('back-list').textContent = L('⬅️ Back to the hub', '⬅️ رجوع للقائمة');
+            document.getElementById('lessons-title').textContent = L('The lessons', 'الدروس');
+            document.getElementById('lessons-sub').textContent = L('Every lesson made from a schedule. Administration can correct one.', 'كل درس اتعمل من جدول. الإدارة بس هي اللي تصحّح درس.');
+            document.getElementById('lessons-make').textContent = L('Make the next two weeks', 'توليد دروس الأسبوعين الجايين');
 
             var per = document.getElementById('f-period');
             per.innerHTML = '';
@@ -400,6 +412,149 @@
         });
         document.getElementById('f-cancel').addEventListener('click', function () { setMsg(''); clearForm(); });
 
+        /* ---------- the lessons ---------- */
+        var lessons = [];
+        var lessonEdit = null;
+
+        function two(n) { return (n < 10 ? '0' : '') + n; }
+        function dayKey(d) { return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
+        function statusWord(st) {
+            if (st === 'done') return L('Done', 'تم');
+            if (st === 'apologized') return L('Apologized', 'اعتذر');
+            if (st === 'absent') return L('Absent', 'غياب');
+            return L('Not marked', 'لم يُسجَّل');
+        }
+
+        function renderLessons() {
+            var box = document.getElementById('lessons');
+            if (!lessons.length) {
+                box.innerHTML = '<p class="empty">' + L('No lessons made yet.', 'مفيش دروس لسه.') + '</p>';
+                return;
+            }
+            var today = dayKey(new Date());
+            var rows = lessons.slice().sort(function (a, b) {
+                if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+                return String(a.time).localeCompare(String(b.time));
+            });
+            var html = '';
+            rows.forEach(function (x) {
+                var past = x.date < today;
+                html += '<div class="sch' + (past ? ' off' : '') + '">';
+                if (lessonEdit === x.lesson_id) {
+                    html += '<div class="when">' + esc(x.teacher) + ' · ' + esc(x.student) + '</div>'
+                        + '<div class="row" style="margin-top:8px">'
+                        + '<div><input type="date" id="l-date" value="' + esc(x.date) + '"></div>'
+                        + '<div><input type="time" id="l-time" step="300" value="' + esc(x.time) + '"></div>'
+                        + '</div><div class="row">'
+                        + '<div><select id="l-length">'
+                        + [30, 45, 60, 90].map(function (n) { return '<option value="' + n + '"' + (Number(x.length) === n ? ' selected' : '') + '>' + n + '</option>'; }).join('')
+                        + '</select></div>'
+                        + '<div><select id="l-status">'
+                        + '<option value=""' + (!x.status ? ' selected' : '') + '>' + L('Not marked', 'لم يُسجَّل') + '</option>'
+                        + '<option value="done"' + (x.status === 'done' ? ' selected' : '') + '>' + L('Done', 'تم') + '</option>'
+                        + '<option value="apologized"' + (x.status === 'apologized' ? ' selected' : '') + '>' + L('Apologized', 'اعتذر') + '</option>'
+                        + '<option value="absent"' + (x.status === 'absent' ? ' selected' : '') + '>' + L('Absent', 'غياب') + '</option>'
+                        + '</select></div></div>'
+                        + '<div class="acts">'
+                        + '<button type="button" class="mini gold" data-lsave="' + esc(x.lesson_id) + '">' + L('Save', 'حفظ') + '</button>'
+                        + '<button type="button" class="mini" data-lcancel="1">' + L('Cancel', 'إلغاء') + '</button>'
+                        + '</div>';
+                } else {
+                    html += '<div class="who">' + esc(x.teacher) + ' · ' + esc(x.student) + '</div>'
+                        + '<div class="when">' + esc(x.date) + ' · ' + esc(x.time) + ' · ' + esc(String(x.length)) + ' ' + L('min', 'دقيقة')
+                        + ' · ' + esc(statusWord(x.status))
+                        + (x.has_report ? ' · ' + L('report saved', 'التقرير محفوظ') : '') + '</div>'
+                        + '<div class="acts">'
+                        + '<button type="button" class="mini gold" data-ledit="' + esc(x.lesson_id) + '">' + L('Edit', 'تعديل') + '</button>'
+                        + '<button type="button" class="mini" data-ldel="' + esc(x.lesson_id) + '">' + L('Delete', 'حذف') + '</button>'
+                        + '</div>';
+                }
+                html += '</div>';
+            });
+            box.innerHTML = html;
+
+            [].forEach.call(box.querySelectorAll('[data-ledit]'), function (b) {
+                b.addEventListener('click', function () { lessonEdit = b.getAttribute('data-ledit'); renderLessons(); });
+            });
+            [].forEach.call(box.querySelectorAll('[data-lcancel]'), function (b) {
+                b.addEventListener('click', function () { lessonEdit = null; renderLessons(); });
+            });
+            [].forEach.call(box.querySelectorAll('[data-lsave]'), function (b) {
+                b.addEventListener('click', function () {
+                    var id = b.getAttribute('data-lsave');
+                    var x = lessons.filter(function (y) { return y.lesson_id === id; })[0];
+                    if (!x) return;
+                    var body = {
+                        action: 'lessonEdit',
+                        lesson_id: id,
+                        date: document.getElementById('l-date').value,
+                        time: document.getElementById('l-time').value,
+                        length: Number(document.getElementById('l-length').value),
+                        status: document.getElementById('l-status').value
+                    };
+                    if (body.status && body.status !== x.status) {
+                        var q = L('Change the lesson of ' + x.student + ' on ' + x.date + ' to "' + statusWord(body.status) + '"?',
+                                  'تغيير درس ' + x.student + ' يوم ' + x.date + ' لـ"' + statusWord(body.status) + '"؟');
+                        if (!window.confirm(q)) return;
+                    }
+                    b.disabled = true;
+                    post(body)
+                        .then(function (j) {
+                            if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                            lessonEdit = null;
+                            return loadLessons(true);
+                        })
+                        .catch(function (e) { setMsg(errText(e && e.message), false); b.disabled = false; });
+                });
+            });
+            [].forEach.call(box.querySelectorAll('[data-ldel]'), function (b) {
+                b.addEventListener('click', function () {
+                    var id = b.getAttribute('data-ldel');
+                    var x = lessons.filter(function (y) { return y.lesson_id === id; })[0];
+                    if (!x) return;
+                    var q = L('Delete the lesson of ' + x.student + ' on ' + x.date + ' at ' + x.time + '? It will be gone for good.',
+                              'حذف درس ' + x.student + ' يوم ' + x.date + ' الساعة ' + x.time + '؟ هيتشال خالص.');
+                    if (!window.confirm(q)) return;
+                    b.disabled = true;
+                    post({ action: 'lessonDelete', lesson_id: id })
+                        .then(function (j) {
+                            if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                            return loadLessons(true);
+                        })
+                        .catch(function (e) { setMsg(errText(e && e.message), false); b.disabled = false; });
+                });
+            });
+        }
+
+        function loadLessons(quiet) {
+            var t = new Date();
+            var from = dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() - 14));
+            var to = dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() + 30));
+            return post({ action: 'lessonList', from: from, to: to })
+                .then(function (j) {
+                    if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                    lessons = j.lessons || [];
+                    renderLessons();
+                    if (!quiet) setMsg('');
+                })
+                .catch(function (e) {
+                    document.getElementById('lessons').innerHTML = '<p class="empty">' + esc(errText(e && e.message)) + '</p>';
+                });
+        }
+
+        document.getElementById('lessons-make').addEventListener('click', function () {
+            var b = this;
+            b.disabled = true;
+            post({ action: 'generateLessons' })
+                .then(function (j) {
+                    if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                    setMsg(L('Lessons are up to date.', 'الدروس محدّثة.'), true);
+                    return loadLessons(true);
+                })
+                .catch(function (e) { setMsg(errText(e && e.message), false); })
+                .then(function () { b.disabled = false; });
+        });
+
         function load() {
             var url = CFG.SCRIPT_URL + (CFG.SCRIPT_URL.indexOf('?') > -1 ? '&' : '?') + 'action=list&kind=student&t=' + Date.now();
             fetch(url, { cache: 'no-store' })
@@ -429,10 +584,12 @@
             if (window.WASL_LANG) WASL_LANG.toggle();
             paintStatic();
             render();
+            renderLessons();
         });
 
         clearForm();
         load();
+        loadLessons(true);
     })();
     </script>
 </body>

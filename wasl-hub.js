@@ -115,8 +115,130 @@
         }
     }
 
+    /* ---------- today's lessons, on top of the menu, for a teacher or a student ---------- */
+    function post(body) {
+        var U = (window.WASL_CONFIG || {}).SCRIPT_URL;
+        return fetch(U, { method: 'POST', body: JSON.stringify(body) }).then(function (r) { return r.json(); });
+    }
+    function two(n) { return (n < 10 ? '0' : '') + n; }
+    function dayKey(d) { return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
+    function prettyDate(key) {
+        var p = String(key || '').split('-');
+        if (p.length !== 3) return String(key || '');
+        return L(p[1] + '/' + p[2] + '/' + p[0], p[2] + '/' + p[1] + '/' + p[0]);
+    }
+    function prettyTime(t) {
+        var p = String(t || '').split(':');
+        if (p.length < 2) return String(t || '');
+        var h = Number(p[0]), m = p[1];
+        var ap = L(h < 12 ? 'am' : 'pm', h < 12 ? 'ص' : 'م');
+        var h12 = h % 12; if (h12 === 0) h12 = 12;
+        return h12 + ':' + m + ' ' + ap;
+    }
+    function statusWord(st) {
+        if (st === 'done') return L('Done', 'تم');
+        if (st === 'apologized') return L('Apologized', 'اعتذر');
+        if (st === 'absent') return L('Absent', 'غياب');
+        return L('Not marked yet', 'لم يُسجَّل بعد');
+    }
+
+    var todayBox = document.getElementById('hub-today');
+    var todayLessons = null;
+
+    function paintToday() {
+        if (!todayBox) return;
+        todayBox.innerHTML = '';
+        if (!todayLessons) return;
+        var today = dayKey(new Date());
+        var mine = todayLessons.filter(function (x) { return x.date === today; });
+        var ahead = todayLessons.filter(function (x) { return x.date > today; });
+
+        var h = document.createElement('h2');
+        h.textContent = L("Today's lessons", 'دروس النهاردة');
+        todayBox.appendChild(h);
+
+        if (!mine.length) {
+            var e = document.createElement('div');
+            e.className = 'empty';
+            e.textContent = ahead.length
+                ? L('No lesson today. Next: ' + prettyDate(ahead[0].date) + ' at ' + prettyTime(ahead[0].time),
+                    'مفيش درس النهاردة. الجاي: ' + prettyDate(ahead[0].date) + ' الساعة ' + prettyTime(ahead[0].time))
+                : L('No lesson today.', 'مفيش درس النهاردة.');
+            todayBox.appendChild(e);
+            return;
+        }
+
+        mine.forEach(function (les) {
+            var card = document.createElement('div');
+            card.className = 'lesson-card';
+
+            var when = document.createElement('div');
+            when.className = 'when';
+            when.textContent = prettyTime(les.time) + ' · ' + les.length + ' ' + L('min', 'دقيقة');
+            card.appendChild(when);
+
+            var who2 = document.createElement('div');
+            who2.className = 'who2';
+            who2.textContent = role.role === 'student' ? les.teacher : les.student;
+            card.appendChild(who2);
+
+            var st = document.createElement('div');
+            st.className = 'state ' + (les.status || '');
+            st.textContent = statusWord(les.status);
+            card.appendChild(st);
+
+            if (role.role === 'teacher' && !les.status) {
+                var acts = document.createElement('div');
+                acts.className = 'lesson-acts';
+                [['done', L('Done', 'تم')], ['apologized', L('Apologized', 'اعتذر')], ['absent', L('Absent', 'غياب')]].forEach(function (pair) {
+                    var b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = pair[0];
+                    b.textContent = pair[1];
+                    b.addEventListener('click', function () { mark(les, pair[0]); });
+                    acts.appendChild(b);
+                });
+                card.appendChild(acts);
+            }
+            /* the report of that lesson, opened with the date, the teacher and the student already set */
+            if (role.role === 'teacher') {
+                var a = document.createElement('a');
+                a.href = 'daily-report.html?lesson=' + encodeURIComponent(les.lesson_id);
+                a.className = 'lesson-link';
+                a.textContent = les.has_report ? L('Open the report', 'افتح التقرير') : L('Write the report', 'اكتب التقرير');
+                card.appendChild(a);
+            }
+            todayBox.appendChild(card);
+        });
+    }
+
+    function mark(les, status) {
+        var word = statusWord(status);
+        var q = L('Mark the lesson with ' + les.student + ' at ' + prettyTime(les.time) + ' as "' + word + '"? This cannot be changed.',
+                  'تسجيل درس ' + les.student + ' الساعة ' + prettyTime(les.time) + ' كـ"' + word + '"? مش هينفع يتغير بعد كده.');
+        if (!confirm(q)) return;
+        post({ action: 'lessonMark', lesson_id: les.lesson_id, status: status }).then(function (j) {
+            if (!j || !j.ok) { alert(L('Could not save.', 'مش قادر أحفظ.')); return; }
+            les.status = status;
+            paintToday();
+        })['catch'](function () { alert(L('Could not save.', 'مش قادر أحفظ.')); });
+    }
+
+    function loadToday() {
+        if (!todayBox || isStaffRole) return;
+        var t = new Date();
+        var from = dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() - 1));
+        var to = dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() + 14));
+        post({ action: 'lessonList', from: from, to: to }).then(function (j) {
+            if (!j || !j.ok) return;
+            todayLessons = j.lessons || [];
+            paintToday();
+        })['catch'](function () {});
+    }
+
     paintWho();
     renderMenu();
+    loadToday();
 
     var pill = document.getElementById('lang-btn');
     if (pill) {
@@ -124,6 +246,7 @@
             if (window.WASL_LANG) WASL_LANG.toggle();
             paintWho();
             renderMenu();
+            paintToday();
         });
     }
 
