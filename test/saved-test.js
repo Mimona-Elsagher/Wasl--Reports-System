@@ -1,0 +1,176 @@
+/* The saved reports page, driven in headless Chrome against a fake bridge that
+   answers with one full report. node test/saved-test.js */
+const fs = require('fs'), path = require('path'), http = require('http');
+const { execFile } = require('child_process');
+const ROOT = path.join(__dirname, '..');
+const PORT = 8098;
+
+const FULL_REPORT = [
+  'Student: Menna Nour',
+  'Teacher: Aziza Elnelly',
+  'Date: 2026-12-17',
+  'Surah: Al-Baqarah 1-5',
+  'Memorisation: 5 lines',
+  'Revision: solid',
+  "Teacher's Note: She read the whole page with tashkeel and stopped only twice to correct a madd; the last line still needs a little work before next week, and she should repeat it at home twice."
+].join('\n');
+
+const REPORTS = [{
+  row: 2, date: '2026-12-17', teacher: 'Aziza Elnelly', student: 'Menna Nour',
+  report: FULL_REPORT, addedAt: '2026-12-17 18:00:00', by: 'Aziza Elnelly'
+}];
+
+const DELAY_MS = Number(process.env.DELAY_MS || 900);   /* a slow-ish bridge call, so the loading line is observable */
+
+const server = http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://127.0.0.1');
+  if (process.env.LOG) console.log('REQ', req.method, u.pathname + u.search);
+  const send = (obj) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
+
+  if (u.pathname === '/exec') {
+    const action = u.searchParams.get('action') || '';
+    if (action === 'find') return setTimeout(() => send({ ok: true, version: 30, reports: REPORTS }), DELAY_MS);
+    if (action === 'list') return send({ ok: true, version: 30, names: ['Aziza Elnelly', 'Menna Nour'] });
+    if (action === 'suggest') return send({ ok: true, version: 30, names: [] });
+    return send({ ok: true, version: 30, reports: [] });
+  }
+  if (u.pathname === '/report') {
+    let b = ''; req.on('data', c => { b += c; }); req.on('end', () => { last = JSON.parse(b); res.end('ok'); });
+    return;
+  }
+  if (u.pathname === '/wasl-config.js') {
+    res.writeHead(200, { 'Content-Type': 'application/javascript' });
+    res.end('window.WASL_CONFIG={SHEET_ID:"x",SCRIPT_URL:"http://127.0.0.1:' + PORT + '/exec",TEACHER_TAB:"Teacher",STUDENT_TAB:"Student"};');
+    return;
+  }
+  const file = path.join(ROOT, u.pathname === '/' ? 'index.html' : u.pathname.replace(/^\//, ''));
+  if (!file.startsWith(ROOT) || !fs.existsSync(file)) { res.writeHead(404); res.end('no'); return; }
+  let body = fs.readFileSync(file, 'utf8');
+  if (u.pathname === '/daily-report.html') {
+    const sess = JSON.stringify({ role: 'teacher', name: 'Menna Nour', pass: '', token: 'tok-1', tokenExp: Date.now() + 3600000, exp: Date.now() + 3600000 });
+    const drive = `
+<script>
+try{localStorage.setItem('wasl_role_v1', ${JSON.stringify(sess)});localStorage.setItem('wasl_lang_v1','ar');}catch(e){}
+fetch('/report', { method: 'POST', body: JSON.stringify({ injected: true, url: location.pathname, hasOpen: !!document.getElementById('wasl-saved-open') }) });
+setTimeout(function(){
+  var out = { steps: [] };
+  function grab(extra){ return Object.assign({}, extra); }
+  var open = document.getElementById('wasl-saved-open');
+  out.openFound = !!open;
+  if (open) open.click();
+  out.snap = [];
+  [0, 10, 30, 60, 120, 250, 500, 900].forEach(function(ms){
+    setTimeout(function(){
+      var b = document.getElementById('wr-body');
+      out.snap.push({ ms: ms, html: b ? b.innerHTML.slice(0, 70) : 'NO BODY' });
+    }, ms);
+  });
+  out.samples = [];
+  var polls = 0;
+  var poll = setInterval(function(){
+    polls++;
+    var l = document.querySelector('.wr-loading');
+    var bodies = [].slice.call(document.querySelectorAll('#wr-body'));
+    var firstCls = bodies.map(function(b){ return b.firstElementChild ? b.firstElementChild.className : ''; });
+    var where = bodies.map(function(b){ var p=b; while(p && p.id !== 'wasl-saved-page' && p !== document.body) p = p.parentNode; return p === document.body ? 'outside' : 'savedpage'; });
+    if (l || polls % 5 === 0) out.samples.push({ at: polls * 40, text: l ? l.textContent.trim() : '', spin: l ? !!l.querySelector('i') : false, bodies: bodies.length, firstCls: firstCls, where: where });
+  }, 40);
+  setTimeout(function(){ clearInterval(poll); }, 900);
+  setTimeout(function(){
+    var load = document.getElementById('wr-loading');
+    out.loadingShown = out.samples.length > 0;
+    out.loadingText = out.samples.length ? out.samples[0].text : '';
+    out.loadingSpin = out.samples.length ? out.samples[0].spin : false;
+    out.emptyTextBoxAtLoading = !!document.querySelector('#wasl-saved-page .wr-text');
+    setTimeout(function(){
+      var item = document.querySelector('.wr-item-main');
+      out.itemFound = !!item;
+      if (item) item.click();
+      setTimeout(function(){
+        var t = document.querySelector('#wasl-saved-page .wr-text');
+        var acts = document.querySelector('#wasl-saved-page .wr-actions');
+        var card = document.querySelector('#wasl-saved-page #wasl-saved-section');
+        var cs = t ? getComputedStyle(t) : null;
+        var r = t ? t.getBoundingClientRect() : null;
+        var ar = acts ? acts.getBoundingClientRect() : null;
+        var cr = card ? card.getBoundingClientRect() : null;
+        var lastLineVisible = false;
+        if (t) {
+          var range = document.createRange();
+          range.selectNodeContents(t);
+          var rects = range.getClientRects();
+          var last = rects[rects.length - 1];
+          lastLineVisible = last ? (last.bottom <= r.bottom + 0.5) : false;
+        }
+        out.measure = {
+          text: { h: Math.round(r.height), client: t.clientHeight, scroll: t.scrollHeight,
+                  maxHeight: cs.maxHeight, overflow: cs.overflowY },
+          actionsTop: Math.round(ar.top), textBottom: Math.round(r.bottom),
+          gap: Math.round(ar.top - r.bottom),
+          cardBottom: Math.round(cr.bottom),
+          docHeight: document.documentElement.scrollHeight,
+          innerHeight: window.innerHeight,
+          lastLineVisible: lastLineVisible,
+          hasNote: /Teacher's Note/.test(t.textContent),
+          noteVisibleText: (t.textContent.match(/Teacher's Note[^\\n]*/) || [''])[0].slice(0, 60),
+          loadingGone: (function(){ var l = document.getElementById('wr-loading'); return !l || getComputedStyle(l).display === 'none'; })()
+        };
+        fetch('/report', { method: 'POST', body: JSON.stringify(out) });
+      }, 500);
+    }, 1700);
+  }, 120);
+}, 1500);
+</script>`;
+    const before = body.length;
+    body = body.replace('</head>', drive + '\n</head>');
+    if (process.env.LOG) console.log('INJECT', before, '->', body.length, 'hasDrive', body.indexOf('wasl_role_v1') > -1);
+  }
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+  res.end(body);
+});
+
+let last = null, fails = 0;
+function ok(label, cond, extra) {
+  console.log((cond ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : ''));
+  if (!cond) fails++;
+}
+
+function run(width) {
+  return new Promise((resolve) => {
+    last = null;
+    const shot = '/downloads/saved-' + width + (process.env.TAG || '') + '.png';
+    execFile('/usr/bin/google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars',
+      '--window-size=' + width + ',900', '--screenshot=' + shot, '--virtual-time-budget=' + (process.env.BUDGET || 12000),
+      'http://127.0.0.1:' + PORT + '/daily-report.html'], { timeout: 60000 }, () => {
+      setTimeout(() => resolve(shot), 400);
+    });
+  });
+}
+
+(async () => {
+  await new Promise(r => server.listen(PORT, '127.0.0.1', r));
+  const shot = await run(430);
+  const o = last || {};
+  console.log('raw:', JSON.stringify(o).slice(0, 900));
+
+  ok('the saved reports button was found and opened', o.openFound === true);
+  ok('a loading line is shown while the bridge answers', o.loadingShown === true, JSON.stringify(o.loadingText));
+  ok('the loading line carries a spinner', o.loadingSpin === true);
+  ok('no empty report box is drawn while loading', o.emptyTextBoxAtLoading === false);
+  ok('the report list filled in', o.itemFound === true);
+  ok('the loading line is gone once the data lands', (o.measure || {}).loadingGone === true);
+
+  const m = o.measure || {};
+  ok('the report text box is not clipped', m.text && m.text.scroll <= m.text.client + 1,
+    m.text ? 'scroll ' + m.text.scroll + ' / client ' + m.text.client + ' / max ' + m.text.maxHeight : '');
+  ok('the text box has no inner scroll on the saved page', m.text && m.text.overflow === 'visible', m.text && m.text.overflow);
+  ok('the last line of the report is fully visible', m.lastLineVisible === true);
+  ok('the buttons sit below the text, not over it', m.gap >= 0, 'gap ' + m.gap);
+  ok("Teacher's Note is in the visible text", m.hasNote === true && !!m.noteVisibleText, m.noteVisibleText);
+  ok('the card grew instead of hiding content', m.docHeight > 0 && m.cardBottom > 0, 'card bottom ' + m.cardBottom + ' / page ' + m.docHeight);
+
+  console.log('\nscreenshot: ' + shot);
+  console.log(fails ? fails + ' FAILED' : 'all checks passed');
+  server.close();
+  process.exit(fails ? 1 : 0);
+})();

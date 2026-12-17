@@ -737,6 +737,15 @@
       + '.wr-meta{font-size:12.5px;color:#8e733f;margin:0 0 8px;font-weight:700}'
       + '.wr-text{white-space:pre-wrap;font-family:inherit;font-size:13.5px;line-height:1.8;background:#fcfaf7;'
       + 'border:1px solid #efe4cf;border-radius:14px;padding:12px;margin:0 0 10px;max-height:46vh;overflow:auto}'
+      /* the saved page scrolls as a whole, so the report shows in full there:
+         no inner scroll box, no cut last line under the buttons */
+      + '#wasl-saved-page .wr-text{max-height:none;overflow:visible}'
+      + '#wasl-saved-page .wr-actions{margin:0 0 2px}'
+      + '.wr-loading{display:flex;align-items:center;justify-content:center;gap:8px;font-size:13px;'
+      + 'color:#8e733f;font-weight:700;padding:18px 4px}'
+      + '.wr-loading i{width:14px;height:14px;border-radius:50%;border:2px solid #e2d6bd;'
+      + 'border-top-color:#8e733f;animation:wr-spin .7s linear infinite;display:inline-block}'
+      + '@keyframes wr-spin{to{transform:rotate(360deg)}}'
       + 'textarea.wr-edit{width:100%;min-height:200px;font-family:inherit;font-size:16px;line-height:1.7;'
       + 'border:1px solid #e2d6bd;border-radius:14px;padding:12px;box-sizing:border-box;background:#fff;'
       + 'color:#3d2c1d;margin-bottom:10px}'
@@ -1403,6 +1412,7 @@
       + '<button type="button" class="wr-admin-btn" id="wr-all">' + T2('كل التقارير', 'All reports') + '</button>'
       + '<button type="button" class="wr-admin-btn" id="wr-multi">' + T2('أكتر من اسم', 'Several names') + '</button>'
       + '</div>'
+      + '<p class="wr-loading" id="wr-loading" style="display:none"><i></i><span id="wr-loading-txt"></span></p>'
       + '<div class="wr-body" id="wr-body"></div>'
       + '</section>'
       + '<div class="wasl-sv-nav">'
@@ -1618,6 +1628,20 @@
   var multiActive = false;
   var pickerOpen = false;
   var countPrefix = null;
+  /* true while a search is in flight: the loading line stays until the answer lands.
+     Every search gets a number, so an older answer can never clear a newer search. */
+  var searching = false;
+  var searchSeq = 0;
+
+  /* the loading line has its own place on the page, above the list, so a re-render
+     of the list can never take it away or paint over it */
+  function setLoading(on) {
+    var el = document.getElementById('wr-loading');
+    if (!el) return;
+    var txt = document.getElementById('wr-loading-txt');
+    if (txt) txt.textContent = T2('بنجيب التقارير...', 'Loading the reports\u2026');
+    el.style.display = on ? 'flex' : 'none';
+  }
 
   function askAdminPass(onOk) {
     if (canUseAdminViews()) { onOk(rolePass()); return; }
@@ -1661,32 +1685,44 @@
   function showAll(pass) {
     var body = document.getElementById('wr-body');
     if (!body) return;
-    body.innerHTML = '<p class="wr-msg">' + T2('بيدوّر...', 'Searching...') + '</p>';
+    searching = true;
+    var seqAll = ++searchSeq;
+    body.innerHTML = '';
+    setLoading(true);
     bridgeAdmin('findAll', { pass: pass })
       .then(function (j) {
+        if (seqAll !== searchSeq) return;
         savedList = j.reports || [];
         countPrefix = T2('كل التقارير', 'All reports');
         multiActive = true;
+        searching = false;
+        setLoading(false);
         renderResults();
       })
-      .catch(function (err) { body.innerHTML = '<p class="wr-msg">' + adminError(err) + '</p>'; });
+      .catch(function (err) { if (seqAll !== searchSeq) return; searching = false; setLoading(false); body.innerHTML = '<p class="wr-msg">' + adminError(err) + '</p>'; });
   }
 
   function showMany(students, teachers, pass) {
     var body = document.getElementById('wr-body');
     if (!body) return;
-    body.innerHTML = '<p class="wr-msg">' + T2('بيدوّر...', 'Searching...') + '</p>';
+    searching = true;
+    var seqMany = ++searchSeq;
+    body.innerHTML = '';
+    setLoading(true);
     bridgeAdmin('findMany', { students: students, teachers: teachers, pass: pass })
       .then(function (j) {
+        if (seqMany !== searchSeq) return;
         savedList = j.reports || [];
         countPrefix = T2('الأسماء المختارة', 'Selected names');
         multiActive = true;
         pickerOpen = false;
         var sc = document.getElementById('wasl-saved-section');
         if (sc) sc.classList.remove('wr-multi-on');
+        searching = false;
+        setLoading(false);
         renderResults();
       })
-      .catch(function (err) { body.innerHTML = '<p class="wr-msg">' + adminError(err) + '</p>'; });
+      .catch(function (err) { if (seqMany !== searchSeq) return; searching = false; setLoading(false); body.innerHTML = '<p class="wr-msg">' + adminError(err) + '</p>'; });
   }
 
   function renderMultiPicker() {
@@ -1844,7 +1880,10 @@
     var dateArg = daily
       ? [pick.year, pick.month, pick.day].filter(function (x) { return !!x; }).join('-')
       : txt('wr-date');
-    body.innerHTML = '<p class="wr-msg">' + T2('بيدوّر...', 'Searching...') + '</p>';
+    searching = true;
+    var seq = ++searchSeq;
+    body.innerHTML = '';
+    setLoading(true);
     bridgeFind({
       student: student,
       teacher: teacher,
@@ -1853,6 +1892,7 @@
       date: dateArg
     })
       .then(function (list) {
+        if (seq !== searchSeq) return;
         list = list || [];
         if (daily) {
           lastDailyList = list;
@@ -1865,10 +1905,13 @@
           fillDateOptions(lastDailyList, true);
         }
         savedList = list;
+        searching = false;
+        setLoading(false);
         renderResults();
         findDone++;
       })
       .catch(function (err) {
+        if (seq !== searchSeq) return;
         var m = err && err.message;
         var msg = m === 'needs-update'
           ? T2('الربط في الشيت لسه على النسخة القديمة. محتاجة تلصقي الكود الجديد في Apps Script وتعملي نسخة نشر جديدة، وبعد كده الحفظ والبحث هيشتغلوا.',
@@ -1876,6 +1919,8 @@
           : (m === 'unauthorized' ? T2('جلستك انتهت، سجّلي الدخول تاني.', 'Your session expired, sign in again.')
              : (m === 'no-script' ? T2('الربط بالشيت مش متظبط.', 'The sheet bridge is not set up.')
                                : T2('ماحصلش البحث، جرّبي تاني.', 'Could not search, try again.')));
+        searching = false;
+        setLoading(false);
         body.innerHTML = '<p class="wr-msg">' + msg + '</p>';
         findDone++;
       });
@@ -1896,6 +1941,7 @@
     var body = document.getElementById('wr-body');
     if (!body) return;
     if (pickerOpen) return;
+    if (searching) return;
     if (!savedList.length) {
       var own = ROLE.role === 'teacher' || ROLE.role === 'student';
       var filtered = own
