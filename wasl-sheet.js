@@ -269,8 +269,10 @@
         html += '<div class="wasl-dd-row">'
           + '<button type="button" class="wasl-dd-item" role="option" data-name="' + esc(shown[i]) + '">'
           + esc(shown[i]) + '</button>'
-          + '<button type="button" class="wasl-dd-del" data-delname="' + esc(shown[i]) + '" aria-label="'
-          + T('حذف الاسم من القائمة', 'Delete this name from the list') + '">✕</button>'
+          + (canManageNames()
+              ? '<button type="button" class="wasl-dd-del" data-delname="' + esc(shown[i]) + '" aria-label="'
+                + T('حذف الاسم من القائمة', 'Delete this name from the list') + '">✕</button>'
+              : '')
           + '</div>';
       }
     }
