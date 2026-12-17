@@ -85,6 +85,7 @@
     <script src="wasl-session.js?v=2"></script>
     <script src="wasl-token.js?v=2"></script>
     <script src="wasl-config.js"></script>
+    <script src="wasl-time.js?v=1"></script>
     <script>
     (function () {
         var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
@@ -137,15 +138,17 @@
             var box = document.getElementById('list');
             var month = document.getElementById('f-month').value;
             var day = document.getElementById('f-day').value;
+            var TT = window.WASL_TIME;
+            var dayOf = function (x) { return TT ? TT.dayOf(x) : x.date; };
             var rows = all;
-            if (day) rows = rows.filter(function (x) { return x.date === day; });
+            if (day) rows = rows.filter(function (x) { return dayOf(x) === day; });
             else if (month) {
                 var r = monthRange(month);
-                rows = rows.filter(function (x) { return x.date >= r.from && x.date <= r.to; });
+                rows = rows.filter(function (x) { return dayOf(x) >= r.from && dayOf(x) <= r.to; });
             }
             rows = rows.slice().sort(function (a, b) {
-                if (a.date !== b.date) return a.date < b.date ? 1 : -1;
-                return String(b.time).localeCompare(String(a.time));
+                if (dayOf(a) !== dayOf(b)) return dayOf(a) < dayOf(b) ? 1 : -1;
+                return String(dayOf(b) + (TT ? TT.timeOf(b) : b.time)).localeCompare(String(dayOf(a) + (TT ? TT.timeOf(a) : a.time)));
             });
             var counts = { done: 0, absent: 0, apologized: 0, none: 0, total: rows.length };
             rows.forEach(function (x) {
@@ -163,7 +166,7 @@
                     var st = x.trial ? L('Trial', 'تجريبية') : statusWord(x.status);
                     return '<div class="lesson">'
                         + (x.trial ? '<div class="tag">' + L('Trial, not paid', 'تجريبية، مش بتتحسب') + '</div>' : '')
-                        + '<div class="when">' + esc(x.date) + ' · ' + esc(x.time) + ' · ' + esc(String(x.length)) + ' ' + L('min', 'دقيقة') + '</div>'
+                        + '<div class="when">' + esc(TT ? TT.dateOf(x) : x.date) + ' · ' + esc(TT ? TT.timeOf(x) : x.time) + ' · ' + esc(String(x.length)) + ' ' + L('min', 'دقيقة') + '</div>'
                         + '<div class="who">' + esc(x.student) + '</div>'
                         + '<div class="st ' + (x.trial ? '' : (x.status || 'none')) + '">' + esc(st) + '</div>'
                         + '</div>';

@@ -67,8 +67,26 @@ function boot(sheets) {
   const book = { getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = makeSheet(n, [])) };
   const ctx = {
     Utilities: { getUuid: () => 'uuid-' + Math.random().toString(16).slice(2),
+               parseDate: (str, tz, fmt) => {
+                 const m = String(str).match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/);
+                 if (!m) return new Date(NaN);
+                 const [y, mo, d, hh, mm] = m.slice(1).map(Number);
+                 let guess = Date.UTC(y, mo - 1, d, hh, mm, 0);
+                 for (let i = 0; i < 3; i++) {
+                   const parts = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(guess));
+                   const g = t => Number(parts.find(p => p.type === t).value);
+                   const asIfUtc = Date.UTC(g('year'), g('month') - 1, g('day'), g('hour') % 24, g('minute'), g('second'));
+                   guess += Date.UTC(y, mo - 1, d, hh, mm, 0) - asIfUtc;
+                 }
+                 return new Date(guess);
+               },
                formatDate: (d, tz, fmt) => {
                  const p = n => ('0' + n).slice(-2);
+                 if (String(tz) === 'UTC') {
+                   const iso = d.toISOString();
+                   if (fmt === 'yyyy-MM-dd') return iso.slice(0, 10);
+                   return iso.slice(0, 10) + 'T' + iso.slice(11, 19) + 'Z';
+                 }
                  if (fmt === 'yyyy-MM-dd') return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
                  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
                } },
@@ -378,6 +396,40 @@ function fixture() {
     const stud = ctx6.lessonList({ __role: 'student', name: 'Haroun Alqirsh' }).lessons;
     ok('a student gets his lessons without a status', stud.length > 0 && stud.every(l => l.status === undefined));
     ok('a teacher still gets the status of his own', ctx6.lessonList(T).lessons.every(l => 'status' in l));
+  }
+
+  /* the instant behind the wall clock: Cairo keeps 16:00 across its daylight saving change */
+  {
+    const { ctx: ctx7 } = fixture();
+    const A = { __role: 'admin' };
+    const winter = ctx7.lessonAdd(Object.assign({ __role: 'admin' }, {
+      date: '2027-01-15', time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh', tz: 'Africa/Cairo'
+    }));
+    const summer = ctx7.lessonAdd(Object.assign({ __role: 'admin' }, {
+      date: '2027-07-15', time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh', tz: 'Africa/Cairo'
+    }));
+    const all = ctx7.lessonList(A).lessons;
+    const w = all.filter(l => l.lesson_id === winter.lesson_id)[0];
+    const s2 = all.filter(l => l.lesson_id === summer.lesson_id)[0];
+    ok('a winter lesson at 16:00 Cairo is 14:00 UTC', w.start_utc === '2027-01-15T14:00:00Z', w.start_utc);
+    ok('a summer lesson at 16:00 Cairo is 13:00 UTC', s2.start_utc === '2027-07-15T13:00:00Z', s2.start_utc);
+    ok('the lesson remembers the zone its wall clock belongs to', w.tz === 'Africa/Cairo', w.tz);
+
+    /* the same wall clock in another zone is a different instant */
+    const ny = ctx7.lessonAdd(Object.assign({ __role: 'admin' }, {
+      date: '2027-01-15', time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Malak Ibrahim', tz: 'America/New_York'
+    }));
+    const nyRow = ctx7.lessonList(A).lessons.filter(l => l.lesson_id === ny.lesson_id)[0];
+    ok('the same 16:00 in New York is a different instant', nyRow.start_utc === '2027-01-15T21:00:00Z', nyRow.start_utc);
+
+    /* a schedule carries its own zone, and its lessons inherit it */
+    const sch = ctx7.scheduleSave(Object.assign({ __role: 'admin' }, {
+      student: 'Haroun Alqirsh', teacher: 'Aziza Elnelly', days: '0', time: '10:00', length: 45,
+      start_date: '2027-01-01', end_date: '2027-12-31', period: 'weekly', tz: 'Asia/Riyadh'
+    }));
+    const made = ctx7.lessonList(A).lessons.filter(l => l.schedule_id === sch.schedule_id);
+    ok('a schedule keeps the zone it was made in', made.length > 0 && made.every(l => l.tz === 'Asia/Riyadh'));
+    ok('its lessons carry an instant', made.every(l => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(l.start_utc)));
   }
 
   /* stopping a schedule stops new lessons */

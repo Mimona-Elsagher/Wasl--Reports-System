@@ -103,8 +103,9 @@
             menu.appendChild(sch);
         }
 
-        /* the lessons list for supervision, and the money screen for the office */
-        if (role.role === 'supervision' || role.role === 'admin' || role.role === 'support') {
+        /* supervision has no schedules box of its own, so its lessons list stays here;
+           for the office the lessons live inside the schedules box */
+        if (role.role === 'supervision') {
             var les = document.createElement('a');
             les.className = 'menu-btn';
             les.href = 'supervision.html';
@@ -147,6 +148,8 @@
     }
     function two(n) { return (n < 10 ? '0' : '') + n; }
     function dayKey(d) { return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
+    /* the time and the day always come from the device looking at them, never from a stored string */
+    function T() { return window.WASL_TIME; }
     function prettyDate(key) {
         var p = String(key || '').split('-');
         if (p.length !== 3) return String(key || '');
@@ -159,6 +162,15 @@
         var ap = L(h < 12 ? 'am' : 'pm', h < 12 ? 'ص' : 'م');
         var h12 = h % 12; if (h12 === 0) h12 = 12;
         return h12 + ':' + m + ' ' + ap;
+    }
+    function lessonTime(les) {
+        return T() ? T().pretty(les, lang() === 'ar') : prettyTime(les.time);
+    }
+    function lessonDay(les) {
+        return T() ? T().dayOf(les) : String(les.date || '');
+    }
+    function lessonWhen(les) {
+        return prettyDate(lessonDay(les)) + ' · ' + lessonTime(les);
     }
     function statusWord(st) {
         if (st === 'done') return L('Done', 'تم');
@@ -174,9 +186,9 @@
         if (!todayBox) return;
         todayBox.innerHTML = '';
         if (!todayLessons) return;
-        var today = dayKey(new Date());
-        var mine = todayLessons.filter(function (x) { return x.date === today; });
-        var ahead = todayLessons.filter(function (x) { return x.date > today; });
+        var today = T() ? T().todayKey() : dayKey(new Date());
+        var mine = todayLessons.filter(function (x) { return lessonDay(x) === today; });
+        var ahead = todayLessons.filter(function (x) { return lessonDay(x) > today; });
 
         var h = document.createElement('h2');
         h.textContent = L("Today's lessons", 'دروس النهاردة');
@@ -186,8 +198,8 @@
             var e = document.createElement('div');
             e.className = 'empty';
             e.textContent = ahead.length
-                ? L('No lesson today. Next: ' + prettyDate(ahead[0].date) + ' at ' + prettyTime(ahead[0].time),
-                    'مفيش درس النهاردة. الجاي: ' + prettyDate(ahead[0].date) + ' الساعة ' + prettyTime(ahead[0].time))
+                ? L('No lesson today. Next: ' + prettyDate(lessonDay(ahead[0])) + ' at ' + lessonTime(ahead[0]),
+                    'مفيش درس النهاردة. الجاي: ' + prettyDate(lessonDay(ahead[0])) + ' الساعة ' + lessonTime(ahead[0]))
                 : L('No lesson today.', 'مفيش درس النهاردة.');
             todayBox.appendChild(e);
             return;
@@ -199,7 +211,7 @@
 
             var when = document.createElement('div');
             when.className = 'when';
-            when.textContent = prettyTime(les.time) + ' · ' + les.length + ' ' + L('min', 'دقيقة');
+            when.textContent = lessonTime(les) + ' · ' + les.length + ' ' + L('min', 'دقيقة');
             card.appendChild(when);
 
             if (les.trial && role.role !== 'student') {
@@ -250,8 +262,8 @@
     /* a student's schedule: the lessons ahead of him, with their times, nothing else */
     function paintSchedule() {
         if (role.role !== 'student' || !todayBox || !todayLessons) return;
-        var today = dayKey(new Date());
-        var ahead = todayLessons.filter(function (x) { return x.date > today; }).slice(0, 20);
+        var today = T() ? T().todayKey() : dayKey(new Date());
+        var ahead = todayLessons.filter(function (x) { return lessonDay(x) > today; }).slice(0, 20);
         var box = document.createElement('div');
         box.className = 'today';
         var h = document.createElement('h2');
@@ -268,7 +280,7 @@
                 row.className = 'lesson-card';
                 var when = document.createElement('div');
                 when.className = 'when';
-                when.textContent = prettyDate(x.date) + ' · ' + prettyTime(x.time) + ' · ' + x.length + ' ' + L('min', 'دقيقة');
+                when.textContent = lessonWhen(x) + ' · ' + x.length + ' ' + L('min', 'دقيقة');
                 row.appendChild(when);
                 var who2 = document.createElement('div');
                 who2.className = 'who2';
@@ -283,8 +295,8 @@
 
     function mark(les, status) {
         var word = statusWord(status);
-        var q = L('Mark the lesson with ' + les.student + ' at ' + prettyTime(les.time) + ' as "' + word + '"? This cannot be changed.',
-                  'تسجيل درس ' + les.student + ' الساعة ' + prettyTime(les.time) + ' كـ"' + word + '"? مش هينفع يتغير بعد كده.');
+        var q = L('Mark the lesson with ' + les.student + ' at ' + lessonTime(les) + ' as "' + word + '"? This cannot be changed.',
+                  'تسجيل درس ' + les.student + ' الساعة ' + lessonTime(les) + ' كـ"' + word + '"? مش هينفع يتغير بعد كده.');
         if (!confirm(q)) return;
         post({ action: 'lessonMark', lesson_id: les.lesson_id, status: status }).then(function (j) {
             if (!j || !j.ok) { alert(L('Could not save.', 'مش قادر أحفظ.')); return; }

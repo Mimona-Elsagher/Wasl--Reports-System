@@ -633,7 +633,7 @@ function publicStaff() {
    every two weeks. state is active or stopped; a stopped schedule keeps its history. */
 var SCHEDULE_TAB = 'Schedules';
 var SCHEDULE_HEADERS = ['schedule_id', 'student', 'teacher', 'days', 'time', 'length',
-                        'start_date', 'period', 'state', 'created_at', 'created_by', 'updated_at', 'end_date'];
+                        'start_date', 'period', 'state', 'created_at', 'created_by', 'updated_at', 'end_date', 'tz'];
 var SCHEDULE_COLS = SCHEDULE_HEADERS.length;
 var SCHEDULE_PERIODS = ['weekly', 'biweekly'];
 
@@ -646,12 +646,18 @@ function scheduleTab() {
     sh.getRange(1, 1, 1, SCHEDULE_COLS).setFontWeight('bold').setBackground('#f4ecdc');
     sh.setFrozenRows(1);
   }
+  /* a schedule's wall clock belongs to one time zone; an older tab gets the column once */
+  if (String(sh.getRange(1, SCHEDULE_COLS).getValue() || '').trim() !== 'tz') {
+    sh.getRange(1, SCHEDULE_COLS).setValue('tz');
+    sh.getRange(1, SCHEDULE_COLS).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setColumnWidth(SCHEDULE_COLS, 160);
+  }
   /* a schedule runs to its own end date; a tab made by an older build gets the column once */
-  if (String(sh.getRange(1, SCHEDULE_COLS).getValue() || '').trim() !== 'end_date') {
+  if (String(sh.getRange(1, SCHEDULE_COLS - 1).getValue() || '').trim() !== 'end_date') {
     sh.getRange(1, SCHEDULE_COLS).setValue('end_date');
     sh.getRange(1, SCHEDULE_COLS).setFontWeight('bold').setBackground('#f4ecdc');
-    sh.getRange(SCHEDULE_COLS + ':' + SCHEDULE_COLS).setNumberFormat('@');
-    sh.setColumnWidth(SCHEDULE_COLS, 130);
+    sh.getRange((SCHEDULE_COLS - 1) + ':' + (SCHEDULE_COLS - 1)).setNumberFormat('@');
+    sh.setColumnWidth(SCHEDULE_COLS - 1, 130);
   }
   return sh;
 }
@@ -680,7 +686,8 @@ function readSchedules() {
       created_by: cleanName(v[i][10]),
       updated_at: String(v[i][11] || '').trim(),
       end_date: String(v[i][12] || '').trim()
-        || (String(v[i][6] || '').trim() ? dateKey(addDays(parseDay(v[i][6]), 365)) : '')
+        || (String(v[i][6] || '').trim() ? dateKey(addDays(parseDay(v[i][6]), 365)) : ''),
+      tz: String(v[i][13] || '').trim() || Session.getScriptTimeZone()
     });
   }
   return out;
@@ -781,7 +788,8 @@ function scheduleSave(body) {
       if (!target) throw new Error('schedule not found');
       sh.getRange(target.row, 2, 1, 7).setValues([[student, teacher, days, time, length, start, period]]);
       sh.getRange(target.row, 12).setValue(nowStamp());
-      sh.getRange(target.row, SCHEDULE_COLS).setValue(end);
+      sh.getRange(target.row, SCHEDULE_COLS - 1).setValue(end);
+      sh.getRange(target.row, SCHEDULE_COLS).setValue(String(body.tz || '').trim() || target.tz || Session.getScriptTimeZone());
       /* the change takes effect today: every lesson before today stays exactly as it is,
          and a future lesson that already has a mark or a report is kept too */
       var changed = target.state === 'active' ? clearFutureLessons_(id, todayKey()) : 0;
@@ -790,7 +798,8 @@ function scheduleSave(body) {
                replaced: changed, created: made, schedules: readSchedules() };
     }
     var newId = scheduleId();
-    sh.appendRow([newId, student, teacher, days, time, length, start, period, 'active', nowStamp(), who, nowStamp(), end]);
+    var zoneNew = String(body.tz || '').trim() || Session.getScriptTimeZone();
+    sh.appendRow([newId, student, teacher, days, time, length, start, period, 'active', nowStamp(), who, nowStamp(), end, zoneNew]);
     /* the whole period is made now, so she sees the lessons the moment she saves */
     var first = generateLessons_().created;
     return { ok: true, version: VERSION, added: true, schedule_id: newId, created: first, schedules: readSchedules() };
@@ -831,7 +840,8 @@ function scheduleStop(body) {
    teacher's mark is final; only administration may change a recorded lesson. */
 var LESSON_TAB = 'Lessons';
 var LESSON_HEADERS = ['lesson_id', 'schedule_id', 'date', 'time', 'length', 'teacher', 'student',
-                      'status', 'marked_at', 'marked_by', 'edited_at', 'edited_by', 'created_at', 'trial'];
+                      'status', 'marked_at', 'marked_by', 'edited_at', 'edited_by', 'created_at', 'trial',
+                      'start_utc', 'tz'];
 var LESSON_COLS = LESSON_HEADERS.length;
 var LESSON_STATUSES = ['done', 'apologized', 'absent'];
 
@@ -874,11 +884,22 @@ function lessonTab() {
     sh.setFrozenRows(1);
     sh.getRange('C:C').setNumberFormat('@');
   }
-  /* a lesson marked as a trial never counts for money; an older tab gets the column once */
-  if (String(sh.getRange(1, LESSON_COLS).getValue() || '').trim() !== 'trial') {
-    sh.getRange(1, LESSON_COLS).setValue('trial');
+  /* a lesson's own instant in UTC, and the zone its wall clock belongs to */
+  if (String(sh.getRange(1, LESSON_COLS).getValue() || '').trim() !== 'tz') {
+    sh.getRange(1, LESSON_COLS).setValue('tz');
     sh.getRange(1, LESSON_COLS).setFontWeight('bold').setBackground('#f4ecdc');
-    sh.setColumnWidth(LESSON_COLS, 90);
+    sh.setColumnWidth(LESSON_COLS, 160);
+  }
+  if (String(sh.getRange(1, LESSON_COLS - 1).getValue() || '').trim() !== 'start_utc') {
+    sh.getRange(1, LESSON_COLS - 1).setValue('start_utc');
+    sh.getRange(1, LESSON_COLS - 1).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setColumnWidth(LESSON_COLS - 1, 190);
+  }
+  /* a lesson marked as a trial never counts for money; an older tab gets the column once */
+  if (String(sh.getRange(1, LESSON_COLS - 2).getValue() || '').trim() !== 'trial') {
+    sh.getRange(1, LESSON_COLS - 2).setValue('trial');
+    sh.getRange(1, LESSON_COLS - 2).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setColumnWidth(LESSON_COLS - 2, 90);
   }
   return sh;
 }
@@ -907,7 +928,9 @@ function readLessons() {
       edited_at: String(v[i][10] || '').trim(),
       edited_by: cleanName(v[i][11]),
       created_at: String(v[i][12] || '').trim(),
-      trial: String(v[i][13] || '').trim().toLowerCase() === 'yes'
+      trial: String(v[i][13] || '').trim().toLowerCase() === 'yes',
+      start_utc: String(v[i][14] || '').trim(),
+      tz: String(v[i][15] || '').trim()
     });
   }
   return out;
@@ -928,6 +951,20 @@ function addDays(d, n) {
 }
 
 /* every lesson a schedule should have between today and the horizon */
+/* The absolute instant of a wall clock in a named zone. The sheet keeps the wall clock
+   (so she can read it), and this keeps the instant, so the same lesson lands on the right
+   minute for a viewer in Cairo, in New York or anywhere else, DST or not. */
+function startUtcOf(dateKey, time, tz) {
+  var zone = String(tz || '').trim() || Session.getScriptTimeZone();
+  try {
+    var d = Utilities.parseDate(String(dateKey) + ' ' + String(time), zone, 'yyyy-MM-dd HH:mm');
+    if (!d || isNaN(d.getTime())) return '';
+    return Utilities.formatDate(d, 'UTC', "yyyy-MM-dd'T'HH:mm:ss'Z'");
+  } catch (e) {
+    return '';
+  }
+}
+
 function parseDay(key) {
   var p = String(key || '').split('-');
   if (p.length !== 3) return null;
@@ -998,6 +1035,21 @@ function generateLessons_() {
   var existing = {};
   var have = readLessons();
   for (var i = 0; i < have.length; i++) existing[have[i].schedule_id + '|' + have[i].date + '|' + have[i].time] = 1;
+  /* a lesson made before the app kept the instant gets it once, from its own zone */
+  var bySchedule = {};
+  var allSchedules = readSchedules();
+  for (var b = 0; b < allSchedules.length; b++) bySchedule[allSchedules[b].schedule_id] = allSchedules[b];
+  var sh0 = lessonTab();
+  for (var h = 0; h < have.length; h++) {
+    if (have[h].start_utc) continue;
+    var sch0 = bySchedule[have[h].schedule_id];
+    var zone0 = have[h].tz || (sch0 && sch0.tz) || Session.getScriptTimeZone();
+    var iso = startUtcOf(have[h].date, have[h].time, zone0);
+    if (!iso) continue;
+    sh0.getRange(have[h].row, LESSON_COLS - 1).setValue(iso);
+    sh0.getRange(have[h].row, LESSON_COLS).setValue(zone0);
+    have[h].start_utc = iso;
+  }
   var rows = [];
   var horizon = today;
   for (var s = 0; s < schedules.length; s++) {
@@ -1011,7 +1063,7 @@ function generateLessons_() {
       if (existing[key]) continue;
       existing[key] = 1;
       rows.push([lessonId(), sch.schedule_id, dates[d], sch.time, sch.length, sch.teacher, sch.student,
-                 '', '', '', '', '', nowStamp(), '']);
+                 '', '', '', '', '', nowStamp(), '', startUtcOf(dates[d], sch.time, sch.tz), sch.tz || '']);
     }
   }
   if (rows.length) {
@@ -1148,7 +1200,9 @@ function lessonAdd(body) {
           && l.date === date && l.time === time) throw new Error('duplicate-lesson');
     }
     var id = lessonId();
-    var row = [id, '', date, time, length, teacher, student, '', '', '', '', '', nowStamp(), trial ? 'yes' : ''];
+    var zone = String(body.tz || '').trim() || Session.getScriptTimeZone();
+    var row = [id, '', date, time, length, teacher, student, '', '', '', '', '', nowStamp(), trial ? 'yes' : '',
+               startUtcOf(date, time, zone), zone];
     var last = sh.getLastRow();
     if (last < 2) sh.getRange(2, 1, 1, LESSON_COLS).setValues([row]);
     else sh.getRange(last + 1, 1, 1, LESSON_COLS).setValues([row]);
@@ -1382,6 +1436,8 @@ function lessonEdit(body) {
     if (!time) throw new Error('missing time');
     if (!(length >= 15 && length <= 240)) throw new Error('bad length');
     sh.getRange(target.row, 3, 1, 5).setValues([[date, time, length, teacher, student]]);
+    var zone = target.tz || String(body.tz || '').trim() || Session.getScriptTimeZone();
+    sh.getRange(target.row, LESSON_COLS - 1).setValue(startUtcOf(date, time, zone));
     sh.getRange(target.row, 8).setValue(status);
     sh.getRange(target.row, LESSON_COLS).setValue(trial ? 'yes' : '');
     if (status && status !== target.status) {

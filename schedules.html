@@ -93,13 +93,17 @@
             border: 1.5px solid #e2d6bd; background: #f7f2e8; color: var(--brown); font-weight: 800;
             font-family: inherit; cursor: pointer;
         }
-        .menu-row { display: flex; gap: 8px; margin: 0 0 12px; }
-        .menu-tab {
-            flex: 1 1 0; padding: 11px 6px; border-radius: 13px; border: 1.5px solid var(--gold);
-            background: #fff; color: var(--dark-gold); font-family: inherit; font-size: 12.5px;
-            font-weight: 800; cursor: pointer; line-height: 1.25;
+        .menu-col { display: flex; flex-direction: column; gap: 10px; }
+        .menu-btn {
+            display: block; width: 100%; padding: 15px 16px; border-radius: 15px;
+            border: 1.5px solid var(--gold); background: #fff; color: var(--dark-gold);
+            font-family: inherit; font-size: 15px; font-weight: 800; cursor: pointer; text-align: center;
         }
-        .menu-tab.on { background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%); color: #fff; border-color: #8e733f; }
+        .menu-btn:first-child { background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%); color: #fff; border-color: #8e733f; }
+        .back-one {
+            margin-top: 10px; width: 100%; padding: 11px; border-radius: 13px; border: 1.5px solid #e2d6bd;
+            background: #fff; color: var(--dark-gold); font-family: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer;
+        }
         .trial-tag {
             display: inline-block; margin: 0 0 4px; padding: 2px 9px; border-radius: 999px;
             background: #f3e6c8; color: #8e733f; font-size: 11px; font-weight: 800;
@@ -118,10 +122,15 @@
         <h1 id="title"></h1>
         <p class="sub" id="sub"></p>
 
-        <div class="menu-row">
-            <button type="button" class="menu-tab" id="tab-schedule" data-en="Add a schedule" data-ar="إضافة جدول">Add a schedule</button>
-            <button type="button" class="menu-tab" id="tab-single" data-en="Add a single session" data-ar="إضافة حصة">Add a single session</button>
-            <button type="button" class="menu-tab" id="tab-trial" data-en="Add a trial" data-ar="إضافة حصة تجريبية">Add a trial</button>
+        <div class="card" id="menu-card">
+            <h3 id="menu-title"></h3>
+            <div class="menu-col">
+                <button type="button" class="menu-btn" id="opt-schedule"></button>
+                <button type="button" class="menu-btn" id="opt-single"></button>
+                <button type="button" class="menu-btn" id="opt-trial"></button>
+                <button type="button" class="menu-btn" id="opt-list"></button>
+                <button type="button" class="menu-btn" id="opt-lessons"></button>
+            </div>
         </div>
 
         <div class="card" id="sched-card">
@@ -173,6 +182,7 @@
                 <button type="button" class="btn" id="f-save" data-en="Save the schedule" data-ar="حفظ الجدول">Save the schedule</button>
                 <button type="button" class="btn plain" id="f-cancel" data-en="Cancel" data-ar="إلغاء">Cancel</button>
             </div>
+            <button type="button" class="back-one" id="f-back"></button>
         </div>
         <div class="card" id="one-card" style="display:none">
             <h3 id="one-title"></h3>
@@ -212,15 +222,35 @@
                 <button type="button" class="btn" id="o-save" data-en="Save" data-ar="حفظ">Save</button>
                 <button type="button" class="btn plain" id="o-cancel" data-en="Cancel" data-ar="إلغاء">Cancel</button>
             </div>
+            <button type="button" class="back-one" id="o-back"></button>
         </div>
         <p class="msg" id="msg"></p>
 
-        <div class="card">
+        <div class="card" id="list-card">
             <h3 id="list-title"></h3>
+            <div class="row">
+                <div>
+                    <label class="fld" id="lbl-find-student"></label>
+                    <select id="q-student"></select>
+                </div>
+                <div>
+                    <label class="fld" id="lbl-find-teacher"></label>
+                    <select id="q-teacher"></select>
+                </div>
+            </div>
+            <div class="row">
+                <div>
+                    <label class="fld" id="lbl-find-date"></label>
+                    <input type="date" id="q-date">
+                </div>
+                <div>
+                    <button type="button" class="btn plain" id="q-clear"></button>
+                </div>
+            </div>
             <div id="list"></div>
         </div>
 
-        <div class="card">
+        <div class="card" id="lessons-card">
             <h3 id="lessons-title"></h3>
             <p class="sub" id="lessons-sub"></p>
             <div class="row">
@@ -249,6 +279,7 @@
     <script src="wasl-session.js?v=2"></script>
     <script src="wasl-token.js?v=2"></script>
     <script src="wasl-config.js"></script>
+    <script src="wasl-time.js?v=1"></script>
     <script>
     (function () {
         var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
@@ -288,21 +319,35 @@
             return v;
         }
 
-        /* which of the three the page is showing: the schedule form, a single session, a trial */
-        var mode = 'schedule';
+        /* the page opens on four choices: add a schedule, add a session, add a trial,
+           or the full list. Nothing opens straight into a form. */
+        var mode = 'menu';
         var trialMode = false;
 
         function setMode(m) {
             mode = m;
             trialMode = (m === 'trial');
+            var isMenu = m === 'menu';
             var isSched = m === 'schedule';
+            var isOne = (m === 'single' || m === 'trial');
+            var isList = m === 'list';
+            var isLessons = m === 'lessons';
+            document.getElementById('menu-card').style.display = isMenu ? '' : 'none';
             document.getElementById('sched-card').style.display = isSched ? '' : 'none';
-            document.getElementById('one-card').style.display = isSched ? 'none' : '';
-            ['tab-schedule', 'tab-single', 'tab-trial'].forEach(function (id) {
-                var on = (id === 'tab-' + m);
-                document.getElementById(id).classList.toggle('on', on);
-            });
-            if (!isSched) {
+            document.getElementById('one-card').style.display = isOne ? '' : 'none';
+            document.getElementById('list-card').style.display = isList ? '' : 'none';
+            document.getElementById('lessons-card').style.display = isLessons ? '' : 'none';
+            document.getElementById('msg').style.display = isMenu ? 'none' : '';
+            document.getElementById('back-list').style.display = isMenu ? '' : 'none';
+            document.getElementById('sub').textContent = isMenu
+                ? L('Add a schedule, add a session, add a trial, or look at the list.',
+                    'إضافة جدول، أو حصة، أو حصة تجريبية، أو القايمة الكاملة.')
+                : (isList
+                    ? L('Every schedule, searched by student, teacher or date.', 'كل الجداول، بالبحث بالطالب أو المعلم أو التاريخ.')
+                    : (isLessons
+                        ? L('Every lesson made from a schedule.', 'كل درس اتعمل من جدول.')
+                        : L('Who studies with whom, and when.', 'مين بيدرس مع مين، وامتى.')));
+            if (isOne) {
                 fillSelect('o-student', students, document.getElementById('o-student').value || '');
                 fillSelect('o-teacher', teachers, document.getElementById('o-teacher').value || '');
                 if (!document.getElementById('o-date').value) document.getElementById('o-date').value = dayKey(new Date());
@@ -318,9 +363,18 @@
         }
 
         function paintOne() {
-            document.getElementById('tab-schedule').textContent = L('Add a schedule', 'إضافة جدول');
-            document.getElementById('tab-single').textContent = L('Add a single session', 'إضافة حصة');
-            document.getElementById('tab-trial').textContent = L('Add a trial', 'إضافة حصة تجريبية');
+            document.getElementById('menu-title').textContent = L('Schedules', 'الجداول');
+            document.getElementById('opt-schedule').textContent = L('Add a schedule', 'إضافة جدول');
+            document.getElementById('opt-single').textContent = L('Add a session', 'إضافة حصة');
+            document.getElementById('opt-trial').textContent = L('Add a trial', 'إضافة حصة تجريبية');
+            document.getElementById('opt-list').textContent = L('The schedules list', 'القايمة الكاملة');
+            document.getElementById('opt-lessons').textContent = L('The lessons', 'الدروس');
+            document.getElementById('f-back').textContent = L('⬅️ Back to the choices', '⬅️ رجوع للاختيارات');
+            document.getElementById('o-back').textContent = L('⬅️ Back to the choices', '⬅️ رجوع للاختيارات');
+            document.getElementById('lbl-find-student').textContent = L('Search by student', 'بحث بالطالب');
+            document.getElementById('lbl-find-teacher').textContent = L('Search by teacher', 'بحث بالمعلم');
+            document.getElementById('lbl-find-date').textContent = L('On a date', 'في تاريخ معين');
+            document.getElementById('q-clear').textContent = L('Clear the search', 'مسح البحث');
             document.getElementById('lbl-one-student').textContent = L('Student', 'الطالب');
             document.getElementById('lbl-one-teacher').textContent = L('Teacher', 'المعلم');
             document.getElementById('lbl-one-date').textContent = L('Date', 'التاريخ');
@@ -334,7 +388,6 @@
 
         function paintStatic() {
             document.getElementById('title').textContent = L('Schedules', 'الجداول');
-            document.getElementById('sub').textContent = L('Who studies with whom, and when.', 'مين بيدرس مع مين، وامتى.');
             document.getElementById('form-title').textContent = editing ? L('Edit the schedule', 'تعديل الجدول') : L('Add a schedule', 'إضافة جدول');
             document.getElementById('lbl-student').textContent = L('Student', 'الطالب');
             document.getElementById('lbl-teacher').textContent = L('Teacher', 'المعلم');
@@ -364,6 +417,7 @@
                 per.appendChild(o);
             });
             paintDays();
+            setMode(mode);
         }
         function paintDays() {
             var box = document.getElementById('f-days');
@@ -430,14 +484,66 @@
             });
         }
 
+        /* a schedule covers a date when the date is inside its period and its weekday is one of
+           its days (and, every two weeks, on one of its weeks) */
+        function coversDate(s, key) {
+            if (!key) return true;
+            if (!s.start_date || key < s.start_date) return false;
+            if (s.end_date && key > s.end_date) return false;
+            var p = key.split('-');
+            var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+            var days = String(s.days || '').split(',').map(Number);
+            if (days.indexOf(d.getDay()) < 0) return false;
+            if (s.period === 'biweekly') {
+                var sp = String(s.start_date).split('-');
+                var start = new Date(Number(sp[0]), Number(sp[1]) - 1, Number(sp[2]));
+                var weeks = Math.floor((d - start) / (7 * 24 * 3600 * 1000));
+                if (weeks % 2 !== 0) return false;
+            }
+            return true;
+        }
+
+        function searched() {
+            var student = document.getElementById('q-student').value;
+            var teacher = document.getElementById('q-teacher').value;
+            var date = document.getElementById('q-date').value;
+            return schedules.filter(function (s) {
+                if (student && s.student !== student) return false;
+                if (teacher && s.teacher !== teacher) return false;
+                if (!coversDate(s, date)) return false;
+                return true;
+            });
+        }
+
+        function fillSearchSelect(id, items) {
+            var el = document.getElementById(id);
+            var keep = el.value;
+            el.innerHTML = '';
+            var first = document.createElement('option');
+            first.value = '';
+            first.textContent = L('All', 'الكل');
+            el.appendChild(first);
+            items.forEach(function (it) {
+                var o = document.createElement('option');
+                o.value = it; o.textContent = it;
+                if (it === keep) o.selected = true;
+                el.appendChild(o);
+            });
+        }
+
         function render() {
             var box = document.getElementById('list');
             if (!schedules.length) {
                 box.innerHTML = '<p class="empty">' + L('No schedules yet.', 'مفيش جداول لسه.') + '</p>';
                 return;
             }
+            var found = searched();
+            if (!found.length) {
+                box.innerHTML = '<p class="empty">' + L('Nothing matches that search.', 'مفيش حاجة مطابقة للبحث ده.') + '</p>';
+                return;
+            }
             var html = '';
-            schedules.slice().sort(function (a, b) {
+            found.slice().sort(function (a, b) {
                 if (a.state !== b.state) return a.state === 'active' ? -1 : 1;
                 return String(b.start_date).localeCompare(String(a.start_date));
             }).forEach(function (s) {
@@ -528,7 +634,8 @@
                 length: Number(document.getElementById('f-length').value),
                 start_date: document.getElementById('f-start').value,
                 end_date: document.getElementById('f-end').value,
-                period: document.getElementById('f-period').value
+                period: document.getElementById('f-period').value,
+                tz: window.WASL_TIME ? WASL_TIME.deviceZone() : ''
             };
             if (editing) body.schedule_id = editing.schedule_id;
             btn.disabled = true;
@@ -596,7 +703,7 @@
                 } else {
                     html += (x.trial ? '<div class="trial-tag">' + L('Trial', 'تجريبية') + '</div>' : '')
                         + '<div class="who">' + esc(x.teacher) + ' · ' + esc(x.student) + '</div>'
-                        + '<div class="when">' + esc(x.date) + ' · ' + esc(x.time) + ' · ' + esc(String(x.length)) + ' ' + L('min', 'دقيقة')
+                        + '<div class="when">' + esc(window.WASL_TIME ? WASL_TIME.dateOf(x) : x.date) + ' · ' + esc(window.WASL_TIME ? WASL_TIME.timeOf(x) : x.time) + ' · ' + esc(String(x.length)) + ' ' + L('min', 'دقيقة')
                         + ' · ' + esc(statusWord(x.status))
                         + (x.has_report ? ' · ' + L('report saved', 'التقرير محفوظ') : '')
                         + (x.on_schedule === false ? ' · ' + L('kept from the old schedule', 'محتفظ بيه من الجدول القديم') : '')
@@ -710,10 +817,24 @@
             document.getElementById(id).addEventListener('change', function () { datesTouched = true; });
         });
 
-        document.getElementById('tab-schedule').addEventListener('click', function () { setMode('schedule'); setMsg(''); });
-        document.getElementById('tab-single').addEventListener('click', function () { setMode('single'); setMsg(''); });
-        document.getElementById('tab-trial').addEventListener('click', function () { setMode('trial'); setMsg(''); });
-        document.getElementById('o-cancel').addEventListener('click', function () { setMode('schedule'); setMsg(''); });
+        document.getElementById('opt-schedule').addEventListener('click', function () { setMode('schedule'); setMsg(''); });
+        document.getElementById('opt-single').addEventListener('click', function () { setMode('single'); setMsg(''); });
+        document.getElementById('opt-trial').addEventListener('click', function () { setMode('trial'); setMsg(''); });
+        document.getElementById('opt-list').addEventListener('click', function () { setMode('list'); setMsg(''); render(); });
+        document.getElementById('opt-lessons').addEventListener('click', function () { setMode('lessons'); setMsg(''); loadLessons(true); });
+        document.getElementById('o-cancel').addEventListener('click', function () { setMode('menu'); setMsg(''); });
+        document.getElementById('o-back').addEventListener('click', function () { setMode('menu'); setMsg(''); });
+        document.getElementById('f-back').addEventListener('click', function () { setMode('menu'); setMsg(''); });
+        document.getElementById('q-clear').addEventListener('click', function () {
+            document.getElementById('q-student').value = '';
+            document.getElementById('q-teacher').value = '';
+            document.getElementById('q-date').value = '';
+            render();
+        });
+        ['q-student', 'q-teacher', 'q-date'].forEach(function (id) {
+            document.getElementById(id).addEventListener('change', render);
+            document.getElementById(id).addEventListener('input', render);
+        });
 
         document.getElementById('o-save').addEventListener('click', function () {
             var b = this;
@@ -724,7 +845,8 @@
                 date: document.getElementById('o-date').value,
                 time: document.getElementById('o-time').value,
                 length: Number(document.getElementById('o-length').value),
-                trial: trialMode
+                trial: trialMode,
+                tz: window.WASL_TIME ? WASL_TIME.deviceZone() : ''
             };
             if (!body.student) { setMsg(L('Pick the student.', 'اختاري الطالب.'), false); return; }
             if (!body.teacher) { setMsg(L('Pick the teacher.', 'اختاري المعلم.'), false); return; }
@@ -738,7 +860,7 @@
                 .then(function (j) {
                     if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                     setMsg(trialMode ? L('Trial saved.', 'الحصة التجريبية اتحفظت.') : L('Session saved.', 'الحصة اتحفظت.'), true);
-                    setMode('schedule');
+                    setMode('list');
                     return loadLessons(true);
                 })
                 .catch(function (e) { setMsg(errText(e && e.message), false); })
@@ -767,12 +889,13 @@
             var url = CFG.SCRIPT_URL + (CFG.SCRIPT_URL.indexOf('?') > -1 ? '&' : '?') + 'action=list&kind=student&t=' + Date.now();
             fetch(url, { cache: 'no-store' })
                 .then(function (r) { return r.json(); })
-                .then(function (j) { students = (j && j.names) || []; fillSelect('f-student', students, ''); })
+                .then(function (j) { students = (j && j.names) || []; fillSelect('f-student', students, ''); fillSearchSelect('q-student', students); })
                 .catch(function () { students = []; });
             post({ action: 'teacherPeople' })
                 .then(function (j) {
                     teachers = (j && j.people || []).map(function (p) { return p.name; });
                     fillSelect('f-teacher', teachers, '');
+                    fillSearchSelect('q-teacher', teachers);
                 })
                 .catch(function () { teachers = []; });
             post({ action: 'scheduleList' })
@@ -802,7 +925,7 @@
         });
 
         clearForm();
-        setMode('schedule');
+        setMode('menu');
         load();
         loadLessons(true);
     })();

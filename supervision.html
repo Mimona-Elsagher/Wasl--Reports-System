@@ -88,6 +88,7 @@
     <script src="wasl-session.js?v=2"></script>
     <script src="wasl-token.js?v=2"></script>
     <script src="wasl-config.js"></script>
+    <script src="wasl-time.js?v=1"></script>
     <script>
     (function () {
         var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
@@ -172,9 +173,11 @@
             var to = document.getElementById('f-to').value;
             var student = document.getElementById('f-student').value;
             var chosen = Object.keys(picked).filter(function (k) { return picked[k]; });
+            var TT = window.WASL_TIME;
             var rows = all.filter(function (x) {
-                if (from && x.date < from) return false;
-                if (to && x.date > to) return false;
+                var day = TT ? TT.dayOf(x) : x.date;
+                if (from && day < from) return false;
+                if (to && day > to) return false;
                 if (student && x.student !== student) return false;
                 if (chosen.length && chosen.indexOf(x.teacher) < 0) return false;
                 return true;
@@ -184,8 +187,11 @@
                 return;
             }
             box.innerHTML = rows.map(function (x, i) {
+                var t = window.WASL_TIME;
+                var day = t ? t.dayOf(x) : x.date;
+                var time = t ? t.timeOf(x) : x.time;
                 return '<div class="lesson"><span>' + (i + 1) + '</span><span>' + esc(x.student) + '</span><span>'
-                    + esc(x.teacher) + '</span><span>' + esc(x.date) + '</span><span>' + esc(x.time) + '</span></div>';
+                    + esc(x.teacher) + '</span><span>' + esc(day) + '</span><span>' + esc(time) + '</span></div>';
             }).join('');
             setMsg(L(rows.length + (rows.length === 1 ? ' lesson' : ' lessons'), rows.length + ' درس'), true);
         }
