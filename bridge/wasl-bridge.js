@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 21;
+var VERSION = 22;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -307,14 +307,23 @@ function staffByPass(pass) {
    names that start with what was typed: no reports, no passwords, no roster, and
    nothing at all for an empty prefix. */
 var SUGGEST_CAP = 10;
-var SUGGEST_MIN = { teacher: 1, student: 1 };
+var SUGGEST_MIN = { teacher: 0, student: 1 };
 
 function suggestNames(p) {
   var role = String((p && p.role) || '').toLowerCase();
   var kind = role === 'student' ? 'student' : (role === 'teacher' ? 'teacher' : '');
   var raw = String((p && p.prefix) || '').trim();
   var prefix = normText(raw);
-  if (!kind || !prefix || prefix.length < (SUGGEST_MIN[kind] || 1)) {
+  if (!kind) return { ok: true, version: VERSION, role: role, names: [] };
+  if (!prefix) {
+    /* tapping the teacher field asks with nothing typed: teacher names are not
+       sensitive, so the list opens on the tap. A student never gets a list. */
+    if (kind !== 'teacher') return { ok: true, version: VERSION, role: role, names: [] };
+    var allT = [];
+    try { allT = readNames('teacher'); } catch (e) { allT = []; }
+    return { ok: true, version: VERSION, role: role, names: allT.slice(0, SUGGEST_CAP) };
+  }
+  if (prefix.length < (SUGGEST_MIN[kind] || 1)) {
     return { ok: true, version: VERSION, role: role, names: [] };
   }
   var all = [];

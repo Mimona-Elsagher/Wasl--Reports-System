@@ -247,14 +247,28 @@
             color: var(--dark-gold);
             line-height: 1.7;
         }
+        #role-pass-wrap { position: relative; margin-bottom: 12px; }
         #role-pass {
             width: 100%;
-            padding: 11px 12px;
+            padding: 11px 38px 11px 12px;
             border-radius: 12px;
             border: 1px solid #e2d6bd;
             font-family: inherit;
             font-size: 16px;
-            margin-bottom: 12px;
+            box-sizing: border-box;
+        }
+        #role-pass-caret {
+            position: absolute;
+            right: 4px;
+            top: 50%;
+            transform: translateY(-50%);
+            border: 0;
+            background: none;
+            padding: 8px 10px;
+            font-size: 15px;
+            line-height: 1;
+            color: #8e733f;
+            cursor: pointer;
         }
         #role-err {
             font-size: 12px;
@@ -359,7 +373,10 @@
             <p id="role-msg"></p>
             <input type="text" id="role-name" autocomplete="off" autocapitalize="words" spellcheck="false" style="display:none">
             <div id="role-name-sugg" class="sugg-box"></div>
-            <input type="password" id="role-pass" autocomplete="off" placeholder="Password" data-ph-en="Password" data-ph-ar="كلمة السر">
+            <div id="role-pass-wrap">
+                <input type="password" id="role-pass" autocomplete="off" placeholder="Password" data-ph-en="Password" data-ph-ar="كلمة السر">
+                <button type="button" id="role-pass-caret" aria-label="Open the list">▾</button>
+            </div>
             <div id="role-sugg" class="sugg-box"></div>
             <p id="role-err"></p>
             <div class="role-row">
@@ -436,7 +453,7 @@
         var NAMES_CACHE = 'wasl_names_v1';
         var namesByKind = { teacher: null, student: null };
         var namesBusy = { teacher: false, student: false };
-        var MIN_TYPED = { teacher: 1, student: 1 };
+        var MIN_TYPED = { teacher: 0, student: 1 };
         var pickedName = '';
 
         function normName(v) {
@@ -487,6 +504,8 @@
         function askNames(kind, typed) {
             var url = (window.WASL_CONFIG || {}).SCRIPT_URL;
             if (!url) return Promise.resolve([]);
+            /* a student never gets a list without typing */
+            if (kind === 'student' && !String(typed || '').trim()) return Promise.resolve([]);
             var seq = (SUGGEST_SEQ[kind] = (SUGGEST_SEQ[kind] || 0) + 1);
             return fetch(url + (url.indexOf('?') > -1 ? '&' : '?') + 'action=suggest&role=' + kind
                 + '&prefix=' + encodeURIComponent(typed) + '&t=' + Date.now(), { cache: 'no-store' })
@@ -790,8 +809,32 @@
             showSuggestions(pending, this.value);
         });
         document.getElementById('role-pass').addEventListener('focus', function () {
-            if (isSelf(pending)) keepInView();
+            if (!isSelf(pending)) return;
+            keepInView();
+            /* a teacher's list opens as soon as the field is tapped */
+            if (pending === 'teacher') showSuggestions('teacher', this.value);
         });
+        document.getElementById('role-pass').addEventListener('click', function () {
+            if (!isSelf(pending)) return;
+            if (pending === 'teacher') showSuggestions('teacher', this.value);
+        });
+        var caret = document.getElementById('role-pass-caret');
+        if (caret) caret.addEventListener('click', function (e) {
+            e.preventDefault();
+            var f = document.getElementById('role-pass');
+            try { f.focus(); } catch (err) {}
+            if (pending === 'teacher') showSuggestions('teacher', f.value);
+            else hideSuggestions();
+        });
+        /* tapping anywhere else puts the list away */
+        document.addEventListener('click', function (e) {
+            var wrap = document.getElementById('role-pass-wrap');
+            var box = suggestBox();
+            if (wrap && wrap.contains(e.target)) return;
+            if (box && box.contains(e.target)) return;
+            if (caret && caret.contains(e.target)) return;
+            hideSuggestions();
+        }, true);
         document.getElementById('role-pass').addEventListener('keydown', function (e) {
             if (e.key === 'Enter') { e.preventDefault(); document.getElementById('role-go').click(); }
         });
