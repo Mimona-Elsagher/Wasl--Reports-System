@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Daily | Wasl Academy</title>
+    <script src="wasl-lang.js?v=2"></script>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -463,7 +464,7 @@
         }
 
         function initApp() {
-            if (window.WASL_LANG) WASL_LANG.apply(currentLang);
+            if (window.WASL_LANG) { currentLang = WASL_LANG.get(); WASL_LANG.apply(currentLang); }
 
             const today = new Date().toISOString().split('T')[0];
             document.getElementById('report-date').value = today;
@@ -947,7 +948,6 @@
         window.onload = initApp;
     </script>
     <!-- Wasl: teacher & student lists from the Google Sheet -->
-    <script src="wasl-lang.js?v=1"></script>
     <script src="wasl-config.js?v=11"></script>
     <script src="wasl-sheet.js?v=39"></script>
 </body>
