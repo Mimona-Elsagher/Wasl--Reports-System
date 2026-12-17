@@ -42,6 +42,11 @@
             justify-content: center;
             padding: 16px;
         }
+        /* a laptop gets a wider card; a phone keeps the narrow one */
+        @media (min-width: 1024px) {
+            .app-shell { max-width: 620px; padding: 40px 40px 34px; }
+            .role-grid { gap: 12px; }
+        }
         .app-shell {
             width: 100%;
             max-width: 430px;
@@ -352,7 +357,12 @@
             margin-top: 26px;
             font-size: 11.5px;
             color: #a08a5f;
+            text-align: center;
+            line-height: 1.9;
         }
+        .footer-note .f1 { font-weight: 700; }
+        .footer-note .f2 { font-size: 11px; }
+        html.wasl-dark .footer-note { color: #c2a978; }
     </style>
     <link rel="stylesheet" href="wasl-dark.css?v=8">
 </head>
@@ -382,7 +392,10 @@
             <p class="role-note" id="role-note"></p>
         </div>
 
-        <div class="footer-note" data-en="Wasl Academy - Reporting Tools" data-ar="أكاديمية وصل - أدوات التقارير">Wasl Academy - Reporting Tools</div>
+        <div class="footer-note" id="footer-note">
+            <div class="f1">وصل أكاديمي سيستم</div>
+            <div class="f2"><span>جميع الحقوق محفوظة</span><span id="footer-owner"></span></div>
+        </div>
     </div>
 
     <div id="role-modal">
@@ -442,6 +455,21 @@
             if (window.WASL_SESSION) { WASL_SESSION.save(role, pass, name, token, tokenExp); return; }
         }
         function isSelf(role) { return role === 'teacher' || role === 'student'; }
+        /* the owner line reads the administration name from the saved list, so it always
+           matches what she typed there. No name saved yet: the line stays short. */
+        (function footerOwner() {
+            var el = document.getElementById('footer-owner');
+            var url = (window.WASL_CONFIG || {}).SCRIPT_URL;
+            if (!el || !url) return;
+            fetch(url + (url.indexOf('?') > -1 ? '&' : '?') + 'action=staffNames&role=admin&t=' + Date.now(),
+                { cache: 'no-store' })
+                .then(function (r) { return r.json(); })
+                .then(function (j) {
+                    var n = (j && j.names && j.names.length) ? String(j.names[0]).trim() : '';
+                    el.textContent = n ? ' · ' + n : '';
+                })
+                .catch(function () {});
+        })();
         function paint() {
             var cur = readRole();
             var btns = document.querySelectorAll('#role-grid .role-btn');
