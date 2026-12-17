@@ -231,6 +231,7 @@ html.wasl-dark .bell-meta { color: #c2a978 !important; }
 html.wasl-dark .bell-when { color: #e7d8bd !important; }
 html.wasl-dark .bell-when.unknown { color: #b9ad9a !important; }
 html.wasl-dark .bell-item { border-bottom-color: #3a3227 !important; }
+html.wasl-dark .bell-item:active { background: #2f281f !important; }
 html.wasl-dark .bell-empty { color: #b9ad9a !important; }
 html.wasl-dark .bell-foot {
     color: #b9ad9a !important;

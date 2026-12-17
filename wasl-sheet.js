@@ -1492,6 +1492,7 @@
       if (si) attachSelect(si, state.student || [], null, 'wr-dd', 200);
       if (ti) attachSelect(ti, state.teacher || [], null, 'wr-dd', 200);
       applyRoleFilters();
+      maybeOpenFromLink();
     });
   }
 
@@ -2204,6 +2205,56 @@
     }
   }
 
+  /* ---------- opening one report straight from a link (the bell) ---------- */
+  /* ?open=1&row=..&date=..&teacher=..&student=..  opens that report in the same
+     viewer the saved list uses. If the row is gone from the sheet, say so. */
+  function linkParam(q, k) {
+    var m = q.match(new RegExp('[?&]' + k + '=([^&]*)'));
+    return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : '';
+  }
+  function sameName(a, b) {
+    return String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+  }
+  function maybeOpenFromLink() {
+    var q = location.search || '';
+    if (!/[?&]open=1/.test(q)) return;
+    var want = {
+      row: Number(linkParam(q, 'row') || 0),
+      date: linkParam(q, 'date'),
+      teacher: linkParam(q, 'teacher'),
+      student: linkParam(q, 'student')
+    };
+    openSaved();
+    var tries = 0;
+    (function look() {
+      tries++;
+      var hit = null, i;
+      for (i = 0; i < savedList.length; i++) {
+        var it = savedList[i];
+        if (want.row && Number(it.row) === want.row &&
+            (!want.date || String(it.date || '') === want.date) &&
+            (!want.student || sameName(it.student, want.student))) { hit = it; break; }
+      }
+      if (!hit) {
+        for (i = 0; i < savedList.length; i++) {
+          var c = savedList[i];
+          if (String(c.date || '') === want.date &&
+              sameName(c.teacher, want.teacher) && sameName(c.student, want.student)) { hit = c; break; }
+        }
+      }
+      if (hit) { savedItem = hit; renderItem(); return; }
+      if (tries < 20) { setTimeout(look, 400); return; }
+      var body = document.getElementById('wr-body');
+      if (!body) return;
+      body.innerHTML = '<p class="wr-msg">'
+        + T2('التقرير ده مش موجود في الشيت دلوقتي — يمكن اتحذف.', 'That report is not in the sheet any more. It may have been deleted.')
+        + '</p><div class="wr-actions"><button type="button" class="wr-btn plain" id="wr-gone-back">'
+        + T2('رجوع للقائمة', 'Back to list') + '</button></div>';
+      var b = document.getElementById('wr-gone-back');
+      if (b) b.addEventListener('click', function () { savedItem = null; renderResults(); });
+    })();
+  }
+
   function boot() {
     injectStyle();
     buildDialog();
@@ -2223,6 +2274,7 @@
       if (si) attachSelect(si, state.student || [], null, 'wr-dd', 200);
       if (ti) attachSelect(ti, state.teacher || [], null, 'wr-dd', 200);
       applyRoleFilters();
+      maybeOpenFromLink();
     });
   }
 

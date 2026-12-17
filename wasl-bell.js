@@ -195,7 +195,8 @@
         items.forEach(function (it) {
             var when = whenText(it.addedAt);
             if (!when) unknownSeen = true;
-            var el = document.createElement('div');
+            var el = document.createElement('button');
+            el.type = 'button';
             el.className = 'bell-item';
             var who = document.createElement('div');
             who.className = 'bell-who';
@@ -212,6 +213,10 @@
             el.appendChild(who);
             el.appendChild(meta);
             el.appendChild(time);
+            el.setAttribute('aria-label', (it.teacher || '') + ' ' + (it.date || ''));
+            (function (item) {
+                el.addEventListener('click', function () { openReport(item); });
+            })(it);
             listEl.appendChild(el);
         });
         footEl.hidden = !unknownSeen;
@@ -219,6 +224,17 @@
             'Times show for reports added from now on; older ones were saved before the sheet kept a time.',
             'الوقت بيظهر للتقارير اللي بتتضاف من دلوقتي؛ الأقدم اتسجّل قبل ما الشيت يحفظ الوقت.'
         );
+    }
+
+    /* the report opens on its own page, in the same viewer the saved list uses */
+    function openReport(it) {
+        var page = it.kind === 'monthly' ? 'monthly-report.html' : 'daily-report.html';
+        var q = '?open=1'
+            + '&row=' + encodeURIComponent(it.row || '')
+            + '&date=' + encodeURIComponent(it.date || '')
+            + '&teacher=' + encodeURIComponent(it.teacher || '')
+            + '&student=' + encodeURIComponent(it.student || '');
+        location.href = page + q;
     }
 
     function open() {
