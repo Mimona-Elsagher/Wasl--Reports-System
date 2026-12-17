@@ -111,6 +111,12 @@
             font-family: inherit; cursor: pointer;
         }
         .pick-wrap { position: relative; }
+        /* the names she has chosen, each one removable */
+        .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+        .chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 999px;
+                background: #fdf3e2; border: 1px solid #e2d6bd; font-size: 12px; font-weight: 800; color: var(--brown); }
+        .chip b { cursor: pointer; font-size: 15px; line-height: 1; color: #8e733f; font-weight: 800; }
+        .pick-item.sel { background: #f2e3c6; }
         .pick-panel {
             display: none; position: absolute; z-index: 40; inset-inline: 0; top: calc(100% + 4px);
             max-height: 160px; overflow: auto; background: #fff; border: 1px solid #e2d6bd;
@@ -256,11 +262,11 @@
             <div class="row">
                 <div>
                     <label class="fld" id="lbl-find-student"></label>
-                    <input type="text" id="q-student" autocomplete="off" data-pick="student">
+                    <input type="text" id="q-student" autocomplete="off" data-pick="student" data-multi="1">
                 </div>
                 <div>
                     <label class="fld" id="lbl-find-teacher"></label>
-                    <input type="text" id="q-teacher" autocomplete="off" data-pick="teacher">
+                    <input type="text" id="q-teacher" autocomplete="off" data-pick="teacher" data-multi="1">
                 </div>
             </div>
             <div class="row">
@@ -541,10 +547,40 @@
             wrap.className = 'pick-wrap';
             input.parentNode.insertBefore(wrap, input);
             wrap.appendChild(input);
+            var chips = document.createElement('div');
+            chips.className = 'chips';
+            if (input.getAttribute('data-multi')) { input.__sel = []; wrap.appendChild(chips); }
             var panel = document.createElement('div');
             panel.className = 'pick-panel';
             wrap.appendChild(panel);
-            pickers[input.id] = { input: input, panel: panel, items: getItems, idx: -1 };
+            pickers[input.id] = { input: input, panel: panel, items: getItems, idx: -1, chips: chips };
+
+            function paintChips() {
+                if (!input.__sel) return;
+                chips.innerHTML = '';
+                input.__sel.forEach(function (n) {
+                    var c = document.createElement('span');
+                    c.className = 'chip';
+                    c.setAttribute('data-name', n);
+                    c.textContent = n;
+                    var x = document.createElement('b');
+                    x.setAttribute('data-drop', n);
+                    x.textContent = '\u00d7';
+                    c.appendChild(x);
+                    chips.appendChild(c);
+                });
+            }
+            input.__paintChips = paintChips;
+
+            chips.addEventListener('click', function (e) {
+                var t = e.target;
+                var name = t && t.getAttribute && t.getAttribute('data-drop');
+                if (!name) return;
+                input.__sel = (input.__sel || []).filter(function (n) { return n !== name; });
+                paintChips();
+                paint();
+                if (input.__onChange) input.__onChange();
+            });
 
             function paint() {
                 var q = String(input.value || '').trim().toLowerCase();
@@ -561,6 +597,11 @@
                     panel.appendChild(all);
                 }
                 if (!list.length) { panel.innerHTML += '<div class="pick-none">' + L('Nothing matches', 'مفيش نتائج') + '</div>'; }
+                if (input.__sel) {
+                    [].forEach.call(panel.querySelectorAll('.pick-item'), function (el) {
+                        if (input.__sel.indexOf(el.getAttribute('data-name')) > -1) el.classList.add('sel');
+                    });
+                }
                 list.forEach(function (n) {
                     var d = document.createElement('div');
                     d.className = 'pick-item';
@@ -590,11 +631,25 @@
             panel.addEventListener('mousedown', function (e) {
                 e.preventDefault();
                 var t = e.target;
-                if (t && t.getAttribute && t.getAttribute('data-name')) {
-                    input.value = t.getAttribute('data-name');
+                var name = t && t.getAttribute && t.getAttribute('data-name');
+                if (name === null || name === undefined) return;
+                if (!input.__sel) { input.value = name; panel.classList.remove('open'); return; }
+                /* several names at once: a tap adds one and keeps the list open */
+                if (name === '') {
+                    input.__sel = [];
+                    input.value = '';
+                    paintChips();
                     panel.classList.remove('open');
+                } else {
+                    if (input.__sel.indexOf(name) < 0) input.__sel.push(name);
+                    input.value = '';
+                    paintChips();
+                    paint();
                 }
+                if (input.__onChange) input.__onChange();
             });
+            /* on a phone a tap has to open the list even when the field is already focused */
+            input.addEventListener('click', function () { paint(); });
             input.addEventListener('blur', function () { setTimeout(function () { panel.classList.remove('open'); }, 180); });
         }
 
@@ -649,20 +704,36 @@
             return false;
         }
 
+        function chosen(id) {
+            var el = document.getElementById(id);
+            var list = (el && el.__sel) || [];
+            var typed = el && el.value ? [el.value] : [];
+            return list.concat(typed);
+        }
+
         function anyFilter() {
-            return !!(document.getElementById('q-student').value || document.getElementById('q-teacher').value
+            return !!(chosen('q-student').length || chosen('q-teacher').length
                 || document.getElementById('q-from').value || document.getElementById('q-to').value);
         }
 
         function searched() {
-            var student = document.getElementById('q-student').value;
-            var teacher = document.getElementById('q-teacher').value;
+            var student = chosen('q-student');
+            var teacher = chosen('q-teacher');
             var from = document.getElementById('q-from').value;
             var to = document.getElementById('q-to').value;
             var low = function (v) { return String(v || '').trim().toLowerCase(); };
+            var anyOf = function (names, value) {
+                if (!names.length) return true;
+                var v = low(value);
+                for (var i = 0; i < names.length; i++) {
+                    var q = low(names[i]);
+                    if (q && v.indexOf(q) > -1) return true;
+                }
+                return false;
+            };
             return schedules.filter(function (s) {
-                if (student && low(s.student).indexOf(low(student)) < 0) return false;
-                if (teacher && low(s.teacher).indexOf(low(teacher)) < 0) return false;
+                if (!anyOf(student, s.student)) return false;
+                if (!anyOf(teacher, s.teacher)) return false;
                 if (!inRange(s, from, to)) return false;
                 return true;
             });
@@ -1028,6 +1099,10 @@
         document.getElementById('q-clear').addEventListener('click', function () {
             document.getElementById('q-student').value = '';
             document.getElementById('q-teacher').value = '';
+            ['q-student', 'q-teacher'].forEach(function (id) {
+                var el = document.getElementById(id);
+                if (el.__sel) { el.__sel = []; if (el.__paintChips) el.__paintChips(); }
+            });
             document.getElementById('q-from').value = '';
             document.getElementById('q-to').value = '';
             render();
@@ -1141,6 +1216,11 @@
         attachPicker(document.getElementById('o-teacher'), function () { return teachers; });
         attachPicker(document.getElementById('q-student'), function () { return students; });
         attachPicker(document.getElementById('q-teacher'), function () { return teachers; });
+        /* several names at once: every change redraws the list */
+        ['q-student', 'q-teacher'].forEach(function (id) {
+            var el = document.getElementById(id);
+            el.__onChange = function () { render(); loadForRange(); };
+        });
 
         try { history.replaceState({ waslView: 'menu' }, '', '#menu'); } catch (e) {}
         setMode('menu');

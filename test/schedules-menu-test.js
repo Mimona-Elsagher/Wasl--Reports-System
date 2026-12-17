@@ -175,6 +175,55 @@ const server = http.createServer((req, res) => {
           setTimeout(function () { probe(act); }, 500);
         }, 700);
       }
+      if (act === 'multishot') {
+        pick('opt-list');
+        setTimeout(function () {
+          var inp = document.getElementById('q-student');
+          inp.click();
+          setTimeout(function () {
+            var tap = function (name) {
+              var el = [].slice.call(document.querySelectorAll('.pick-panel.open .pick-item')).filter(function (x) { return x.getAttribute('data-name') === name; })[0];
+              if (el) el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+            };
+            tap('Haroun Alqirsh');
+            tap('Malak Ibrahim');
+            document.getElementById('q-from').value = ${JSON.stringify(THIS_MONTH + '-01')};
+            document.getElementById('q-from').dispatchEvent(new Event('change', { bubbles: true }));
+          }, 500);
+        }, 700);
+      }
+      if (act === 'multi') {
+        pick('opt-list');
+        setTimeout(function () {
+          var inp = document.getElementById('q-student');
+          inp.click();
+          setTimeout(function () {
+            var log = { opened: document.querySelectorAll('.pick-panel.open .pick-item').length };
+            var tap = function (name) {
+              var el = [].slice.call(document.querySelectorAll('.pick-panel.open .pick-item')).filter(function (x) { return x.getAttribute('data-name') === name; })[0];
+              if (el) el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+            };
+            tap('Haroun Alqirsh');
+            log.afterOne = document.querySelectorAll('.chips .chip').length;
+            log.rowsOne = document.querySelectorAll('#list .sch').length;
+            tap('Malak Ibrahim');
+            log.afterTwo = document.querySelectorAll('.chips .chip').length;
+            log.rowsTwo = document.querySelectorAll('#list .sch').length;
+            var x = document.querySelector('.chips .chip b');
+            if (x) x.click();
+            log.afterDrop = document.querySelectorAll('.chips .chip').length;
+            log.rowsAfterDrop = document.querySelectorAll('#list .sch').length;
+            inp.click();
+            setTimeout(function () {
+              var all = [].slice.call(document.querySelectorAll('.pick-panel.open .pick-item')).filter(function (e) { return e.getAttribute('data-name') === ''; })[0];
+              log.allLabel = all ? all.textContent.trim() : 'none';
+              if (all) all.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+              log.afterAll = document.querySelectorAll('.chips .chip').length;
+              probe('multi', log);
+            }, 400);
+          }, 500);
+        }, 700);
+      }
       if (act === 'histone') {
         pick('opt-single');
         setTimeout(function () { probe('histone', { histLen: history.length, hash: location.hash, state: JSON.stringify(history.state || null) }); }, 700);
@@ -479,6 +528,15 @@ function ok(label, cond, extra) {
      !!b2 && b2.before.menu === false && b2.afterHash === '#list' && b2.listVisible === true && b2.formVisible === false);
 
   /* the gesture needs an entry behind the form: check it is really there */
+  const multi = await dump('/schedules.html?who=admin&act=multi', 390);
+  const m = (multi && multi.extra) || {};
+  console.log('multi-select: ' + JSON.stringify(m));
+  ok('tapping the field opens the names', m.opened >= 3, JSON.stringify(m));
+  ok('tapping a name adds a chip', m.afterOne === 1, JSON.stringify(m));
+  ok('a second name adds a second chip and widens the list', m.afterTwo === 2 && m.rowsTwo === 3, JSON.stringify(m));
+  ok('a chip can be removed on its own', m.afterDrop === 1 && m.rowsAfterDrop === 1, JSON.stringify(m));
+  ok('all students clears back to everything', m.afterAll === 0 && m.allLabel === 'كل الطلاب', JSON.stringify(m));
+
   const hist = await dump('/schedules.html?who=admin&act=histone');
   console.log('history behind the session form: ' + JSON.stringify(hist));
 
@@ -509,6 +567,7 @@ function ok(label, cond, extra) {
     await shoot('/schedules.html?who=admin&act=one', '/downloads/sched-one-360.png', 1000, 360);
     await shoot('/schedules.html?who=admin&act=one', '/downloads/sched-one-390.png', 1000, 390);
     await shoot('/schedules.html?who=admin&act=range1', '/downloads/sched-list-390.png', 1300, 390);
+    await shoot('/schedules.html?who=admin&act=multishot', '/downloads/sched-multi-390.png', 1400, 390);
     await shoot('/schedules.html?who=admin&act=trial', '/downloads/sched-trial-390.png', 1000, 390);
     await shoot('/schedules.html?who=admin&act=trial', '/downloads/sched-trial-360.png', 1000, 360);
     await shoot('/schedules.html?who=admin&act=range1', '/downloads/sched-list-360.png', 1200, 360);
