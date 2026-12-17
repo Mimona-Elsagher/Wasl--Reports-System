@@ -401,6 +401,9 @@
             var b = e.target.closest ? e.target.closest('.role-btn') : null;
             if (!b) return;
             var role = b.getAttribute('data-role');
+            /* the device stays signed in for 30 days: tapping the role you are already in opens it */
+            var cur = readRole();
+            if (cur && cur.role === role) { location.href = 'hub.html'; return; }
             openModal(role);
         });
         document.getElementById('role-cancel').addEventListener('click', closeModal);
@@ -452,8 +455,6 @@
                 paint();
             });
         }
-        /* the device stays signed in for 30 days: go straight to the last role */
-        if (readRole()) { location.replace('hub.html'); return; }
         paint();
     })();
     </script>
