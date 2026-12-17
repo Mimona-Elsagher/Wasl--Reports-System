@@ -42,11 +42,6 @@
             justify-content: center;
             padding: 16px;
         }
-        /* a laptop gets a wider card; a phone keeps the narrow one */
-        @media (min-width: 1024px) {
-            .app-shell { max-width: 620px; padding: 40px 40px 34px; }
-            .role-grid { gap: 12px; }
-        }
         .app-shell {
             width: 100%;
             max-width: 430px;
@@ -363,7 +358,12 @@
         .footer-note .f1 { font-weight: 700; }
         .footer-note .f2 { font-size: 11px; }
         html.wasl-dark .footer-note { color: #c2a978; }
-    </style>
+            /* a laptop gets a wider card; a phone keeps the narrow one */
+        @media (min-width: 1024px) {
+            .app-shell { max-width: 620px; padding: 40px 40px 34px; }
+            .role-grid { gap: 12px; }
+        }
+</style>
     <link rel="stylesheet" href="wasl-dark.css?v=8">
 </head>
 <body>
