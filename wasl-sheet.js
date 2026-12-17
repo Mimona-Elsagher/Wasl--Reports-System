@@ -818,7 +818,7 @@
 
   function savedError(err) {
     var m = err && err.message;
-    if (m === 'needs-update') {
+    if (m === 'needs-update' || (m && String(m).indexOf('missing kind') > -1)) {
       toast(T2('الربط في الشيت لسه بالنسخة القديمة', 'The sheet bridge needs its one-time update'));
     } else if (m === 'no-script') {
       toast(T2('الربط بالشيت مش متظبط', 'The sheet bridge is not set up'));
