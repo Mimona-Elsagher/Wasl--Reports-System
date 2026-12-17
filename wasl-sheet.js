@@ -794,28 +794,17 @@
     if (typeof loadAll === 'function') loadAll().then(fillNameLists);
   }
 
+  /* The panel only adds names. The name rows (and their X delete buttons) live in the
+     dropdowns outside Settings, where a delete asks for the password first. */
   function fillNameLists() {
     ['teacher', 'student'].forEach(function (kind) {
       var host = document.getElementById('wasl-names-' + kind);
       if (!host) return;
-      var list = state[kind] || [];
-      if (!list.length) {
-        host.innerHTML = '<p class="wasl-note">' + T('مفيش أسماء في القائمة لسه.', 'No names on the list yet.') + '</p>';
-        return;
-      }
-      var html = '';
-      for (var i = 0; i < list.length; i++) {
-        html += '<div class="wasl-name-row"><span>' + esc(list[i]) + '</span>'
-          + '<button type="button" class="wasl-dd-del" data-delname="' + esc(list[i]) + '" data-delkind="' + kind
-          + '" aria-label="' + T('حذف الاسم من القائمة', 'Delete this name from the list') + '">✕</button></div>';
-      }
-      host.innerHTML = html;
-      var bins = host.querySelectorAll('.wasl-dd-del');
-      for (var j = 0; j < bins.length; j++) {
-        bins[j].addEventListener('click', function () {
-          askDeleteName(this.getAttribute('data-delkind'), this.getAttribute('data-delname'));
-        });
-      }
+      var n = (state[kind] || []).length;
+      var label = kind === 'student' ? T('قائمة الطلاب', 'Students list') : T('قائمة المعلمين', 'Teachers list');
+      host.innerHTML = '<p class="wasl-note">' + (n
+        ? label + ': ' + n + T(' اسم', n === 1 ? ' name' : ' names')
+        : T('مفيش أسماء في القائمة لسه.', 'No names on the list yet.')) + '</p>';
     });
   }
 
