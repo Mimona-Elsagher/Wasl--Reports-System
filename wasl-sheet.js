@@ -710,6 +710,21 @@
       + '.wr-pick-r{display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid #efe4cf;'
       + 'border-radius:11px;margin-bottom:6px;background:#fff;font-size:13px;font-weight:700;color:#3d2c1d}'
       + '.wr-pick-r input{width:18px;height:18px;accent-color:#8e733f;flex:0 0 auto}'
+      + '.wr-ms{margin:0 0 10px;background:#fff;border:1px solid #efe4cf;border-radius:14px;padding:10px}'
+      + '.wr-ms-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 6px}'
+      + '.wr-ms-title{font-size:12.5px;font-weight:800;color:#8e733f}'
+      + '.wr-ms-count{font-size:11.5px;font-weight:800;color:#8e733f;background:#f7f2e8;border:1px solid #e2d6bd;border-radius:999px;padding:2px 8px}'
+      + '.wr-ms-toggle{width:100%;text-align:start;padding:10px 12px;border:1px solid #e2d6bd;border-radius:12px;background:#fcfaf7;color:#3d2c1d;font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer}'
+      + '.wr-ms-panel{display:none;margin:8px 0 0;border:1px solid #efe4cf;border-radius:12px;padding:8px;background:#fff}'
+      + '.wr-ms.open .wr-ms-panel{display:block}'
+      + '.wr-ms-search{width:100%;padding:9px 11px;border:1px solid #e2d6bd;border-radius:11px;font-family:inherit;font-size:16px;margin:0 0 8px;box-sizing:border-box;background:#fcfaf7;color:#3d2c1d}'
+      + '.wr-ms-list{max-height:190px;overflow-y:auto}'
+      + '.wr-ms-item{display:flex;align-items:center;gap:8px;width:100%;text-align:start;padding:8px 10px;border:1px solid transparent;border-radius:10px;background:none;font-family:inherit;font-size:13px;font-weight:700;color:#3d2c1d;cursor:pointer}'
+      + '.wr-ms-item.on{background:#f6efe0;border-color:#e2d6bd}'
+      + '.wr-ms-tick{width:16px;flex:0 0 auto;color:#8e733f;font-weight:800}'
+      + '.wr-ms-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}'
+      + '.wr-ms-chip{display:inline-flex;align-items:center;gap:6px;background:#f7f2e8;border:1px solid #e2d6bd;border-radius:999px;padding:4px 6px 4px 10px;font-size:12px;font-weight:800;color:#3d2c1d}'
+      + '.wr-ms-chip button{border:none;background:#e9dcc4;border-radius:999px;width:18px;height:18px;line-height:1;font-size:11px;color:#3d2c1d;cursor:pointer}'
       + '.wr-meta{font-size:12.5px;color:#8e733f;margin:0 0 8px;font-weight:700}'
       + '.wr-text{white-space:pre-wrap;font-family:inherit;font-size:13.5px;line-height:1.8;background:#fcfaf7;'
       + 'border:1px solid #efe4cf;border-radius:14px;padding:12px;margin:0 0 10px;max-height:46vh;overflow:auto}'
@@ -1607,39 +1622,105 @@
     multiActive = true;
     countPrefix = null;
     savedList = [];
-    function group(kind, label) {
-      var list = state[kind] || [];
-      var h = '<div class="wr-pick-g"><div class="wr-pick-h">' + label + '</div>';
-      if (!list.length) {
-        h += '<p class="wr-msg">' + T2('مفيش أسماء في القائمة.', 'No names on the list.') + '</p>';
-      } else {
-        for (var i = 0; i < list.length; i++) {
-          h += '<label class="wr-pick-r"><input type="checkbox" data-pick="' + kind + '" value="'
-            + esc(list[i]) + '"><span>' + esc(list[i]) + '</span></label>';
-        }
-      }
-      return h + '</div>';
+    var picked = { student: [], teacher: [] };
+
+    function block(kind, label) {
+      return '<div class="wr-ms" data-ms="' + kind + '">'
+        + '<div class="wr-ms-head"><span class="wr-ms-title">' + label + '</span>'
+        + '<span class="wr-ms-count" data-count="' + kind + '"></span></div>'
+        + '<button type="button" class="wr-ms-toggle" data-toggle="' + kind + '">'
+        + T2('اختاري من القائمة', 'Choose from the list') + ' ▾</button>'
+        + '<div class="wr-ms-panel">'
+        + '<input type="text" class="wr-ms-search" data-search="' + kind + '" autocomplete="off" placeholder="'
+        + T2('بحث', 'Search') + '">'
+        + '<div class="wr-ms-list" data-list="' + kind + '"></div>'
+        + '</div>'
+        + '<div class="wr-ms-chips" data-chips="' + kind + '"></div>'
+        + '</div>';
     }
+
     body.innerHTML = '<p class="wr-count">' + T2('اختاري الأسماء', 'Choose names') + '</p>'
-      + group('student', T2('الطلاب', 'Students'))
-      + group('teacher', T2('المعلمين', 'Teachers'))
+      + block('student', T2('الطلاب', 'Students'))
+      + block('teacher', T2('المعلمين', 'Teachers'))
       + '<div class="wr-actions" style="margin-top:10px">'
       + '<button type="button" class="wr-btn primary" id="wr-pick-go">' + T2('عرض', 'Show') + '</button>'
       + '<button type="button" class="wr-btn plain" id="wr-pick-back">' + T2('رجوع', 'Back') + '</button>'
       + '</div>';
+
+    function paint(kind) {
+      var list = state[kind] || [];
+      var search = body.querySelector('[data-search="' + kind + '"]');
+      var q = search ? String(search.value || '').trim().toLowerCase() : '';
+      var shown = q ? list.filter(function (n) { return String(n).toLowerCase().indexOf(q) > -1; }) : list;
+      var box = body.querySelector('[data-list="' + kind + '"]');
+      if (box) {
+        if (!list.length) {
+          box.innerHTML = '<p class="wr-msg">' + T2('مفيش أسماء في القائمة.', 'No names on the list.') + '</p>';
+        } else if (!shown.length) {
+          box.innerHTML = '<p class="wr-msg">' + T2('مفيش اسم مطابق.', 'No matching name.') + '</p>';
+        } else {
+          box.innerHTML = shown.map(function (n) {
+            var on = picked[kind].indexOf(n) > -1;
+            return '<button type="button" class="wr-ms-item' + (on ? ' on' : '') + '" data-pick="' + kind
+              + '" data-name="' + esc(n) + '"><span class="wr-ms-tick">' + (on ? '✔' : '') + '</span>'
+              + esc(n) + '</button>';
+          }).join('');
+        }
+      }
+      var chips = body.querySelector('[data-chips="' + kind + '"]');
+      if (chips) {
+        chips.innerHTML = picked[kind].map(function (n) {
+          return '<span class="wr-ms-chip">' + esc(n)
+            + '<button type="button" data-unpick="' + kind + '" data-name="' + esc(n) + '" aria-label="'
+            + T2('شيل الاسم', 'Remove this name') + '">✕</button></span>';
+        }).join('');
+      }
+      var c = body.querySelector('[data-count="' + kind + '"]');
+      if (c) {
+        var n = picked[kind].length;
+        c.textContent = n ? (isAr() ? n + ' مختار' : n + ' selected') : '';
+      }
+    }
+
+    paint('student');
+    paint('teacher');
+
+    body.addEventListener('click', function (e) {
+      var t = e.target;
+      var tog = t.closest ? t.closest('[data-toggle]') : null;
+      if (tog) {
+        var k = tog.getAttribute('data-toggle');
+        var wrap = body.querySelector('[data-ms="' + k + '"]');
+        if (wrap) wrap.classList.toggle('open');
+        return;
+      }
+      var un = t.closest ? t.closest('[data-unpick]') : null;
+      if (un) {
+        var ku = un.getAttribute('data-unpick'), nu = un.getAttribute('data-name');
+        picked[ku] = picked[ku].filter(function (x) { return x !== nu; });
+        paint(ku);
+        return;
+      }
+      var it = t.closest ? t.closest('[data-pick]') : null;
+      if (it) {
+        var ki = it.getAttribute('data-pick'), ni = it.getAttribute('data-name');
+        var at = picked[ki].indexOf(ni);
+        if (at > -1) picked[ki].splice(at, 1); else picked[ki].push(ni);
+        paint(ki);
+      }
+    });
+    body.addEventListener('input', function (e) {
+      var s = e.target;
+      if (s && s.getAttribute && s.getAttribute('data-search')) paint(s.getAttribute('data-search'));
+    });
+
     document.getElementById('wr-pick-back').addEventListener('click', function () {
       multiActive = false;
       countPrefix = null;
       runFind();
     });
     document.getElementById('wr-pick-go').addEventListener('click', function () {
-      var students = [], teachers = [];
-      var boxes = body.querySelectorAll('[data-pick]');
-      for (var i = 0; i < boxes.length; i++) {
-        if (!boxes[i].checked) continue;
-        if (boxes[i].getAttribute('data-pick') === 'student') students.push(boxes[i].value);
-        else teachers.push(boxes[i].value);
-      }
+      var students = picked.student.slice(), teachers = picked.teacher.slice();
       if (!students.length && !teachers.length) {
         toast(T2('اختاري اسم واحد على الأقل', 'Choose at least one name'));
         return;
