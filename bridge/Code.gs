@@ -15,8 +15,9 @@
 var SHEET_ID = '1IzDsDzX43tLz3dqsP8jl1cmuNWedZ6juCsKnWTZcUoU';
 var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'Monthly' };
 var HEADER = 'الاسم';
-var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير'];
-var VERSION = 10;
+var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة'];
+var ADDED_HEADER = 'وقت الإضافة';
+var VERSION = 11;
 
 function doGet(e) {
   var p = (e && e.parameter) || {};
@@ -47,6 +48,7 @@ function doPost(e) {
     if (action === 'checkRole') return json(checkRole(body));
     if (action === 'findAll') return json(findAllReports(body));
     if (action === 'findMany') return json(findManyReports(body));
+    if (action === 'recent') return json(recentAdditions(body));
     if (action === 'add' || action === 'addName') return json(addName(body));
     return json({ ok: false, error: 'unknown action' });
   } catch (err) {
@@ -112,11 +114,15 @@ function saveReport(body) {
     }
     if (!row) row = findRow(sh, date, teacher, student);
     if (row) {
+      /* an edit keeps the time the report was first added; an older row with no
+         time keeps it blank rather than pretending it was added now */
       sh.getRange(row, 1, 1, 4).setValues([[date, teacher, student, report]]);
       return { ok: true, kind: kind, row: row, updated: true };
     }
-    sh.appendRow([date, teacher, student, report]);
-    return { ok: true, kind: kind, row: sh.getLastRow(), updated: false };
+    sh.appendRow([date, teacher, student, report, new Date()]);
+    var addedRow = sh.getLastRow();
+    sh.getRange(addedRow, 5).setNumberFormat('yyyy-mm-dd hh:mm:ss');
+    return { ok: true, kind: kind, row: addedRow, updated: false, addedAt: nowStamp() };
   } finally {
     lock.releaseLock();
   }
@@ -292,6 +298,60 @@ function findManyReports(body) {
   return { ok: true, kind: kind, total: rows.length, reports: rows };
 }
 
+/* ---------------- what was added lately (the bell) ---------------- */
+/* staff only: the role password is checked before any row comes back */
+function recentAdditions(body) {
+  checkStaff(body);
+  var limit = Math.min(Math.max(Number(body.limit || 30) || 30, 1), 100);
+  var items = [];
+  ['daily', 'monthly'].forEach(function (kind) {
+    var sh = reportTab(kind);
+    var last = sh.getLastRow();
+    if (last < 2) return;
+    var vals = sh.getRange(2, 1, last - 1, 5).getValues();
+    for (var i = 0; i < vals.length; i++) {
+      var r = vals[i];
+      var date = normDate(r[0]);
+      var teacher = cleanName(r[1]);
+      var student = cleanName(r[2]);
+      var report = String(r[3] === null || r[3] === undefined ? '' : r[3]);
+      if (!date && !teacher && !student && !report) continue;
+      items.push({
+        kind: kind,
+        row: i + 2,
+        date: date,
+        teacher: teacher,
+        student: student,
+        addedAt: stampOf(r[4])
+      });
+    }
+  });
+  /* newest addition first; rows from before the column existed have no time and
+     come last, newest row first, so nothing is guessed */
+  items.sort(function (a, b) {
+    if (a.addedAt && b.addedAt) {
+      if (a.addedAt !== b.addedAt) return a.addedAt < b.addedAt ? 1 : -1;
+      return b.row - a.row;
+    }
+    if (a.addedAt) return -1;
+    if (b.addedAt) return 1;
+    return b.row - a.row;
+  });
+  return { ok: true, version: VERSION, total: items.length, items: items.slice(0, limit) };
+}
+
+function nowStamp() {
+  return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss');
+}
+
+function stampOf(v) {
+  if (v === null || v === undefined || v === '') return '';
+  if (Object.prototype.toString.call(v) === '[object Date]') {
+    return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss');
+  }
+  return String(v).trim();
+}
+
 function findReports(kind, p) {
   var sh = reportTab(kind);
   var last = sh.getLastRow();
@@ -345,12 +405,24 @@ function reportTab(kind) {
   } else if (sh.getLastRow() === 0) {
     setupReportTab(sh);
   }
+  ensureAddedColumn(sh);
   return sh;
 }
 
+/* the report tabs used to have four columns. The fifth, وقت الإضافة, is written by
+   saveReport from now on; rows that were there before keep it empty (unknown time). */
+function ensureAddedColumn(sh) {
+  var header = String(sh.getRange(1, 5).getValue() || '').trim();
+  if (header === ADDED_HEADER) return;
+  sh.getRange(1, 5).setValue(ADDED_HEADER);
+  sh.getRange(1, 5).setFontWeight('bold').setBackground('#f4ecdc');
+  sh.getRange('E:E').setNumberFormat('yyyy-mm-dd hh:mm:ss');
+  sh.setColumnWidth(5, 150);
+}
+
 function setupReportTab(sh) {
-  sh.getRange(1, 1, 1, 4).setValues([REPORT_HEADERS]);
-  sh.getRange(1, 1, 1, 4).setFontWeight('bold').setBackground('#f4ecdc');
+  sh.getRange(1, 1, 1, 5).setValues([REPORT_HEADERS]);
+  sh.getRange(1, 1, 1, 5).setFontWeight('bold').setBackground('#f4ecdc');
   sh.setFrozenRows(1);
   sh.getRange('A:A').setNumberFormat('@');
   sh.setColumnWidth(1, 110);

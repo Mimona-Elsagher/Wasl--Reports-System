@@ -214,6 +214,29 @@ html.wasl-dark .wr-pick-r input { accent-color: #b4975a; }
 html.wasl-dark .wasl-dd-list,
 html.wasl-dark .wasl-dd-panel { background: #262119 !important; border-color: #4a3d2a !important; color: #f2e9d8 !important; }
 
+/* ---------- the bell (hub) ---------- */
+html.wasl-dark .bell-pill {
+    background: #262119 !important;
+    color: #e7d8bd !important;
+    border-color: #6b5836 !important;
+}
+html.wasl-dark .bell-card {
+    background: #201c16 !important;
+    border-color: #3a3227 !important;
+}
+html.wasl-dark .bell-head h3 { color: #f6efe2 !important; }
+html.wasl-dark .bell-close { color: #c2a978 !important; }
+html.wasl-dark .bell-who { color: #f2e9d8 !important; }
+html.wasl-dark .bell-meta { color: #c2a978 !important; }
+html.wasl-dark .bell-when { color: #e7d8bd !important; }
+html.wasl-dark .bell-when.unknown { color: #b9ad9a !important; }
+html.wasl-dark .bell-item { border-bottom-color: #3a3227 !important; }
+html.wasl-dark .bell-empty { color: #b9ad9a !important; }
+html.wasl-dark .bell-foot {
+    color: #b9ad9a !important;
+    border-top-color: #3a3227 !important;
+}
+
 /* checkboxes: an empty box must read as empty, a ticked box as ticked */
 html.wasl-dark input[type="checkbox"] {
     -webkit-appearance: none !important;

@@ -54,9 +54,68 @@
         .top-row {
             width: 100%;
             display: flex;
-            justify-content: flex-end;
+            direction: ltr; /* bell on the left, language on the right, in both languages */
+            align-items: center;
+            justify-content: space-between;
             margin-bottom: 6px;
         }
+        .bell-pill {
+            position: relative;
+            width: 38px; height: 38px;
+            padding: 0;
+            border-radius: 999px;
+            border: 1.5px solid var(--gold);
+            background: #fff;
+            color: var(--dark-gold);
+            font-size: 17px;
+            line-height: 1;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer;
+            font-family: inherit;
+        }
+        .bell-dot {
+            position: absolute; top: 7px; right: 8px;
+            width: 7px; height: 7px; border-radius: 50%;
+            background: #c0563b;
+        }
+        .bell-wrap {
+            position: fixed; inset: 0; z-index: 90;
+            background: rgba(24, 18, 10, .55);
+            display: flex; align-items: flex-end; justify-content: center;
+            padding: 12px;
+        }
+        .bell-wrap[hidden] { display: none; }
+        .bell-card {
+            width: 100%; max-width: 430px;
+            background: #fff;
+            border: 1px solid rgba(180, 151, 90, .35);
+            border-radius: 22px;
+            box-shadow: 0 20px 45px rgba(0, 0, 0, .28);
+            padding: 14px 16px 6px;
+            max-height: 78dvh;
+            display: flex; flex-direction: column;
+            text-align: start;
+        }
+        .bell-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+        .bell-head h3 { margin: 0; font-size: 16px; font-weight: 800; color: var(--brown); }
+        .bell-close {
+            background: none; border: none; font-family: inherit;
+            font-size: 15px; color: #a08a5f; cursor: pointer; padding: 4px 6px;
+        }
+        .bell-list { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+        .bell-item { padding: 10px 2px; border-bottom: 1px solid rgba(180, 151, 90, .18); }
+        .bell-item:last-child { border-bottom: none; }
+        .bell-who { font-size: 14.5px; font-weight: 800; color: var(--brown); }
+        .bell-meta { font-size: 12px; color: var(--dark-gold); margin-top: 2px; }
+        .bell-when { font-size: 12.5px; font-weight: 700; color: #6b5836; margin-top: 3px; }
+        .bell-when.unknown { font-weight: 600; color: #a08a5f; }
+        .bell-empty { margin: 0; padding: 20px 6px; text-align: center; font-size: 13.5px; color: #a08a5f; }
+        .bell-foot {
+            font-size: 11.5px; color: #a08a5f;
+            padding: 8px 2px 10px; margin-top: 4px;
+            border-top: 1px solid rgba(180, 151, 90, .18);
+        }
+        body.bell-open { overflow: hidden; }
         .lang-pill {
             padding: 6px 14px;
             border-radius: 999px;
@@ -102,7 +161,7 @@
             background: none; border: none; font-family: inherit;
         }
     </style>
-    <link rel="stylesheet" href="wasl-dark.css?v=4">
+    <link rel="stylesheet" href="wasl-dark.css?v=5">
 </head>
 <body>
 
@@ -122,5 +181,6 @@
     <script src="wasl-lang.js"></script>
     <script src="wasl-session.js?v=1"></script>
     <script src="wasl-hub.js?v=2"></script>
+    <script src="wasl-bell.js?v=1"></script>
 </body>
 </html>
