@@ -155,7 +155,6 @@
                 <button type="button" class="menu-btn" id="opt-single"></button>
                 <button type="button" class="menu-btn" id="opt-trial"></button>
                 <button type="button" class="menu-btn" id="opt-list"></button>
-                <button type="button" class="menu-btn" id="opt-lessons"></button>
             </div>
         </div>
 
@@ -368,16 +367,8 @@
            button comes back one screen and lands on the choices, not out of the app */
         function go(m) {
             if (mode === m) { setMode(m); return; }
-            var fromMenu = (mode === 'menu');
             setMode(m);
-            try {
-                /* a form always has the choices behind it, so the phone's back gesture
-                   steps one screen instead of leaving the page */
-                if (fromMenu && (m === 'single' || m === 'trial' || m === 'schedule')) {
-                    history.pushState({ waslView: 'menu' }, '', '#menu');
-                }
-                history.pushState({ waslView: m }, '', '#' + m);
-            } catch (e) {}
+            try { history.pushState({ waslView: m }, '', '#' + m); } catch (e) {}
         }
 
         function back() {
@@ -431,7 +422,6 @@
             document.getElementById('opt-single').textContent = L('Add a session', 'إضافة حصة');
             document.getElementById('opt-trial').textContent = L('Add a trial', 'إضافة حصة تجريبية');
             document.getElementById('opt-list').textContent = L('The schedules list', 'القايمة الكاملة');
-            document.getElementById('opt-lessons').textContent = L('The lessons', 'الدروس');
             document.getElementById('f-back').textContent = L('⬅️ Back to the choices', '⬅️ رجوع للاختيارات');
             document.getElementById('o-back').textContent = L('⬅️ Back to the choices', '⬅️ رجوع للاختيارات');
             document.getElementById('lbl-find-student').textContent = L('Search by student', 'بحث بالطالب');
@@ -464,6 +454,9 @@
             });
         }
 
+        /* paintStatic only repaints what is on the card. It used to end by calling setMode,
+           which calls paintStatic back for the session form, so the two recursed until the
+           page overflowed: the form never got a history entry, and the phone back left the page. */
         function paintStatic() {
             paintLengths();
             document.getElementById('title').textContent = L('Schedules', 'الجداول');
@@ -488,7 +481,6 @@
             document.getElementById('lbl-lto').textContent = L('To', 'إلى');
 
             paintDays();
-            setMode(mode);
         }
         function paintDays() {
             var box = document.getElementById('f-days');
@@ -1029,7 +1021,6 @@
         document.getElementById('opt-single').addEventListener('click', function () { setMsg(''); go('single'); });
         document.getElementById('opt-trial').addEventListener('click', function () { setMsg(''); go('trial'); });
         document.getElementById('opt-list').addEventListener('click', function () { setMsg(''); go('list'); render(); loadForRange(); });
-        document.getElementById('opt-lessons').addEventListener('click', function () { setMsg(''); go('lessons'); loadLessons(true); });
         document.getElementById('o-cancel').addEventListener('click', function () { setMsg(''); back(); });
         document.getElementById('o-back').addEventListener('click', function () { setMsg(''); toMenu(); });
         document.getElementById('f-back').addEventListener('click', function () { setMsg(''); back(); });

@@ -70,7 +70,7 @@ const server = http.createServer((req, res) => {
   }[who] || { role: 'admin', name: 'Mimona Elsagher' };
   const full = Object.assign({ pass: 'p', token: 'tok-' + who, exp: Date.now() + 3600000, tokenExp: Date.now() + 3600000 }, sess);
   let head = (process.env.SHOTS ? '<style>#probe{display:none!important}</style>' : '')
-    + '<script>window.__errs=[];window.addEventListener("error",function(e){window.__errs.push(String(e.message));});</script>'
+    + '<script>window.__errs=[];window.addEventListener("error",function(e){window.__errs.push(String(e.message)+" @ "+String((e.error&&e.error.stack||"").split("\n").slice(1,4).join(" | ")));});</script>'
     + '<script>try{localStorage.setItem("wasl_role_v1",' + JSON.stringify(JSON.stringify(full)) + ');localStorage.setItem("wasl_lang_v1","ar");}catch(e){}</script>\n';
 
   /* a probe that drives the page and writes what it sees where the dump can read it */
@@ -125,6 +125,7 @@ const server = http.createServer((req, res) => {
             var g = function (id) { var el = document.getElementById(id); return el ? el.value : 'no-field'; };
             return { start: g('f-start'), end: g('f-end'), length: g('f-length'), odate: g('o-date'), otime: g('o-time'), olength: g('o-length') };
           })(),
+          allLabels: [document.getElementById('q-student'), document.getElementById('q-teacher')].map(function (e) { return e ? e.getAttribute('data-all') : null; }),
           pickItems: document.querySelectorAll('.pick-panel.open .pick-item').length,
           pickPanelH: (function () { var p = document.querySelector('.pick-panel.open'); return p ? p.clientHeight : 0; })(),
           pickItemH: (function () { var i = document.querySelector('.pick-panel.open .pick-item'); return i ? Math.round(i.getBoundingClientRect().height) : 0; })(),
@@ -173,6 +174,10 @@ const server = http.createServer((req, res) => {
           if (b) b.click();
           setTimeout(function () { probe(act); }, 500);
         }, 700);
+      }
+      if (act === 'histone') {
+        pick('opt-single');
+        setTimeout(function () { probe('histone', { histLen: history.length, hash: location.hash, state: JSON.stringify(history.state || null) }); }, 700);
       }
       if (act === 'gestureone' || act === 'gesturetrial') {
         pick(act === 'gestureone' ? 'opt-single' : 'opt-trial');
@@ -330,9 +335,11 @@ function ok(label, cond, extra) {
      JSON.stringify(menu && { menu: menu.menuVisible, form: menu.formVisible }));
   const opts = (menu && menu.options) || [];
   console.log('options: ' + JSON.stringify(opts));
-  ok('the menu holds the four choices', opts.length === 4 + 1 && opts.indexOf('إضافة جدول') > -1
-     && opts.indexOf('إضافة حصة') > -1 && opts.indexOf('إضافة حصة تجريبية') > -1 && opts.indexOf('القايمة الكاملة') > -1);
-  ok('the lessons live inside the same box', opts.indexOf('الدروس') > -1);
+  ok('the menu holds the four choices', opts.length === 4 && opts.indexOf('إضافة جدول') > -1
+     && opts.indexOf('إضافة حصة') > -1 && opts.indexOf('إضافة حصة تجريبية') > -1 && opts.indexOf('القايمة الكاملة') > -1,
+     JSON.stringify(opts));
+  ok('the lessons are no longer a choice of their own, the full list carries every session',
+     opts.indexOf('الدروس') < 0, JSON.stringify(opts));
 
   const form = await dump('/schedules.html?who=admin&act=form');
   ok('picking add-a-schedule opens the form alone', !!form && form.formVisible === true && form.menuVisible === false);
@@ -380,10 +387,10 @@ function ok(label, cond, extra) {
   ok('the range works from the first date alone', !!fromOnly && fromOnly.rows.length >= 1, JSON.stringify(fromOnly && fromOnly.rows));
   ok('the list offers a from-date and a to-date', !!fromOnly && fromOnly.hasRange === true);
 
-  for (const [name, path] of [['the schedule form', '/schedules.html?who=admin&act=form'],
+  for (const [name, path] of (process.env.FAST ? [] : [['the schedule form', '/schedules.html?who=admin&act=form'],
                               ['the session form', '/schedules.html?who=admin&act=one'],
                               ['the trial form', '/schedules.html?who=admin&act=trial'],
-                              ['the full list', '/schedules.html?who=admin&act=range1']]) {
+                              ['the full list', '/schedules.html?who=admin&act=range1']])) {
     for (const w of [320, 360, 390]) {
       const d = await dump(path, w);
       ok('nothing in ' + name + ' runs past its card at ' + w + 'px',
@@ -422,8 +429,13 @@ function ok(label, cond, extra) {
     const g = await dump('/schedules.html?who=admin&act=' + act);
     ok('the phone back gesture in ' + act.replace('gesture', 'the ') + ' form steps to the choices, not out of the page',
        !!g && g.menuVisible === true && g.oneVisible === false && g.listVisible === false,
-       JSON.stringify(g && { menu: g.menuVisible, one: g.oneVisible, list: g.listVisible, name: g.name }));
+       JSON.stringify(g && { menu: g.menuVisible, one: g.oneVisible, list: g.listVisible, errs: g.errs }));
   }
+  const histOne = await dump('/schedules.html?who=admin&act=histone');
+  console.log('history behind the session form: ' + JSON.stringify(histOne && histOne.extra));
+  ok('the session form has a screen behind it, so the phone back gesture steps to the choices',
+     !!histOne && histOne.extra && histOne.extra.histLen >= 3 && histOne.oneVisible === true,
+     JSON.stringify(histOne && histOne.extra));
 
   const names = await dump('/schedules.html?who=admin&act=names', 390);
   ok('the name list shows four suggestions and keeps the rest inside it',
@@ -444,12 +456,15 @@ function ok(label, cond, extra) {
      sess.some(function (t) { return t.indexOf('تمت') > -1; }) && sess.some(function (t) { return t.indexOf('غياب') > -1; })
      && sess.some(function (t) { return t.indexOf('اعتذار') > -1; }),
      JSON.stringify(sess));
+  ok('each session shows the day its date falls on',
+     sess.every(function (t) { return /السبت|الأحد|الاثنين|الثلاثاء|الأربعاء|الخميس|الجمعة/.test(t); }),
+     JSON.stringify(sess.slice(0, 2)));
   ok('a session nobody has marked yet says it is still scheduled',
      sess.every(function (t) { return t.indexOf('الحالة') > -1; }) && sess.some(function (t) { return t.indexOf('مجدولة') > -1 || t.indexOf('تمت') > -1 || t.indexOf('غياب') > -1; }),
      JSON.stringify(sess));
 
   const lessons = await dump('/schedules.html?who=admin&act=lessons');
-  ok('the lessons option opens the lessons on their own', !!lessons && lessons.lessonsVisible === true && lessons.listVisible === false);
+  ok('there is no lessons choice left to open', !!lessons && lessons.lessonsVisible === false, JSON.stringify(lessons && lessons.lessonsVisible));
 
   /* the phone's own back button walks back one screen at a time */
   const b1 = await dump('/schedules.html?who=admin&act=back1');
@@ -463,10 +478,10 @@ function ok(label, cond, extra) {
   ok('back from the add-a-schedule form goes back exactly one screen',
      !!b2 && b2.before.menu === false && b2.afterHash === '#list' && b2.listVisible === true && b2.formVisible === false);
 
-  const b3 = await dump('/schedules.html?who=admin&act=backlessons');
-  console.log('back from the lessons: ' + JSON.stringify(b3));
-  ok('back from the lessons lands on the choices',
-     !!b3 && b3.afterHash === '#menu' && b3.menuVisible === true && b3.lessonsVisible === false);
+  /* the gesture needs an entry behind the form: check it is really there */
+  const hist = await dump('/schedules.html?who=admin&act=histone');
+  console.log('history behind the session form: ' + JSON.stringify(hist));
+
 
   const hub = await dump('/hub.html?who=admin&act=hub');
   const items = (hub && hub.items) || [];
