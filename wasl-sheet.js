@@ -1667,9 +1667,11 @@
     var body = document.getElementById('wr-body');
     if (!body) return;
     if (!savedList.length) {
-      body.innerHTML = '<p class="wr-count">' + matchCount(0) + '</p>'
-        + '<p class="wr-msg">' + T2('مفيش تقارير مطابقة. جرّبي فلتر أقل أو امسحيه.',
-        'No matching reports. Try fewer filters.') + '</p>';
+      var filtered = !!(txt('wr-student') || txt('wr-teacher') || txt('wr-date') ||
+        txt('wr-year') || txt('wr-month') || txt('wr-day'));
+      body.innerHTML = '<p class="wr-msg">' + (filtered
+        ? T2('مفيش تقارير مطابقة للفلتر. جرّبي فلتر أقل أو اقفلي الفلتر.', 'No reports match this filter. Try fewer filters or close it.')
+        : T2('مفيش تقارير محفوظة لسه.', 'No saved reports yet.')) + '</p>';
       return;
     }
     var html = '<p class="wr-count">' + matchCount(savedList.length) + '</p>';
