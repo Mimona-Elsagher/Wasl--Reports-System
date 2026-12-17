@@ -1238,6 +1238,7 @@
       var el = document.getElementById(id);
       if (el) el.addEventListener('change', function () { fillDateOptions(lastDailyList, true); runFind(); });
     });
+    if (KIND === 'daily') fillDateOptions([], true);
     refreshSavedLabels();
   }
 
@@ -1275,15 +1276,17 @@
   function fillDateOptions(list, keep) {
     if (KIND !== 'daily') return;
     list = list || [];
-    var years = {}, months = {};
-    var pick = dailyPick();
+    /* every month and every year stays listed, whether or not a report exists for it */
+    var nowY = new Date().getFullYear();
+    var minY = nowY - 5, maxY = nowY;
     for (var i = 0; i < list.length; i++) {
-      var p = dateParts(list[i]);
-      if (p.y) years[p.y] = 1;
-      if (p.m && (!pick.year || p.y === pick.year)) months[p.m] = 1;
+      var y = Number(dateParts(list[i]).y);
+      if (y) { if (y < minY) minY = y; if (y > maxY) maxY = y; }
     }
-    var ys = Object.keys(years).sort().reverse();
-    var ms = Object.keys(months).sort();
+    var ys = [];
+    for (var yy = maxY; yy >= minY; yy--) ys.push(String(yy));
+    var ms = [];
+    for (var mm = 1; mm <= 12; mm++) ms.push(('0' + mm).slice(-2));
     var yEl = document.getElementById('wr-year');
     var mEl = document.getElementById('wr-month');
     var dEl = document.getElementById('wr-day');
