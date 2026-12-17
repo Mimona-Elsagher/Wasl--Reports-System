@@ -685,6 +685,14 @@
       + '.wr-msg{font-size:13px;color:#8e733f;line-height:1.9;text-align:center;padding:18px 4px}'
       + '.wr-count{font-size:12px;font-weight:700;color:#8e733f;margin:0 0 8px;text-align:end}'
       + '#wasl-saved-section{width:100%;box-sizing:border-box;margin:14px 0 0;background:#fcfaf7;border:1px solid #efe4cf;border-radius:18px;padding:14px 14px 6px;font-family:Tajawal,Inter,sans-serif;color:#3d2c1d}'
+      + '#wasl-saved-page{display:none;width:100%;box-sizing:border-box;font-family:Tajawal,Inter,sans-serif;color:#3d2c1d}'
+      + 'body.wasl-saved-view #wasl-saved-page{display:block}'
+      + 'body.wasl-saved-view .page-container{display:none !important}'
+      + '#wasl-saved-page .wasl-sv-badge{background:#fdf8ee;border:1px solid #f2e6cd;border-radius:16px;padding:8px;text-align:center;margin:0 0 10px}'
+      + '#wasl-saved-page .wasl-sv-badge span{font-size:11px;font-weight:800;color:#8e733f;letter-spacing:.08em;text-transform:uppercase}'
+      + '#wasl-saved-page #wasl-saved-section{margin:0;background:#fff;border:1px solid #efe4cf;border-radius:18px;padding:12px 12px 8px}'
+      + '#wasl-saved-page .wasl-sv-nav{display:flex;gap:8px;margin:12px 0 0}'
+      + '#wasl-saved-page .wasl-sv-btn{flex:1 1 0;display:flex;align-items:center;justify-content:center;gap:6px;padding:11px 10px;border-radius:14px;border:1.5px solid #e2d6bd;background:#f7f2e8;color:#3d2c1d;font-family:inherit;font-size:13px;font-weight:800;text-decoration:none;cursor:pointer}'
       + '.wr-inline-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}'
       + '.wr-inline-head h3{margin:0;font-size:16px;font-weight:800}'
       + '.wr-filter-btn{border:1.5px solid #b4975a;background:#fff;color:#8e733f;border-radius:999px;'
@@ -1043,6 +1051,12 @@
     if (b) b.textContent = T2('نسخ وحفظ', 'Copy & Save');
     var c = document.querySelector('#wasl-saved-open .wasl-open-txt');
     if (c) c.textContent = T2('التقارير المحفوظة', 'Saved reports');
+    var t = document.getElementById('wasl-sv-title');
+    if (t) t.textContent = T2('التقارير المحفوظة', 'Saved reports');
+    var bk = document.getElementById('wasl-sv-back');
+    if (bk) bk.textContent = T2('⬅️ رجوع للتقرير', '⬅️ Back to the report');
+    var hm = document.querySelector('#wasl-saved-page .wasl-sv-home');
+    if (hm) hm.textContent = T2('🏠 الرئيسية', '🏠 Home');
     var d = document.getElementById('wr-title');
     if (d) d.textContent = T2('التقارير المحفوظة', 'Saved reports');
   }
@@ -1306,10 +1320,12 @@
   }
 
   function buildSavedDialog() {
-    if (document.getElementById('wasl-saved-section')) return;
-    var sec = document.createElement('section');
-    sec.id = 'wasl-saved-section';
-    sec.innerHTML = '<div class="wr-inline-head"><h3 id="wr-title"></h3>'
+    if (document.getElementById('wasl-saved-page')) return;
+    var page = document.createElement('div');
+    page.id = 'wasl-saved-page';
+    page.innerHTML = '<div class="wasl-sv-badge"><span id="wasl-sv-title"></span></div>'
+      + '<section id="wasl-saved-section">'
+      + '<div class="wr-inline-head"><h3 id="wr-title"></h3>'
       + '<button type="button" class="wr-filter-btn" id="wr-filter-toggle"></button></div>'
       + '<div class="wr-filters" id="wr-filters">'
       + '<div class="wr-names">'
@@ -1326,11 +1342,18 @@
       + '<button type="button" class="wr-admin-btn" id="wr-all">' + T2('كل التقارير', 'All reports') + '</button>'
       + '<button type="button" class="wr-admin-btn" id="wr-multi">' + T2('أكتر من اسم', 'Several names') + '</button>'
       + '</div>'
-      + '<div class="wr-body" id="wr-body"></div>';
-    /* inside the report card, right under the pages, so it stays in the page flow */
+      + '<div class="wr-body" id="wr-body"></div>'
+      + '</section>'
+      + '<div class="wasl-sv-nav">'
+      + '<button type="button" id="wasl-sv-back" class="wasl-sv-btn"></button>'
+      + '<a href="hub.html" class="wasl-sv-btn wasl-sv-home"></a>'
+      + '</div>';
+    /* its own page next to the report pages, never inside the report form */
     var page1 = document.getElementById('page-1');
     var host = (page1 && page1.parentNode) ? page1.parentNode : document.body;
-    host.appendChild(sec);
+    host.appendChild(page);
+    var backBtn = document.getElementById('wasl-sv-back');
+    if (backBtn) backBtn.addEventListener('click', closeSavedView);
 
     var fBtn = document.getElementById('wr-filter-toggle');
     function paintFilter() {
@@ -1342,9 +1365,16 @@
       }
     }
     if (fBtn) fBtn.addEventListener('click', function () {
-      document.getElementById('wr-filters').classList.toggle('open');
+      var box = document.getElementById('wr-filters');
+      box.classList.toggle('open');
       paintFilter();
-      if (document.getElementById('wr-filters').classList.contains('open')) runFind();
+      if (box.classList.contains('open')) { runFind(); return; }
+      /* a closed filter is no filter: the list goes back to everything in the role's scope */
+      ['wr-student', 'wr-teacher', 'wr-date', 'wr-year', 'wr-month', 'wr-day'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      runFind();
     });
     paintFilter();
 
@@ -1374,13 +1404,25 @@
     syncSavedVisibility();
   }
 
-  /* the saved list belongs to the first page only */
+  /* the saved reports are their own page: the report form is put away while it is open */
+  function openSavedView() {
+    document.body.classList.add('wasl-saved-view');
+    var shell = document.querySelector('.app-shell') || document.body;
+    if (shell && shell.scrollIntoView) { try { shell.scrollIntoView({ block: 'start' }); } catch (e) {} }
+    if (window.scrollTo) { try { window.scrollTo(0, 0); } catch (e) {} }
+  }
+
+  function closeSavedView() {
+    document.body.classList.remove('wasl-saved-view');
+    if (openDD) closeDropdown(openDD);
+    var shell = document.querySelector('.app-shell') || document.body;
+    if (shell && shell.scrollIntoView) { try { shell.scrollIntoView({ block: 'start' }); } catch (e) {} }
+  }
+
   function syncSavedVisibility() {
-    var sec = document.getElementById('wasl-saved-section');
-    if (!sec) return;
-    if (ROLE.role === 'student') { sec.style.display = ''; return; }
-    var act = document.querySelector('.page-container.active');
-    sec.style.display = (act && act.id !== 'page-1') ? 'none' : '';
+    if (!document.body.classList.contains('wasl-saved-view')) return;
+    var page = document.getElementById('wasl-saved-page');
+    if (!page) document.body.classList.remove('wasl-saved-view');
   }
 
   /* no name filters for a student; a teacher keeps only the student filter */
@@ -1408,8 +1450,7 @@
   function openSaved() {
     buildSavedDialog();
     savedItem = null;
-    var sec = document.getElementById('wasl-saved-section');
-    if (sec && sec.scrollIntoView) { try { sec.scrollIntoView({ behavior: 'smooth', block: 'start', inline: 'nearest' }); } catch (e) {} }
+    openSavedView();
     runFind();
     loadAll().then(function () {
       var si = document.getElementById('wr-student');
@@ -1680,11 +1721,21 @@
     var body = document.getElementById('wr-body');
     if (!body) return;
     if (!savedList.length) {
-      var filtered = !!(txt('wr-student') || txt('wr-teacher') || txt('wr-date') ||
-        txt('wr-year') || txt('wr-month') || txt('wr-day'));
-      body.innerHTML = '<p class="wr-msg">' + (filtered
-        ? T2('مفيش تقارير مطابقة للفلتر. جرّبي فلتر أقل أو اقفلي الفلتر.', 'No reports match this filter. Try fewer filters or close it.')
-        : T2('مفيش تقارير محفوظة لسه.', 'No saved reports yet.')) + '</p>';
+      var own = ROLE.role === 'teacher' || ROLE.role === 'student';
+      var filtered = own
+        ? !!(txt('wr-student') || txt('wr-date') || txt('wr-year') || txt('wr-month') || txt('wr-day'))
+        : !!(txt('wr-student') || txt('wr-teacher') || txt('wr-date') ||
+             txt('wr-year') || txt('wr-month') || txt('wr-day'));
+      var msg;
+      if (filtered) {
+        msg = T2('مفيش تقارير مطابقة للفلتر. جرّبي فلتر أقل أو اقفلي الفلتر.',
+                 'No reports match this filter. Try fewer filters or close it.');
+      } else if (own) {
+        msg = T2('مفيش تقارير محفوظة ليك لسه.', 'You have no saved reports yet.');
+      } else {
+        msg = T2('مفيش تقارير محفوظة لسه.', 'No saved reports yet.');
+      }
+      body.innerHTML = '<p class="wr-msg">' + msg + '</p>';
       return;
     }
     var html = '<p class="wr-count">' + matchCount(savedList.length) + '</p>';
@@ -1995,13 +2046,6 @@
     watchReset();
     markSpreadPages();
     if (ROLE.role === 'student') document.body.classList.add('wasl-student');
-    /* the saved reports are part of the page: title, filter button, list */
-    var pages = document.querySelectorAll('.page-container');
-    for (var p = 0; p < pages.length; p++) {
-      (function (el) {
-        new MutationObserver(syncSavedVisibility).observe(el, { attributes: true, attributeFilter: ['class'] });
-      })(pages[p]);
-    }
     runFind();
     loadAll().then(function () {
       var si = document.getElementById('wr-student');
