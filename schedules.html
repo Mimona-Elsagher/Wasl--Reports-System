@@ -88,6 +88,15 @@
         .sch:last-child { border-bottom: none; }
         .sch.off { opacity: .6; }
         .sch .who { font-size: 14px; font-weight: 800; }
+        /* a label, and its value under it */
+        .sch .kv { display: flex; align-items: baseline; gap: 10px; padding: 1.5px 0; }
+        .sch .k { flex: 0 0 auto; min-width: 78px; font-size: 11.5px; font-weight: 800; color: #8a7a5c; }
+        .sch .v { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 700; color: var(--brown); overflow-wrap: anywhere; }
+        /* every session of that schedule inside the range, each with its own date and status */
+        .sess { margin-top: 8px; border-top: 1px dashed #efe4cf; padding-top: 6px; }
+        .sess-one { background: #fdfaf3; border: 1px solid #f2e8d5; border-radius: 10px; padding: 6px 8px; margin-bottom: 6px; }
+        .sess-one .kv .k { min-width: 70px; }
+        .sess-none { font-size: 12px; color: #8a7a5c; font-weight: 700; padding: 2px 0 4px; }
         .sch .when { font-size: 12.5px; color: #8e733f; font-weight: 700; margin-top: 3px; }
         .sch .acts { display: flex; gap: 6px; margin-top: 8px; }
         .mini {
@@ -104,7 +113,7 @@
         .pick-wrap { position: relative; }
         .pick-panel {
             display: none; position: absolute; z-index: 40; inset-inline: 0; top: calc(100% + 4px);
-            max-height: 210px; overflow: auto; background: #fff; border: 1px solid #e2d6bd;
+            max-height: 160px; overflow: auto; background: #fff; border: 1px solid #e2d6bd;
             border-radius: 12px; box-shadow: 0 12px 26px rgba(142,115,63,.18);
         }
         .pick-panel.open { display: block; }
@@ -172,6 +181,7 @@
                 <div>
                     <label class="fld" id="lbl-length"></label>
                     <select id="f-length">
+                        <option value="" data-ar="اختاري المدة" data-en="Pick the length"></option>
                         <option value="30" data-ar="٣٠ دقيقة" data-en="30 minutes">30</option>
                         <option value="40" data-ar="٤٠ دقيقة" data-en="40 minutes">40</option>
                         <option value="45" data-ar="٤٥ دقيقة" data-en="45 minutes">45</option>
@@ -224,6 +234,7 @@
                 <div>
                     <label class="fld" id="lbl-one-length"></label>
                     <select id="o-length">
+                        <option value="" data-ar="اختاري المدة" data-en="Pick the length"></option>
                         <option value="30" data-ar="٣٠ دقيقة" data-en="30 minutes">30</option>
                         <option value="40" data-ar="٤٠ دقيقة" data-en="40 minutes">40</option>
                         <option value="45" data-ar="٤٥ دقيقة" data-en="45 minutes">45</option>
@@ -246,11 +257,11 @@
             <div class="row">
                 <div>
                     <label class="fld" id="lbl-find-student"></label>
-                    <select id="q-student"></select>
+                    <input type="text" id="q-student" autocomplete="off" data-pick="student">
                 </div>
                 <div>
                     <label class="fld" id="lbl-find-teacher"></label>
-                    <select id="q-teacher"></select>
+                    <input type="text" id="q-teacher" autocomplete="off" data-pick="teacher">
                 </div>
             </div>
             <div class="row">
@@ -376,7 +387,7 @@
             if (isOne) {
                 fillSelect('o-student', students, document.getElementById('o-student').value || '');
                 fillSelect('o-teacher', teachers, document.getElementById('o-teacher').value || '');
-                if (!document.getElementById('o-date').value) document.getElementById('o-date').value = dayKey(new Date());
+                /* the date and the length open empty; the time keeps the last one she typed */
                 if (!document.getElementById('o-time').value) document.getElementById('o-time').value = '16:00';
                 document.getElementById('one-title').textContent = trialMode
                     ? L('Add a trial session', 'إضافة حصة تجريبية')
@@ -620,9 +631,10 @@
             var teacher = document.getElementById('q-teacher').value;
             var from = document.getElementById('q-from').value;
             var to = document.getElementById('q-to').value;
+            var low = function (v) { return String(v || '').trim().toLowerCase(); };
             return schedules.filter(function (s) {
-                if (student && s.student !== student) return false;
-                if (teacher && s.teacher !== teacher) return false;
+                if (student && low(s.student).indexOf(low(student)) < 0) return false;
+                if (teacher && low(s.teacher).indexOf(low(teacher)) < 0) return false;
                 if (!inRange(s, from, to)) return false;
                 return true;
             });
@@ -642,6 +654,28 @@
                 if (it === keep) o.selected = true;
                 el.appendChild(o);
             });
+        }
+
+        /* every actual session of this schedule that falls inside the filtered range, with its status */
+        function sessionsUnder(s, kv) {
+            var from = document.getElementById('q-from').value;
+            var to = document.getElementById('q-to').value;
+            if (!from && !to) return '';
+            var mine = lessons.filter(function (x) {
+                if (x.schedule_id) { if (x.schedule_id !== s.schedule_id) return false; }
+                else if (x.student !== s.student || x.teacher !== s.teacher) return false;
+                if (from && x.date < from) return false;
+                if (to && x.date > to) return false;
+                return true;
+            }).sort(function (a, b) { return String(a.date + ' ' + a.time).localeCompare(String(b.date + ' ' + b.time)); });
+            if (!mine.length) return '<div class="sess"><div class="sess-none">' + L('No sessions in that range.', 'مفيش حصص في الفترة دي.') + '</div></div>';
+            return '<div class="sess">' + mine.map(function (x) {
+                return '<div class="sess-one">'
+                    + kv(L('Date', 'التاريخ'), String(x.date))
+                    + kv(L('Time and length', 'الوقت والمدة'), String(x.time) + ' · ' + String(x.length) + ' ' + L('min', 'دقيقة'))
+                    + kv(L('Status', 'الحالة'), x.status ? statusWord(x.status) : L('Still scheduled', 'لسه مجدولة'))
+                    + '</div>';
+            }).join('') + '</div>';
         }
 
         function render() {
@@ -666,18 +700,23 @@
                 if (a.state !== b.state) return a.state === 'active' ? -1 : 1;
                 return String(b.start_date).localeCompare(String(a.start_date));
             }).forEach(function (s) {
+                var kv = function (label, value) {
+                    return '<div class="kv"><span class="k">' + esc(label) + '</span><span class="v">' + esc(value) + '</span></div>';
+                };
                 html += '<div class="sch' + (s.state === 'active' ? '' : ' off') + '">'
-                    + '<div class="who">' + esc(s.student) + ' · ' + esc(s.teacher) + '</div>'
-                    + '<div class="when">' + esc(daysLabel(s.days)) + ' · ' + esc(s.time) + ' · '
-                    + esc(String(s.length)) + ' ' + L('min', 'دقيقة') + ' · '
-                    + L('from', 'من') + ' ' + esc(s.start_date) + (s.end_date ? ' ' + L('to', 'لحد') + ' ' + esc(s.end_date) : '')
-                    + ' · ' + esc(periodLabel(s.period))
-                    + (s.state === 'active' ? '' : ' · ' + L('stopped', 'موقوف')) + '</div>'
+                    + kv(L('Teacher', 'المعلم'), s.teacher)
+                    + kv(L('Student', 'الطالب'), s.student)
+                    + kv(L('Days', 'الأيام'), daysLabel(s.days))
+                    + kv(L('Time and length', 'الوقت والمدة'), String(s.time) + ' · ' + String(s.length) + ' ' + L('min', 'دقيقة'))
+                    + kv(L('Period', 'الفترة'), String(s.start_date) + (s.end_date ? ' ' + L('to', 'لحد') + ' ' + String(s.end_date) : ''))
+                    + (s.state === 'active' ? '' : '<div class="kv"><span class="k">' + esc(L('State', 'الحالة')) + '</span><span class="v">' + esc(L('stopped', 'موقوف')) + '</span></div>')
                     + '<div class="acts">'
                     + '<button type="button" class="mini gold" data-edit="' + esc(s.schedule_id) + '">' + L('Edit', 'تعديل') + '</button>'
                     + '<button type="button" class="mini" data-stop="' + esc(s.schedule_id) + '">'
                     + (s.state === 'active' ? L('Stop', 'إيقاف') : L('Restart', 'تشغيل')) + '</button>'
-                    + '</div></div>';
+                    + '</div>'
+                    + sessionsUnder(s, kv)
+                    + '</div>';
             });
             box.innerHTML = html;
 
@@ -733,10 +772,10 @@
             fillSelect('f-student', students, '');
             fillSelect('f-teacher', teachers, '');
             document.getElementById('f-time').value = '';
-            document.getElementById('f-length').value = '45';
-            var today = new Date();
-            document.getElementById('f-start').value = dayKey(today);
-            document.getElementById('f-end').value = dayKey(new Date(today.getFullYear() + 1, today.getMonth(), today.getDate()));
+            /* she fills the date and the length herself: both open empty */
+            document.getElementById('f-length').value = '';
+            document.getElementById('f-start').value = '';
+            document.getElementById('f-end').value = '';
             paintStatic();
         }
 
@@ -754,6 +793,12 @@
                 end_date: document.getElementById('f-end').value,
                 tz: window.WASL_TIME ? WASL_TIME.deviceZone() : ''
             };
+            if (!body.student) { setMsg(L('Pick the student.', 'اختاري الطالب.'), false); return; }
+            if (!body.teacher) { setMsg(L('Pick the teacher.', 'اختاري المعلم.'), false); return; }
+            if (!days) { setMsg(L('Pick at least one day.', 'اختاري يوم على الأقل.'), false); return; }
+            if (!body.time) { setMsg(L('Pick the time.', 'اختاري الوقت.'), false); return; }
+            if (!body.length) { setMsg(L('Pick the length.', 'اختاري المدة.'), false); return; }
+            if (!body.start_date) { setMsg(L('Pick the start date.', 'اختاري تاريخ البداية.'), false); return; }
             if (editing) body.schedule_id = editing.schedule_id;
             btn.disabled = true;
             post(body)
@@ -777,8 +822,8 @@
         function two(n) { return (n < 10 ? '0' : '') + n; }
         function dayKey(d) { return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
         function statusWord(st) {
-            if (st === 'done') return L('Done', 'تم');
-            if (st === 'apologized') return L('Apologized', 'اعتذر');
+            if (st === 'done') return L('Done', 'تمت');
+            if (st === 'apologized') return L('Apologized', 'اعتذار');
             if (st === 'absent') return L('Absent', 'غياب');
             return L('Not marked', 'لم يُسجَّل');
         }
@@ -905,6 +950,16 @@
             }
         }
 
+        /* the sessions under a schedule come from the lessons of the range she filtered */
+        function loadForRange() {
+            var from = document.getElementById('q-from').value;
+            var to = document.getElementById('q-to').value;
+            if (!from && !to) { render(); return Promise.resolve(); }
+            document.getElementById('l-from').value = from || '2000-01-01';
+            document.getElementById('l-to').value = to || '2999-12-31';
+            return loadLessons(true).then(function () { render(); }).catch(function () { render(); });
+        }
+
         function loadLessons(quiet) {
             fillLessonDates();
             var from = document.getElementById('l-from').value;
@@ -937,7 +992,7 @@
         document.getElementById('opt-schedule').addEventListener('click', function () { setMsg(''); go('schedule'); });
         document.getElementById('opt-single').addEventListener('click', function () { setMsg(''); go('single'); });
         document.getElementById('opt-trial').addEventListener('click', function () { setMsg(''); go('trial'); });
-        document.getElementById('opt-list').addEventListener('click', function () { setMsg(''); go('list'); render(); });
+        document.getElementById('opt-list').addEventListener('click', function () { setMsg(''); go('list'); render(); loadForRange(); });
         document.getElementById('opt-lessons').addEventListener('click', function () { setMsg(''); go('lessons'); loadLessons(true); });
         document.getElementById('o-cancel').addEventListener('click', function () { setMsg(''); back(); });
         document.getElementById('o-back').addEventListener('click', function () { setMsg(''); back(); });
@@ -951,8 +1006,8 @@
             render();
         });
         ['q-student', 'q-teacher', 'q-from', 'q-to'].forEach(function (id) {
-            document.getElementById(id).addEventListener('change', render);
-            document.getElementById(id).addEventListener('input', render);
+            document.getElementById(id).addEventListener('change', function () { render(); loadForRange(); });
+            document.getElementById(id).addEventListener('input', function () { render(); });
         });
 
         document.getElementById('o-save').addEventListener('click', function () {
@@ -969,6 +1024,8 @@
             };
             if (!body.student) { setMsg(L('Pick the student.', 'اختاري الطالب.'), false); return; }
             if (!body.teacher) { setMsg(L('Pick the teacher.', 'اختاري المعلم.'), false); return; }
+            if (!body.date) { setMsg(L('Pick the date.', 'اختاري التاريخ.'), false); return; }
+            if (!body.length) { setMsg(L('Pick the length.', 'اختاري المدة.'), false); return; }
             if (trialMode) {
                 var q = L('Add a trial session for ' + body.student + ' with ' + body.teacher + ' on ' + body.date + '? It will never count for money.',
                           'إضافة حصة تجريبية لـ' + body.student + ' مع ' + body.teacher + ' يوم ' + body.date + '؟ مش هتتحسب في الفلوس خالص.');
@@ -1012,7 +1069,7 @@
                     students = (j && j.names) || [];
                     fillSelect('f-student', students, '');
                     fillSelect('o-student', students, '');
-                    fillSearchSelect('q-student', students);
+                    /* the field suggests names as she types */
                 })
                 .catch(function () { students = []; });
             post({ action: 'teacherPeople' })
@@ -1020,7 +1077,7 @@
                     teachers = (j && j.people || []).map(function (p) { return p.name; });
                     fillSelect('f-teacher', teachers, '');
                     fillSelect('o-teacher', teachers, '');
-                    fillSearchSelect('q-teacher', teachers);
+                    /* the field suggests names as she types */
                 })
                 .catch(function () { teachers = []; });
             post({ action: 'scheduleList' })
@@ -1054,6 +1111,8 @@
         attachPicker(document.getElementById('f-teacher'), function () { return teachers; });
         attachPicker(document.getElementById('o-student'), function () { return students; });
         attachPicker(document.getElementById('o-teacher'), function () { return teachers; });
+        attachPicker(document.getElementById('q-student'), function () { return students; });
+        attachPicker(document.getElementById('q-teacher'), function () { return teachers; });
 
         try { history.replaceState({ waslView: 'menu' }, '', '#menu'); } catch (e) {}
         setMode('menu');

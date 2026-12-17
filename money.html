@@ -99,15 +99,12 @@
             </div>
             <div class="row">
                 <div>
-                    <label class="fld" id="lbl-rate-lang"></label>
-                    <select id="r-lang">
-                        <option value="ar">عربي</option>
-                        <option value="en">إنجليزي</option>
-                    </select>
+                    <label class="fld" id="lbl-rate-ar"></label>
+                    <input type="text" id="r-rate-ar" inputmode="decimal" placeholder="100">
                 </div>
                 <div>
-                    <label class="fld" id="lbl-rate"></label>
-                    <input type="text" id="r-rate" inputmode="decimal" placeholder="100">
+                    <label class="fld" id="lbl-rate-en"></label>
+                    <input type="text" id="r-rate-en" inputmode="decimal" placeholder="120">
                 </div>
             </div>
             <div class="row">
@@ -167,8 +164,8 @@
             document.getElementById('total-title').textContent = L('The total', 'الإجمالي');
             document.getElementById('rates-title').textContent = L('The hourly rate', 'سعر الساعة');
             document.getElementById('lbl-rate-teacher').textContent = L('Teacher', 'المعلم');
-            document.getElementById('lbl-rate-lang').textContent = L('Teaching in', 'التدريس بـ');
-            document.getElementById('lbl-rate').textContent = L('Rate per hour', 'سعر الساعة');
+            document.getElementById('lbl-rate-ar').textContent = L('Rate per hour · Arabic', 'سعر الساعة · عربي');
+            document.getElementById('lbl-rate-en').textContent = L('Rate per hour · English', 'سعر الساعة · إنجليزي');
             document.getElementById('lbl-rate-from').textContent = L('Takes effect on', 'يبدأ من');
             document.getElementById('r-save').textContent = L('Save the rate', 'حفظ السعر');
             document.getElementById('rules').textContent = L(
@@ -261,21 +258,33 @@
         if (isAdmin) {
             document.getElementById('r-save').addEventListener('click', function () {
                 var b = this;
-                var body = {
-                    action: 'rateSet',
-                    teacher: document.getElementById('r-teacher').value,
-                    rate: document.getElementById('r-rate').value,
-                    lang: document.getElementById('r-lang').value,
-                    from_date: document.getElementById('r-from').value
-                };
-                if (!body.teacher) { setMsg(L('Pick the teacher.', 'اختاري المعلم.'), false); return; }
-                if (!body.from_date) { setMsg(L('Pick the date the rate starts.', 'اختاري التاريخ اللي السعر يبدأ منه.'), false); return; }
+                var teacher = document.getElementById('r-teacher').value;
+                var fromDate = document.getElementById('r-from').value;
+                var ar = String(document.getElementById('r-rate-ar').value || '').trim();
+                var en = String(document.getElementById('r-rate-en').value || '').trim();
+                if (!teacher) { setMsg(L('Pick the teacher.', 'اختاري المعلم.'), false); return; }
+                if (!ar && !en) { setMsg(L('Write a rate for Arabic or for English.', 'اكتبي سعر للعربي أو للإنجليزي.'), false); return; }
+                if (!fromDate) { setMsg(L('Pick the date the rate starts.', 'اختاري التاريخ اللي السعر يبدأ منه.'), false); return; }
                 b.disabled = true;
-                post(body)
-                    .then(function (j) {
-                        if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
-                        renderRates(j.rates);
-                        setMsg(L('Rate saved.', 'السعر اتحفظ.'), true);
+                /* both rates go in together: each one is its own dated entry, in one save */
+                var wanted = [];
+                if (ar) wanted.push({ lang: 'ar', rate: ar });
+                if (en) wanted.push({ lang: 'en', rate: en });
+                var last = null;
+                wanted.reduce(function (chain, one) {
+                    return chain.then(function () {
+                        return post({ action: 'rateSet', teacher: teacher, rate: one.rate, lang: one.lang, from_date: fromDate })
+                            .then(function (j) {
+                                if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                                last = j;
+                            });
+                    });
+                }, Promise.resolve())
+                    .then(function () {
+                        renderRates(last && last.rates);
+                        document.getElementById('r-rate-ar').value = '';
+                        document.getElementById('r-rate-en').value = '';
+                        setMsg(L('Rates saved.', 'الأسعار اتحفظت.'), true);
                         loadEarnings();
                     })
                     .catch(function () { setMsg(L('Could not save, try again.', 'مش قادرة أحفظ، جرّبي تاني.'), false); })
@@ -291,7 +300,7 @@
         var t = new Date();
         document.getElementById('f-from').value = dayKey(new Date(t.getFullYear(), t.getMonth(), 1));
         document.getElementById('f-to').value = dayKey(new Date(t.getFullYear(), t.getMonth() + 1, 0));
-        document.getElementById('r-from').value = dayKey(t);
+        document.getElementById('r-from').value = '';
 
         if (isAdmin) {
             post({ action: 'teacherPeople' })

@@ -172,6 +172,7 @@ setTimeout(function(){
   document.getElementById('f-time').value = '17:30';
   document.getElementById('f-length').value = '45';
   document.getElementById('f-start').value = '2026-12-20';
+  document.getElementById('f-end').value = '2027-12-20';
   document.getElementById('f-save').click();
   setTimeout(function(){
     var qs = document.getElementById('q-student');

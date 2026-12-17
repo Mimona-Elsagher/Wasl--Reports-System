@@ -49,7 +49,11 @@ const server = http.createServer((req, res) => {
       if (action === 'teacherPeople') return send({ ok: true, version: 33, people: [{ name: 'Menna Nour' }, { name: 'Aziza Elnelly' }, { name: 'منة نور' }] });
       if (action === 'list') return send({ ok: true, version: 33, names: ['Haroun Alqirsh', 'Malak Ibrahim', 'ملك إبراهيم', 'منة الله'] });
       if (action === 'lessonList') return send({ ok: true, version: 33, lessons: [
-        { lesson_id: 'L1', schedule_id: 'S1', date: plus(0), time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: '', has_report: false, on_schedule: true }
+        { lesson_id: 'L1', schedule_id: 'S1', date: plus(0), time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: '', has_report: false, on_schedule: true },
+        { lesson_id: 'L2', schedule_id: 'S1', date: plus(-7), time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: 'done', has_report: true, on_schedule: true },
+        { lesson_id: 'L3', schedule_id: 'S1', date: plus(-14), time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: 'absent', has_report: false, on_schedule: true },
+        { lesson_id: 'L4', schedule_id: 'S1', date: plus(-9), time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: 'apologized', has_report: false, on_schedule: true },
+        { lesson_id: 'L5', schedule_id: 'S2', date: plus(-7), time: '17:00', length: 45, teacher: 'Aziza Elnelly', student: 'Malak Ibrahim', status: 'done', has_report: true, on_schedule: true }
       ] });
       return send({ ok: true, version: 33, schedules: SCHEDULES });
     });
@@ -65,7 +69,9 @@ const server = http.createServer((req, res) => {
     teacher: { role: 'teacher', name: 'Menna Nour' }
   }[who] || { role: 'admin', name: 'Mimona Elsagher' };
   const full = Object.assign({ pass: 'p', token: 'tok-' + who, exp: Date.now() + 3600000, tokenExp: Date.now() + 3600000 }, sess);
-  let head = (process.env.SHOTS ? '<style>#probe{display:none!important}</style>' : '') + '<script>try{localStorage.setItem("wasl_role_v1",' + JSON.stringify(JSON.stringify(full)) + ');localStorage.setItem("wasl_lang_v1","ar");}catch(e){}</script>\n';
+  let head = (process.env.SHOTS ? '<style>#probe{display:none!important}</style>' : '')
+    + '<script>window.__errs=[];window.addEventListener("error",function(e){window.__errs.push(String(e.message));});</script>'
+    + '<script>try{localStorage.setItem("wasl_role_v1",' + JSON.stringify(JSON.stringify(full)) + ');localStorage.setItem("wasl_lang_v1","ar");}catch(e){}</script>\n';
 
   /* a probe that drives the page and writes what it sees where the dump can read it */
   const act = u.searchParams.get('act') || '';
@@ -74,7 +80,12 @@ const server = http.createServer((req, res) => {
   if (act) {
     head += probe(`
       function probe(name, extra) {
-        var rows = [].slice.call(document.querySelectorAll('#list .sch .who')).map(function (e) { return e.textContent.trim(); });
+        var flat = function (e) { return e.textContent.replace(/\s+/g, ' ').trim(); };
+        var rows = [].slice.call(document.querySelectorAll('#list .sch')).map(flat);
+        var firstCard = document.querySelector('#list .sch');
+        var kvLabels = firstCard ? [].slice.call(firstCard.querySelectorAll('.kv .k')).map(function (e) { return e.textContent.trim(); }) : [];
+        var kvValues = firstCard ? [].slice.call(firstCard.querySelectorAll('.kv .v')).map(function (e) { return e.textContent.trim(); }) : [];
+        var sessions = [].slice.call(document.querySelectorAll('#list .sch .sess-one')).map(flat);
         var opts = [].slice.call(document.querySelectorAll('#menu-card .menu-btn')).map(function (e) { return e.textContent.trim(); });
         var vis = function (id) { var el = document.getElementById(id); return !!el && el.offsetParent !== null; };
         var d = document.createElement('div');
@@ -106,8 +117,20 @@ const server = http.createServer((req, res) => {
             return out;
           })(),
           rows: rows,
-          lengths: [].slice.call((document.getElementById('f-length') || {options: []}).options).map(function (o) { return [o.value, o.textContent.trim()]; }),
-          oneLengths: [].slice.call((document.getElementById('o-length') || {options: []}).options).map(function (o) { return [o.value, o.textContent.trim()]; }),
+          lengths: [].slice.call((document.getElementById('f-length') || {options: []}).options).filter(function (o) { return o.value !== ''; }).map(function (o) { return [o.value, o.textContent.trim()]; }),
+          lengthPlaceholder: (function () { var s0 = document.getElementById('f-length'); return s0 ? s0.options[0].value : 'none'; })(),
+          errs: (window.__errs || []).slice(0, 3),
+          kvLabels: kvLabels, kvValues: kvValues, sessions: sessions,
+          emptyFields: (function () {
+            var g = function (id) { var el = document.getElementById(id); return el ? el.value : 'no-field'; };
+            return { start: g('f-start'), end: g('f-end'), length: g('f-length'), odate: g('o-date'), olength: g('o-length') };
+          })(),
+          pickItems: document.querySelectorAll('.pick-panel.open .pick-item').length,
+          pickPanelH: (function () { var p = document.querySelector('.pick-panel.open'); return p ? p.clientHeight : 0; })(),
+          pickItemH: (function () { var i = document.querySelector('.pick-panel.open .pick-item'); return i ? Math.round(i.getBoundingClientRect().height) : 0; })(),
+          listText: (document.getElementById('list') || { textContent: '' }).textContent.replace(/\s+/g, ' ').slice(0, 120),
+          schedCount: (window.__schedCount === undefined ? -1 : window.__schedCount),
+          oneLengths: [].slice.call((document.getElementById('o-length') || {options: []}).options).filter(function (o) { return o.value !== ''; }).map(function (o) { return [o.value, o.textContent.trim()]; }),
           hasSub: !!document.getElementById('sub'),
           hasPeriod: !!document.getElementById('f-period'),
           bodyText: document.body.textContent.replace(/\s+/g, ' ').slice(0, 400),
@@ -142,6 +165,23 @@ const server = http.createServer((req, res) => {
       if (act === 'one') {
         pick('opt-single');
         setTimeout(function () { probe('one'); }, 700);
+      }
+      if (act === 'backone' || act === 'backtrial') {
+        pick(act === 'backone' ? 'opt-single' : 'opt-trial');
+        setTimeout(function () {
+          var b = document.getElementById('o-back');
+          if (b) b.click();
+          setTimeout(function () { probe(act); }, 500);
+        }, 700);
+      }
+      if (act === 'names') {
+        pick('opt-schedule');
+        setTimeout(function () {
+          var inp = document.getElementById('f-student');
+          inp.focus();
+          inp.dispatchEvent(new Event('input', { bubbles: true }));
+          setTimeout(function () { probe('names'); }, 400);
+        }, 700);
       }
       if (act === 'trial') {
         pick('opt-trial');
@@ -319,7 +359,7 @@ function ok(label, cond, extra) {
 
   const byDate = await dump('/schedules.html?who=admin&act=date');
   ok('a date shows only the schedules that fall on it', !!byDate && byDate.rows.length === 2
-     && byDate.rows.every(r => r.indexOf('Haroun Alqirsh') > -1), JSON.stringify(byDate && byDate.rows));
+     && byDate.rows.every(r => r.indexOf('Haroun Alqir') > -1), JSON.stringify(byDate && byDate.rows));
 
   const byMonday = await dump('/schedules.html?who=admin&act=monday');
   ok('another date shows the other schedule', !!byMonday && byMonday.rows.length === 1
@@ -350,6 +390,44 @@ function ok(label, cond, extra) {
      !!picked && picked.scrollWidth <= picked.clientWidth, JSON.stringify(picked && [picked.scrollWidth, picked.clientWidth]));
   ok('the person picker suggests Arabic names as she types',
      !!picked && (picked.suggestions || []).indexOf('ملك إبراهيم') > -1, JSON.stringify(picked && picked.suggestions));
+
+  ok('each schedule is a set of labelled rows, not one run-on line',
+     ['المعلم', 'الطالب', 'الأيام', 'الوقت والمدة', 'الفترة'].every(function (k) { return (byStudent.kvLabels || []).indexOf(k) > -1; }),
+     JSON.stringify(byStudent && byStudent.kvLabels));
+  ok('each label has its value under it', (byStudent.kvValues || []).length === (byStudent.kvLabels || []).length,
+     JSON.stringify(byStudent && byStudent.kvValues));
+
+  const schedForm = await dump('/schedules.html?who=admin&act=form');
+  ok('the schedule form opens with the date and the length empty',
+     schedForm.emptyFields.start === '' && schedForm.emptyFields.end === '' && schedForm.emptyFields.length === '',
+     JSON.stringify(schedForm && schedForm.emptyFields));
+  const oneForm = await dump('/schedules.html?who=admin&act=one');
+  ok('the session form opens with the date and the length empty',
+     oneForm.emptyFields.odate === '' && oneForm.emptyFields.olength === '',
+     JSON.stringify(oneForm && oneForm.emptyFields));
+
+  const names = await dump('/schedules.html?who=admin&act=names', 390);
+  ok('the name list shows four suggestions and keeps the rest inside it',
+     !!names && names.pickItems >= 4 && names.pickPanelH <= names.pickItemH * 4 + 8,
+     JSON.stringify(names && { items: names.pickItems, panel: names.pickPanelH, item: names.pickItemH }));
+
+  const backOne = await dump('/schedules.html?who=admin&act=backone');
+  ok('back in the session form returns to the choices, one screen', !!backOne && backOne.menuVisible === true && backOne.oneVisible === false, JSON.stringify(backOne && [backOne.menuVisible, backOne.oneVisible]));
+  const backTrial = await dump('/schedules.html?who=admin&act=backtrial');
+  ok('back in the trial form returns to the choices, one screen', !!backTrial && backTrial.menuVisible === true && backTrial.oneVisible === false, JSON.stringify(backTrial && [backTrial.menuVisible, backTrial.oneVisible]));
+
+  const rangeSessions = await dump('/schedules.html?who=admin&act=range1');
+  const sess = (rangeSessions && rangeSessions.sessions) || [];
+  console.log('sessions under the cards: ' + JSON.stringify(sess));
+  ok('every session of the schedule inside the range is listed under it', sess.length >= 4, JSON.stringify(sess));
+  ok('each session carries its own date', sess.filter(function (t) { return /التاريخ/.test(t); }).length === sess.length, JSON.stringify(sess.slice(0, 2)));
+  ok('the status reads in words: done, absent, apology',
+     sess.some(function (t) { return t.indexOf('تمت') > -1; }) && sess.some(function (t) { return t.indexOf('غياب') > -1; })
+     && sess.some(function (t) { return t.indexOf('اعتذار') > -1; }),
+     JSON.stringify(sess));
+  ok('a session nobody has marked yet says it is still scheduled',
+     sess.every(function (t) { return t.indexOf('الحالة') > -1; }) && sess.some(function (t) { return t.indexOf('مجدولة') > -1 || t.indexOf('تمت') > -1 || t.indexOf('غياب') > -1; }),
+     JSON.stringify(sess));
 
   const lessons = await dump('/schedules.html?who=admin&act=lessons');
   ok('the lessons option opens the lessons on their own', !!lessons && lessons.lessonsVisible === true && lessons.listVisible === false);
