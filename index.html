@@ -14,6 +14,7 @@
         } catch (e) {}
     })();
     </script>
+    <script src="wasl-theme.js?v=1"></script>
 
 	<link rel="manifest" href="manifest.json">
     <link rel="apple-touch-icon" href="icon.png">
@@ -248,8 +249,20 @@
         .top-row {
             width: 100%;
             display: flex;
-            justify-content: flex-end;
+            align-items: center;
+            justify-content: space-between;
             margin-bottom: 4px;
+        }
+        .theme-pill {
+            padding: 6px 12px;
+            border-radius: 999px;
+            border: 1.5px solid var(--gold);
+            background: #ffffff;
+            color: var(--dark-gold);
+            font-family: inherit;
+            font-size: 13px;
+            line-height: 1;
+            cursor: pointer;
         }
         .lang-pill {
             padding: 6px 14px;
@@ -268,11 +281,13 @@
             color: #a08a5f;
         }
     </style>
+    <link rel="stylesheet" href="wasl-dark.css?v=1">
 </head>
 <body>
 
     <div class="app-shell">
         <div class="top-row">
+            <button type="button" class="theme-pill" id="theme-btn" aria-label="Dark mode" title="Dark mode">🌙</button>
             <button type="button" class="lang-pill" id="lang-btn" data-en="العربية" data-ar="English">العربية</button>
         </div>
         <div class="logo-wrap">
@@ -460,5 +475,21 @@
     })();
     </script>
 
+    <script>
+    (function () {
+        var btn = document.getElementById('theme-btn');
+        if (!btn) return;
+        function paint() {
+            var dark = window.WaslTheme ? WaslTheme.isDark() : false;
+            btn.textContent = dark ? '☀️' : '🌙';
+            btn.setAttribute('aria-label', dark ? 'Light mode' : 'Dark mode');
+        }
+        paint();
+        btn.addEventListener('click', function () {
+            if (window.WaslTheme) WaslTheme.toggle();
+            paint();
+        });
+    })();
+    </script>
 </body>
 </html>

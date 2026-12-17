@@ -1,0 +1,215 @@
+/* Wasl dark mode. Off by default: every open starts light.
+   The toggle lives on the home screen; the choice is kept only for this visit. */
+html.wasl-dark { color-scheme: dark; }
+
+/* ---------- shared ---------- */
+html.wasl-dark body {
+    background: linear-gradient(160deg, #14110d 0%, #1b1712 60%, #14110d 100%) !important;
+    color: #f2e9d8 !important;
+}
+html.wasl-dark input,
+html.wasl-dark textarea,
+html.wasl-dark select {
+    background: #262119 !important;
+    color: #f2e9d8 !important;
+    border-color: #4a3d2a !important;
+}
+html.wasl-dark input::placeholder,
+html.wasl-dark textarea::placeholder { color: #a89a80 !important; }
+
+/* ---------- home screen ---------- */
+html.wasl-dark .app-shell {
+    background: #201c16 !important;
+    border-color: #3a3227 !important;
+    box-shadow: 0 20px 45px rgba(0, 0, 0, .55) !important;
+}
+html.wasl-dark h1 { color: #f6efe2 !important; }
+html.wasl-dark .subtitle,
+html.wasl-dark .footer-note,
+html.wasl-dark .role-note,
+html.wasl-dark .who,
+html.wasl-dark .sub,
+html.wasl-dark .msg { color: #c2a978 !important; }
+html.wasl-dark .roles-title { color: #d9c9a8 !important; }
+html.wasl-dark .role-btn {
+    background: #262119 !important;
+    color: #f2e9d8 !important;
+    border-color: #4a3d2a !important;
+}
+html.wasl-dark .role-btn[data-role="admin"],
+html.wasl-dark .role-btn.on {
+    background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%) !important;
+    color: #fff !important;
+    border-color: #8e733f !important;
+}
+html.wasl-dark .lang-pill,
+html.wasl-dark .pill {
+    background: #262119 !important;
+    color: #e7d8bd !important;
+    border-color: #6b5836 !important;
+}
+html.wasl-dark #role-card {
+    background: #201c16 !important;
+    color: #f2e9d8 !important;
+    box-shadow: 0 22px 50px rgba(0, 0, 0, .6) !important;
+}
+html.wasl-dark #role-card h3 { color: #f6efe2 !important; }
+html.wasl-dark #role-msg,
+html.wasl-dark #role-err { color: #d9b3a6 !important; }
+html.wasl-dark #role-cancel {
+    background: #262119 !important;
+    color: #e7d8bd !important;
+    border-color: #4a3d2a !important;
+}
+
+/* ---------- hub ---------- */
+html.wasl-dark .menu-btn {
+    background: #262119 !important;
+    color: #f2e9d8 !important;
+    border-color: #4a3d2a !important;
+}
+html.wasl-dark .menu-btn:hover,
+html.wasl-dark .menu-btn:active { background: #2f281f !important; }
+html.wasl-dark .switch {
+    background: #262119 !important;
+    color: #e7d8bd !important;
+    border-color: #4a3d2a !important;
+}
+
+/* ---------- last two days ---------- */
+html.wasl-dark .item {
+    background: #201c16 !important;
+    border-color: #3a3227 !important;
+}
+html.wasl-dark .item-top,
+html.wasl-dark .item-text { color: #f2e9d8 !important; }
+html.wasl-dark .item-sub,
+html.wasl-dark .item-date,
+html.wasl-dark .item-more { color: #c2a978 !important; }
+html.wasl-dark .item-act {
+    background: #2a241c !important;
+    border-color: #4a3d2a !important;
+}
+html.wasl-dark .wasl-share-menu {
+    background: #262119 !important;
+    border-color: #4a3d2a !important;
+    box-shadow: 0 14px 30px rgba(0, 0, 0, .6) !important;
+}
+html.wasl-dark .wasl-share-menu button { color: #f2e9d8 !important; }
+html.wasl-dark .wasl-share-menu button:active { background: #332b21 !important; }
+
+/* ---------- report pages (tailwind utilities) ---------- */
+html.wasl-dark .app-shell { background: #201c16 !important; border-color: #3a3227 !important; }
+html.wasl-dark .app-inner { background: transparent !important; }
+html.wasl-dark .bg-white { background: #201c16 !important; }
+html.wasl-dark .bg-amber-50,
+html.wasl-dark .bg-amber-50\/30,
+html.wasl-dark .bg-amber-50\/40,
+html.wasl-dark .bg-amber-50\/50 { background: #262119 !important; }
+html.wasl-dark .bg-gray-100 { background: #2a241c !important; }
+html.wasl-dark .bg-gray-900 { background: #f2e9d8 !important; color: #201c16 !important; }
+html.wasl-dark .text-amber-900 { color: #f6efe2 !important; }
+html.wasl-dark .text-amber-800 { color: #ecd9b4 !important; }
+html.wasl-dark .text-amber-700\/80 { color: #c2a978 !important; }
+html.wasl-dark .text-gray-700 { color: #d9c9a8 !important; }
+html.wasl-dark .text-gray-500 { color: #b9ad9a !important; }
+html.wasl-dark .text-gray-400 { color: #9b9082 !important; }
+html.wasl-dark .text-gray-300 { color: #7b7266 !important; }
+html.wasl-dark .border,
+html.wasl-dark .border-2 { border-color: #3a3227 !important; }
+html.wasl-dark .border-amber-100,
+html.wasl-dark .border-amber-200,
+html.wasl-dark .border-amber-200\/60 { border-color: #3f3527 !important; }
+html.wasl-dark .border-amber-400 { border-color: #6b5836 !important; }
+html.wasl-dark .border-amber-800 { border-color: #8e733f !important; }
+html.wasl-dark .hover\:bg-amber-50:hover,
+html.wasl-dark .hover\:bg-amber-50\/50:hover { background: #2f281f !important; }
+html.wasl-dark .hover\:bg-gray-200:hover { background: #332b21 !important; }
+html.wasl-dark .input-box {
+    background: #262119 !important;
+    color: #f2e9d8 !important;
+    border-color: #4a3d2a !important;
+}
+html.wasl-dark input[type="file"] { color: #d9c9a8 !important; }
+html.wasl-dark .btn-gold { box-shadow: 0 10px 24px rgba(0, 0, 0, .45) !important; }
+html.wasl-dark .wasl-top-title { color: #f6efe2 !important; }
+html.wasl-dark .shadow-sm,
+html.wasl-dark .shadow-md,
+html.wasl-dark .shadow-xl,
+html.wasl-dark .shadow-2xl { box-shadow: 0 12px 30px rgba(0, 0, 0, .5) !important; }
+
+/* ---------- saved reports page (built by the report script) ---------- */
+html.wasl-dark #wasl-saved-section,
+html.wasl-dark #wasl-saved-page #wasl-saved-section {
+    background: #201c16 !important;
+    border-color: #3a3227 !important;
+    color: #f2e9d8 !important;
+}
+html.wasl-dark #wasl-saved-page { color: #f2e9d8 !important; }
+html.wasl-dark #wasl-saved-page .wasl-sv-badge {
+    background: #262119 !important;
+    border-color: #4a3d2a !important;
+}
+html.wasl-dark #wasl-saved-page .wasl-sv-badge span { color: #c2a978 !important; }
+html.wasl-dark .wr-inline-head h3,
+html.wasl-dark #wr-title { color: #f6efe2 !important; }
+html.wasl-dark .wr-item,
+html.wasl-dark .wr-ms,
+html.wasl-dark .wr-pick-r,
+html.wasl-dark .wr-ms-panel {
+    background: #262119 !important;
+    border-color: #3a3227 !important;
+    color: #f2e9d8 !important;
+}
+html.wasl-dark .wr-item:active { background: #2f281f !important; }
+html.wasl-dark .wr-item-top { color: #f2e9d8 !important; }
+html.wasl-dark .wr-item-top .wr-date,
+html.wasl-dark .wr-item-sub,
+html.wasl-dark .wr-count,
+html.wasl-dark .wr-msg,
+html.wasl-dark .wr-meta,
+html.wasl-dark .wr-ms-title,
+html.wasl-dark .wr-pick-h { color: #c2a978 !important; }
+html.wasl-dark .wr-item-act {
+    background: #2a241c !important;
+    border-color: #4a3d2a !important;
+}
+html.wasl-dark .wr-item-del { background: #3a2320 !important; border-color: #5d3730 !important; }
+html.wasl-dark .wr-text {
+    background: #262119 !important;
+    border-color: #3a3227 !important;
+    color: #f2e9d8 !important;
+}
+html.wasl-dark textarea.wr-edit {
+    background: #262119 !important;
+    border-color: #4a3d2a !important;
+    color: #f2e9d8 !important;
+}
+html.wasl-dark .wr-filters input,
+html.wasl-dark .wr-dates select,
+html.wasl-dark .wr-ms-search,
+html.wasl-dark .wr-ms-toggle {
+    background: #262119 !important;
+    color: #f2e9d8 !important;
+    border-color: #4a3d2a !important;
+}
+html.wasl-dark .wr-filter-btn {
+    background: #262119 !important;
+    color: #e7d8bd !important;
+    border-color: #6b5836 !important;
+}
+html.wasl-dark .wr-admin-btn,
+html.wasl-dark .wasl-saved-btn,
+html.wasl-dark #wasl-saved-page .wasl-sv-btn {
+    background: #2a241c !important;
+    color: #e7d8bd !important;
+    border-color: #4a3d2a !important;
+}
+html.wasl-dark .wr-ms-item { color: #f2e9d8 !important; }
+html.wasl-dark .wr-ms-item.on { background: #332b21 !important; border-color: #4a3d2a !important; }
+html.wasl-dark .wr-ms-chip { background: #2a241c !important; border-color: #4a3d2a !important; color: #f2e9d8 !important; }
+html.wasl-dark .wr-ms-chip button { background: #3a3227 !important; color: #f2e9d8 !important; }
+html.wasl-dark .wr-ms-count { background: #2a241c !important; border-color: #4a3d2a !important; color: #e7d8bd !important; }
+html.wasl-dark .wr-pick-r input { accent-color: #b4975a; }
+html.wasl-dark .wasl-dd-list,
+html.wasl-dark .wasl-dd-panel { background: #262119 !important; border-color: #4a3d2a !important; color: #f2e9d8 !important; }
