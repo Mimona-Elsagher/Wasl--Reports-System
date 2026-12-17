@@ -684,7 +684,7 @@
       + 'body.wasl-student #wasl-saved-section{margin-top:14px}'
       + '.wr-msg{font-size:13px;color:#8e733f;line-height:1.9;text-align:center;padding:18px 4px}'
       + '.wr-count{font-size:12px;font-weight:700;color:#8e733f;margin:0 0 8px;text-align:end}'
-      + '#wasl-saved-section{width:100%;max-width:42rem;box-sizing:border-box;margin:18px auto 6px;background:#fff;border:1px solid #f0e2c8;border-radius:22px;box-shadow:0 10px 30px rgba(142,115,63,.12);padding:16px 16px 8px;font-family:Tajawal,Inter,sans-serif;color:#3d2c1d}'
+      + '#wasl-saved-section{width:100%;box-sizing:border-box;margin:14px 0 0;background:#fcfaf7;border:1px solid #efe4cf;border-radius:18px;padding:14px 14px 6px;font-family:Tajawal,Inter,sans-serif;color:#3d2c1d}'
       + '.wr-inline-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}'
       + '.wr-inline-head h3{margin:0;font-size:16px;font-weight:800}'
       + '.wr-filter-btn{border:1.5px solid #b4975a;background:#fff;color:#8e733f;border-radius:999px;'
@@ -1327,7 +1327,10 @@
       + '<button type="button" class="wr-admin-btn" id="wr-multi">' + T2('أكتر من اسم', 'Several names') + '</button>'
       + '</div>'
       + '<div class="wr-body" id="wr-body"></div>';
-    document.body.appendChild(sec);
+    /* inside the report card, right under the pages, so it stays in the page flow */
+    var page1 = document.getElementById('page-1');
+    var host = (page1 && page1.parentNode) ? page1.parentNode : document.body;
+    host.appendChild(sec);
 
     var fBtn = document.getElementById('wr-filter-toggle');
     function paintFilter() {
@@ -1368,6 +1371,16 @@
     }
     if (KIND === 'daily') fillDateOptions([], true);
     refreshSavedLabels();
+    syncSavedVisibility();
+  }
+
+  /* the saved list belongs to the first page only */
+  function syncSavedVisibility() {
+    var sec = document.getElementById('wasl-saved-section');
+    if (!sec) return;
+    if (ROLE.role === 'student') { sec.style.display = ''; return; }
+    var act = document.querySelector('.page-container.active');
+    sec.style.display = (act && act.id !== 'page-1') ? 'none' : '';
   }
 
   /* no name filters for a student; a teacher keeps only the student filter */
@@ -1983,6 +1996,12 @@
     markSpreadPages();
     if (ROLE.role === 'student') document.body.classList.add('wasl-student');
     /* the saved reports are part of the page: title, filter button, list */
+    var pages = document.querySelectorAll('.page-container');
+    for (var p = 0; p < pages.length; p++) {
+      (function (el) {
+        new MutationObserver(syncSavedVisibility).observe(el, { attributes: true, attributeFilter: ['class'] });
+      })(pages[p]);
+    }
     runFind();
     loadAll().then(function () {
       var si = document.getElementById('wr-student');
