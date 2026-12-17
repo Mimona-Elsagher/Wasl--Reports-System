@@ -1325,7 +1325,6 @@
     if (isSelfOnly()) {
       var hide = ['wr-teacher'];
       if (ROLE.role === 'student') hide.push('wr-student');
-      else if (KIND !== 'monthly') hide.push('wr-student');
       hide.forEach(function (id) {
         var el = document.getElementById(id);
         if (!el) return;
@@ -1567,8 +1566,8 @@
     } else if (ROLE.role === 'teacher') {
       teacher = roleName();
       exactTeacher = true;
-      /* the monthly page lets a teacher narrow by student; the daily page does not */
-      if (KIND !== 'monthly') student = '';
+      /* a teacher narrows their own reports by student on both pages */
+
     }
     var hasName = !!(student || teacher);
     var hasDate = daily ? !!(pick.year || pick.month || pick.day) : !!txt('wr-date');
