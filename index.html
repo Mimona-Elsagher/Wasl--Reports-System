@@ -213,9 +213,10 @@
             border: 1px solid #e2d6bd;
             border-radius: 12px;
             background: #fffdf8;
-            max-height: 34dvh;
+            max-height: 180px;   /* about four rows, then it scrolls inside */
             overflow-y: auto;
             -webkit-overflow-scrolling: touch;
+            overscroll-behavior: contain;
         }
         #role-name-sugg.open, #role-sugg.open { display: block; }
         #role-name-sugg button, #role-sugg button {
@@ -434,7 +435,7 @@
         var NAMES_CACHE = 'wasl_names_v1';
         var namesByKind = { teacher: null, student: null };
         var namesBusy = { teacher: false, student: false };
-        var MIN_TYPED = { teacher: 0, student: 2 };
+        var MIN_TYPED = { teacher: 0, student: 1 };
         var pickedName = '';
 
         function normName(v) {
@@ -484,7 +485,15 @@
             var q = normName(typed);
             if (q.length < (MIN_TYPED[kind] || 0)) { hideSuggestions(); return; }
             var list = namesByKind[kind] || [];
-            var matches = list.filter(function (n) { return normName(n).indexOf(q) > -1; }).slice(0, 6);
+            /* names that begin with what was typed come first, then the ones that
+               merely contain it */
+            var starts = [], inside = [];
+            list.forEach(function (n) {
+                var v = normName(n);
+                if (v.indexOf(q) === 0) starts.push(n);
+                else if (v.indexOf(q) > -1) inside.push(n);
+            });
+            var matches = starts.concat(inside).slice(0, 40);
             box.innerHTML = '';
             if (!matches.length) { hideSuggestions(); return; }
             matches.forEach(function (n) {
