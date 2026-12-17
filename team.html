@@ -113,11 +113,9 @@
             </div>
             <div class="row">
                 <input type="text" id="new-name" autocapitalize="words" spellcheck="false">
-            </div>
-            <div class="row">
-                <input type="text" id="new-pass" autocomplete="off" spellcheck="false">
                 <button type="button" class="btn" id="add-btn" data-en="Add" data-ar="إضافة">Add</button>
             </div>
+            <p class="hint" id="pass-hint"></p>
         </div>
         <p class="msg" id="msg"></p>
 
@@ -127,7 +125,8 @@
     </div>
 
     <script src="wasl-lang.js"></script>
-    <script src="wasl-session.js?v=1"></script>
+    <script src="wasl-session.js?v=2"></script>
+    <script src="wasl-token.js?v=1"></script>
     <script src="wasl-config.js"></script>
     <script>
     (function () {
@@ -150,7 +149,8 @@
             document.getElementById('sub').textContent = L('Who can sign in, and with what.', 'مين يقدر يدخل، وبأي كلمة سر.');
             document.getElementById('add-title').textContent = L('Add a person', 'إضافة شخص');
             document.getElementById('new-name').placeholder = L('Name', 'الاسم');
-            document.getElementById('new-pass').placeholder = L('Password', 'كلمة السر');
+            var hint = document.getElementById('pass-hint');
+            if (hint) hint.textContent = L('Passwords do not change here: everyone in a role still signs in with that role's one password, and picks their name.', 'كلمات السر مش بتتغير من هنا: كل واحد في الدور بيدخل بكلمة سر الدور الواحدة، وبيختار اسمه.');
             document.getElementById('back-list').textContent = L('⬅️ Back to list', '⬅️ رجوع للقائمة');
             var sel = document.getElementById('new-role');
             for (var i = 0; i < sel.options.length; i++) {
@@ -207,8 +207,7 @@
                         + '</div>'
                         + '<div class="edit" id="edit-' + x.row + '" style="display:none">'
                         + '<div class="row"><input type="text" id="nm-' + x.row + '" value="' + esc(x.name) + '"></div>'
-                        + '<div class="row"><input type="text" id="pw-' + x.row + '" placeholder="' + L('New password (leave empty to keep)', 'كلمة سر جديدة (اتركيها فاضية لو مش عايزة تغيّرها)') + '">'
-                        + '<button type="button" class="btn" data-save="' + x.row + '">' + L('Save', 'حفظ') + '</button></div>'
+                        + '<div class="row"><button type="button" class="btn" data-save="' + x.row + '">' + L('Save', 'حفظ') + '</button></div>'
                         + '</div>';
                 });
                 html += '</div>';
@@ -243,10 +242,9 @@
                     var m = staff.filter(function (x) { return x.row === row; })[0];
                     if (!m) return;
                     var name = String(document.getElementById('nm-' + row).value || '').replace(/\s+/g, ' ').trim();
-                    var pw = String(document.getElementById('pw-' + row).value || '');
                     if (!name) { setMsg(L('Type a name.', 'اكتبي الاسم.'), false); return; }
                     b.disabled = true;
-                    post({ action: 'staffSave', row: row, role: m.role, name: name, newPass: pw, active: m.active })
+                    post({ action: 'staffSave', row: row, role: m.role, name: name, active: m.active })
                         .then(function (j) {
                             if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                             staff = j.staff || [];
@@ -275,16 +273,13 @@
             var b = this;
             var r = document.getElementById('new-role').value;
             var name = String(document.getElementById('new-name').value || '').replace(/\s+/g, ' ').trim();
-            var pw = String(document.getElementById('new-pass').value || '');
             if (!name) { setMsg(L('Type a name.', 'اكتبي الاسم.'), false); return; }
-            if (!pw) { setMsg(L('Type a password.', 'اكتبي كلمة السر.'), false); return; }
             b.disabled = true;
-            post({ action: 'staffSave', role: r, name: name, newPass: pw, active: true })
+            post({ action: 'staffSave', role: r, name: name, active: true })
                 .then(function (j) {
                     if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                     staff = j.staff || [];
                     document.getElementById('new-name').value = '';
-                    document.getElementById('new-pass').value = '';
                     render();
                     setMsg(L('Added.', 'تمت الإضافة.'), true);
                 })

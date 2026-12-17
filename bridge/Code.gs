@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 19;
+var VERSION = 20;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -52,7 +52,10 @@ function doGet(e) {
   var p = (e && e.parameter) || {};
   var action = p.action || 'list';
   if (action === 'status') return json(statusReport());
+  if (action === 'ping') return json({ ok: true, version: VERSION, message: 'Wasl bridge is running' });
+  if (action === 'staffNames') return json(staffNames(p.role));
   try {
+    requireToken(null, p);
     ensureSplit();
     if (action === 'find') {
       var kind = p.kind === 'monthly' ? 'monthly' : 'daily';
@@ -63,16 +66,21 @@ function doGet(e) {
       return json({ ok: true, version: VERSION, kind: k, names: readNames(k) });
     }
   } catch (err) {
-    return json({ ok: false, error: String(err) });
+    var code = errText(err);
+    if (code === 'unauthorized') return json({ ok: false, error: 'unauthorized', version: VERSION, health: healthLine() });
+    return json({ ok: false, error: code });
   }
   return json({ ok: true, version: VERSION, message: 'Wasl bridge is running' });
 }
 
 function doPost(e) {
   try {
-    ensureSplit();
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var action = body.action || 'add';
+    if (action === 'login') return json(staffLogin(body));
+    if (action === 'checkRole') return json(checkRole(body));
+    requireToken(body, null);
+    ensureSplit();
     if (action === 'save') {
       try {
         return json(saveReport(body));
@@ -84,7 +92,6 @@ function doPost(e) {
     if (action === 'delete') return json(deleteReport(body));
     if (action === 'deleteName') return json(deleteName(body));
     if (action === 'checkPass') { checkPass(body.pass); return json({ ok: true, version: VERSION }); }
-    if (action === 'checkRole') return json(checkRole(body));
     if (action === 'findAll') return json(findAllReports(body));
     if (action === 'findMany') return json(findManyReports(body));
     if (action === 'recent') return json(recentAdditions(body));
@@ -94,7 +101,9 @@ function doPost(e) {
     if (action === 'add' || action === 'addName') return json(addName(body));
     return json({ ok: false, error: 'unknown action' });
   } catch (err) {
-    return json({ ok: false, error: errText(err) });
+    var code = errText(err);
+    if (code === 'unauthorized') return json({ ok: false, error: 'unauthorized', version: VERSION, health: healthLine() });
+    return json({ ok: false, error: code });
   }
 }
 
@@ -181,10 +190,10 @@ function saveReport(body) {
 /* who made this change: resolved from the password when it belongs to a named
    staff member, otherwise the name the app sent from its own session */
 function actorName(body) {
+  if (body && body.__staff) return cleanName(body.__staff);
   var who = staffByPass(body && body.pass);
   if (who) return who.name;
-  var sent = cleanName(body && body.actor);
-  return sent;
+  return cleanName(body && body.actor);
 }
 
 /* ---------------- delete password (kept in the sheet, never in the page) ---------------- */
@@ -237,13 +246,15 @@ function checkRole(body) {
   if (role !== 'admin' && role !== 'support' && role !== 'supervision') throw new Error('unknown role');
   if (!real) throw new Error('no-password');
   if (!same(body.pass, real)) throw new Error('wrong-password');
-  return { ok: true, version: VERSION, role: role };
+  var made = saveToken(cleanName(body.name), role);
+  return { ok: true, version: VERSION, role: role, name: made.name, token: made.token, exp: made.exp };
 }
 
 /* ---------------- named staff accounts ---------------- */
-/* Staff tab in the settings file: role | name | password | active | added */
+/* Staff tab in the settings file: role | name | active | added (no passwords: each role
+   keeps its one shared password, a person is only a name) */
 var STAFF_TAB = 'Staff';
-var STAFF_HEADERS = ['الدور', 'الاسم', 'كلمة السر', 'مفعّل', 'أضيف في'];
+var STAFF_HEADERS = ['الدور', 'الاسم', 'مفعّل', 'أضيف في'];
 var STAFF_ROLES = ['admin', 'support', 'supervision'];
 
 function staffTab() {
@@ -251,10 +262,9 @@ function staffTab() {
   var sh = ss.getSheetByName(STAFF_TAB);
   if (!sh) {
     sh = ss.insertSheet(STAFF_TAB);
-    sh.getRange(1, 1, 1, 5).setValues([STAFF_HEADERS]);
-    sh.getRange(1, 1, 1, 5).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.getRange(1, 1, 1, 4).setValues([STAFF_HEADERS]);
+    sh.getRange(1, 1, 1, 4).setFontWeight('bold').setBackground('#f4ecdc');
     sh.setFrozenRows(1);
-    sh.getRange('C:C').setNumberFormat('@');
   }
   return sh;
 }
@@ -263,16 +273,15 @@ function readStaff() {
   var sh = staffTab();
   var last = sh.getLastRow();
   if (last < 2) return [];
-  var v = sh.getRange(2, 1, last - 1, 5).getDisplayValues();
+  var v = sh.getRange(2, 1, last - 1, 4).getDisplayValues();
   var out = [];
   for (var i = 0; i < v.length; i++) {
     var role = String(v[i][0] || '').trim().toLowerCase();
     var name = cleanName(v[i][1]);
-    var pass = String(v[i][2] || '').trim();
-    var act = String(v[i][3] || '').trim().toLowerCase();
+    var act = String(v[i][2] || '').trim().toLowerCase();
     var active = !(act === 'false' || act === '0' || act === 'no' || act === 'لا' || act === 'غير مفعل');
     if (!role || !name) continue;
-    out.push({ row: i + 2, role: role, name: name, pass: pass, active: active });
+    out.push({ row: i + 2, role: role, name: name, active: active, added: String(v[i][3] || '').trim() });
   }
   return out;
 }
@@ -291,9 +300,59 @@ function staffByPass(pass) {
   return null;
 }
 
+/* ---------------- tokens ---------------- */
+/* A sign-in returns a token that carries the person and their role, kept in the
+   script cache for eight hours. Every action except ping, status, staffNames and
+   login needs it, so nothing can read the sheet without signing in. */
+var TOKEN_HOURS = 8;
+var TOKEN_PREFIX = 'wasl_tok_';
+
+function newToken() {
+  var raw = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+  return raw.slice(0, 32);
+}
+
+function saveToken(name, role) {
+  var token = newToken();
+  var exp = new Date().getTime() + TOKEN_HOURS * 3600 * 1000;
+  var payload = JSON.stringify({ name: String(name || ''), role: String(role || ''), exp: exp });
+  try {
+    CacheService.getScriptCache().put(TOKEN_PREFIX + token, payload, TOKEN_HOURS * 3600);
+  } catch (e) {}
+  try { PropertiesService.getScriptProperties().setProperty(TOKEN_PREFIX + token, payload); } catch (e) {}
+  return { token: token, exp: exp, name: String(name || ''), role: String(role || '') };
+}
+
+function readToken(token) {
+  var t = String(token || '');
+  if (!t) return null;
+  var raw = null;
+  try { raw = CacheService.getScriptCache().get(TOKEN_PREFIX + t); } catch (e) {}
+  if (!raw) { try { raw = PropertiesService.getScriptProperties().getProperty(TOKEN_PREFIX + t); } catch (e) {} }
+  if (!raw) return null;
+  var v = null;
+  try { v = JSON.parse(raw); } catch (e) { return null; }
+  if (!v || !v.exp || v.exp < new Date().getTime()) return null;
+  return v;
+}
+
+function healthLine() {
+  return 'Wasl bridge v' + VERSION + ' is running. Sign in to use it.';
+}
+
+/* the caller's identity, or a refusal */
+function requireToken(body, p) {
+  var t = (body && body.token) || (p && p.token) || '';
+  var who = readToken(t);
+  if (!who) throw new Error('unauthorized');
+  if (body) { body.__staff = who.name; body.__role = who.role; }
+  return who;
+}
+
 /* the shared password still works for a role that has no named staff yet, so
    nothing locks anybody out during the switch */
 function checkStaff(body) {
+  if (body && body.__staff !== undefined && body.__role) return true;
   var typed = body && body.pass;
   var who = staffByPass(typed);
   if (who) { body.__staff = who.name; body.__role = who.role; return true; }
@@ -307,6 +366,10 @@ function checkStaff(body) {
 /* only an administration person, or the old admin password while there are no
    named administrators yet */
 function checkAdmin(body) {
+  if (body && body.__role) {
+    if (body.__role !== 'admin') throw new Error('not-admin');
+    return true;
+  }
   var who = staffByPass(body && body.pass);
   if (who) {
     if (who.role !== 'admin') throw new Error('not-admin');
@@ -332,26 +395,35 @@ function staffNames(role) {
   };
 }
 
+/* sign in: pick your name, type the role's one password */
 function staffLogin(body) {
   var role = String(body.role || '').toLowerCase();
   var name = cleanName(body.name);
   var pass = String(body.pass == null ? '' : body.pass);
+  if (role === 'teacher' || role === 'student') {
+    /* a teacher or a student signs in with their name from the sheet */
+    var names = readNames(role);
+    var hit = '';
+    for (var n = 0; n < names.length; n++) if (normText(names[n]) === normText(name)) { hit = names[n]; break; }
+    if (!hit) throw new Error('unknown-name');
+    var made0 = saveToken(hit, role);
+    return { ok: true, version: VERSION, role: role, name: made0.name, token: made0.token, exp: made0.exp };
+  }
   if (STAFF_ROLES.indexOf(role) < 0) throw new Error('unknown role');
+  var real = role === 'admin' ? adminPass() : staffPass();
+  if (!real) throw new Error('no-password');
+  if (pass !== real) throw new Error('wrong-password');
   var rows = activeStaffForRole(role);
-  if (!rows.length) {
-    /* no named staff for this role yet: the shared password still opens it */
-    var real = role === 'admin' ? adminPass() : staffPass();
-    if (!real) throw new Error('no-password');
-    if (String(pass) !== real) throw new Error('wrong-password');
-    return { ok: true, version: VERSION, role: role, name: name || '', shared: true };
-  }
-  for (var i = 0; i < rows.length; i++) {
-    if (normText(rows[i].name) === normText(name)) {
-      if (rows[i].pass !== pass) throw new Error('wrong-password');
-      return { ok: true, version: VERSION, role: role, name: rows[i].name, shared: false };
+  if (rows.length) {
+    var found = null;
+    for (var i = 0; i < rows.length; i++) {
+      if (normText(rows[i].name) === normText(name)) { found = rows[i].name; break; }
     }
+    if (!found) throw new Error('unknown-name');
+    name = found;
   }
-  throw new Error('unknown-name');
+  var made = saveToken(name, role);
+  return { ok: true, version: VERSION, role: role, name: made.name, token: made.token, exp: made.exp };
 }
 
 /* the Team page: add, rename, deactivate or reset a staff member */
@@ -367,22 +439,18 @@ function staffSave(body) {
     var sh = staffTab();
     var rows = readStaff();
     var row = Number(body.row || 0) || 0;
-    var pass = String(body.newPass == null ? '' : body.newPass);
     var active = body.active === false || String(body.active) === 'false' ? false : true;
     if (!row) {
       for (var i = 0; i < rows.length; i++) {
         if (rows[i].role === role && normText(rows[i].name) === normText(name)) throw new Error('duplicate-name');
       }
-      if (!pass) throw new Error('missing password');
-      sh.appendRow([role, name, pass, 'نعم', nowStamp()]);
-      sh.getRange(sh.getLastRow(), 3).setNumberFormat('@');
+      sh.appendRow([role, name, active ? 'نعم' : 'لا', nowStamp()]);
       return { ok: true, version: VERSION, added: true, staff: publicStaff() };
     }
     var target = null;
     for (var j = 0; j < rows.length; j++) if (rows[j].row === row) target = rows[j];
     if (!target) throw new Error('staff not found');
-    sh.getRange(row, 1, 1, 4).setValues([[role, name, pass || target.pass, active ? 'نعم' : 'لا']]);
-    sh.getRange(row, 3).setNumberFormat('@');
+    sh.getRange(row, 1, 1, 3).setValues([[role, name, active ? 'نعم' : 'لا']]);
     return { ok: true, version: VERSION, updated: true, staff: publicStaff() };
   } finally {
     lock.releaseLock();
@@ -392,7 +460,7 @@ function staffSave(body) {
 /* the Team page's list: names and state, never the passwords */
 function publicStaff() {
   return readStaff().map(function (r) {
-    return { row: r.row, role: r.role, name: r.name, active: r.active };
+    return { row: r.row, role: r.role, name: r.name, active: r.active, added: r.added };
   });
 }
 

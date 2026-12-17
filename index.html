@@ -371,6 +371,7 @@
 
     <script src="wasl-lang.js"></script>
     <script src="wasl-session.js"></script>
+    <script src="wasl-token.js?v=1"></script>
     <script src="wasl-config.js"></script>
     <script>
     (function () {
@@ -399,8 +400,8 @@
             if (window.WASL_SESSION) return WASL_SESSION.read();
             try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; }
         }
-        function saveRole(role, pass, name) {
-            if (window.WASL_SESSION) { WASL_SESSION.save(role, pass, name); return; }
+        function saveRole(role, pass, name, token, tokenExp) {
+            if (window.WASL_SESSION) { WASL_SESSION.save(role, pass, name, token, tokenExp); return; }
         }
         function isSelf(role) { return role === 'teacher' || role === 'student'; }
         function paint() {
@@ -659,9 +660,22 @@
                     return;
                 }
                 nm = exact;
-                saveRole(role, '', nm);
-                closeModal();
-                location.href = 'hub.html';
+                var urln = (window.WASL_CONFIG || {}).SCRIPT_URL;
+                fetch(urln, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'login', role: role, name: nm })
+                })
+                    .then(function (r) { return r.json(); })
+                    .then(function (j) {
+                        if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                        saveRole(role, '', nm, j.token, j.exp);
+                        closeModal();
+                        location.href = 'hub.html';
+                    })
+                    .catch(function () {
+                        document.getElementById('role-err').textContent = L('Cannot sign in right now, try again.', 'مش قادرة أدخّلك دلوقتي، جرّبي تاني.');
+                    });
                 return;
             }
             var pass = String(typed || '').trim();
@@ -688,12 +702,12 @@
                 fetch(url0, {
                     method: 'POST',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({ action: 'staffLogin', role: role, name: found, pass: pass })
+                    body: JSON.stringify({ action: 'login', role: role, name: found, pass: pass })
                 })
                     .then(function (r) { return r.json(); })
                     .then(function (j) {
                         if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
-                        saveRole(role, pass, found);
+                        saveRole(role, pass, found, j.token, j.exp);
                         closeModal();
                         location.href = 'hub.html';
                     })
@@ -708,8 +722,8 @@
                 return;
             }
             checkRole(role, pass)
-                .then(function () {
-                    saveRole(role, pass);
+                .then(function (j) {
+                    saveRole(role, pass, pickedName, j.token, j.exp);
                     closeModal();
                     location.href = 'hub.html';
                 })

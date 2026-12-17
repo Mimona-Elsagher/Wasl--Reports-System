@@ -35,11 +35,13 @@
         return v;
     }
 
-    function save(role, pass, name) {
+    function save(role, pass, name, token, tokenExp) {
         var v = {
             role: String(role || ''),
             pass: String(pass || ''),
             name: String(name || ''),
+            token: String(token || ''),
+            tokenExp: Number(tokenExp || 0),
             exp: Date.now() + LIFE
         };
         try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {}
@@ -52,5 +54,20 @@
         return v ? Math.max(0, Math.ceil((v.exp - Date.now()) / 86400000)) : 0;
     }
 
-    window.WASL_SESSION = { read: read, save: save, clear: clear, daysLeft: daysLeft, DAYS: DAYS };
+    function token() {
+        var v = read();
+        if (!v || !v.token) return '';
+        if (v.tokenExp && Date.now() > Number(v.tokenExp)) return '';
+        return v.token;
+    }
+
+    function setToken(tok, exp) {
+        var v = read();
+        if (!v) return;
+        v.token = String(tok || '');
+        v.tokenExp = Number(exp || 0);
+        try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {}
+    }
+
+    window.WASL_SESSION = { read: read, save: save, clear: clear, daysLeft: daysLeft, DAYS: DAYS, token: token, setToken: setToken };
 })();
