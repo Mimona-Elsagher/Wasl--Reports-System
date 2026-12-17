@@ -1227,6 +1227,5 @@
   }
 
   window.WaslNames = { load: load, loadAll: loadAll, add: add, names: state };
-  window.WaslSaved = { parse: parseReport, fill: fillForm, open: openSaved, find: runFind,
-    show: function (items) { savedList = items || []; renderResults(); } };
+  window.WaslSaved = { parse: parseReport, fill: fillForm, open: openSaved, find: runFind };
 })();
