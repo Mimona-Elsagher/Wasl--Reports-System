@@ -245,25 +245,39 @@
     dd.idx = -1;
   }
 
+  var lastAdjustAt = 0;
+
+  /* The panel always drops down from the field itself. When the field sits too
+     close to the bottom of what she can see (keyboard up), the page moves the
+     field up so the list still opens below it. It never flips above the field. */
   function place(dd) {
-    var r = dd.input.getBoundingClientRect();
-    var vh = window.innerHeight || document.documentElement.clientHeight;
     var gap = 6;
     var maxH = dd.maxH || 240;
-    var below = vh - r.bottom - gap - 8;
-    var above = r.top - gap - 8;
-    var up = below < 130 && above > below;
+    var vv = window.visualViewport;
+    var visTop = vv ? vv.offsetTop : 0;
+    var visBottom = vv ? vv.offsetTop + vv.height
+                       : (window.innerHeight || document.documentElement.clientHeight);
+    var r = dd.input.getBoundingClientRect();
+    var wanted = Math.min(maxH, Math.max(96, dd.panel.scrollHeight || maxH));
+    var room = visBottom - (r.bottom + gap);
+
+    if (room < wanted && Date.now() - lastAdjustAt > 300) {
+      lastAdjustAt = Date.now();
+      try { window.scrollBy(0, wanted - room); } catch (e) {}
+      r = dd.input.getBoundingClientRect();
+      if (r.top < visTop + 8) {
+        lastAdjustAt = Date.now();
+        try { window.scrollBy(0, r.top - visTop - 8); } catch (e) {}
+        r = dd.input.getBoundingClientRect();
+      }
+      room = visBottom - (r.bottom + gap);
+    }
+
     dd.panel.style.left = Math.round(r.left) + 'px';
     dd.panel.style.width = Math.round(r.width) + 'px';
-    if (up) {
-      dd.panel.style.top = '';
-      dd.panel.style.bottom = Math.round(vh - r.top + gap) + 'px';
-      dd.panel.style.maxHeight = Math.min(maxH, Math.max(120, above)) + 'px';
-    } else {
-      dd.panel.style.bottom = '';
-      dd.panel.style.top = Math.round(r.bottom + gap) + 'px';
-      dd.panel.style.maxHeight = Math.min(maxH, Math.max(120, below)) + 'px';
-    }
+    dd.panel.style.bottom = '';
+    dd.panel.style.top = Math.round(r.bottom + gap) + 'px';
+    dd.panel.style.maxHeight = Math.min(maxH, Math.max(96, room)) + 'px';
   }
 
   function pick(dd, name) {
@@ -470,7 +484,13 @@
       + '.wasl-dd > input[readonly]{cursor:pointer}'
       + '.wasl-my-row{display:flex;gap:8px;align-items:stretch}'
       + '.wasl-my-row > .wasl-dd{flex:1 1 auto;min-width:0}'
-      + '.wasl-my-row > .wasl-dd.wasl-dd-year{flex:0 0 108px}';
+      + '.wasl-my-row > .wasl-dd.wasl-dd-year{flex:0 0 108px}'
+      /* --- iPhone zooms the whole page when a field smaller than 16px gets focus.
+             Keep every field at 16px on phone and tablet widths so it never zooms. --- */
+      + '@media (max-width:820px){'
+      + 'input.input-box,textarea.input-box,select.input-box,.wasl-dd > input,.wasl-row input{'
+      + 'font-size:16px !important;line-height:1.45}'
+      + '}';
     var st = document.createElement('style');
     st.id = 'wasl-style';
     st.textContent = css;
