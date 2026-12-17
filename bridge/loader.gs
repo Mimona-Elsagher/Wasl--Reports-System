@@ -12,9 +12,9 @@
  *      Version: New version > Deploy. The /exec URL does not change.
  */
 
-var LOADER_VERSION = 15;
+var LOADER_VERSION = 16;
 var REMOTE_URL = 'https://mimona-elsagher.github.io/Wasl--Reports-System/wasl-bridge.js';
-var CACHE_KEY = 'wasl_bridge_code_v2';
+var CACHE_KEY = 'wasl_bridge_code_v3';
 var CACHE_SECONDS = 300;
 
 function doGet(e) { return run_(false, e); }
@@ -125,7 +125,7 @@ function fallbackHandler_() {
   var HEADER = 'الاسم';
   var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة'];
   var ADDED_HEADER = 'وقت الإضافة';
-  var VERSION = 15;
+  var VERSION = 16;
 
   /* ---------------- three files instead of one ---------------- */
   /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -259,7 +259,7 @@ function fallbackHandler_() {
         sh.getRange(row, 1, 1, 4).setValues([[date, teacher, student, report]]);
         return { ok: true, kind: kind, row: row, updated: true };
       }
-      sh.appendRow([date, teacher, student, report, new Date()]);
+      sh.appendRow([date, teacher, student, report, nowStamp()]);
       var addedRow = sh.getLastRow();
       sh.getRange(addedRow, 5).setNumberFormat('yyyy-mm-dd hh:mm:ss');
       return { ok: true, kind: kind, row: addedRow, updated: false, addedAt: nowStamp() };
@@ -751,9 +751,10 @@ function fallbackHandler_() {
     if (!sh || sh.getLastRow() === 0) { prepare(out); return; }
     var last = sh.getLastRow();
     var width = Math.max(cols, sh.getLastColumn());
-    var vals = sh.getRange(1, 1, last, width).getValues();
-    /* text format has to be on the cells BEFORE the values land, otherwise Sheets
-       turns a date-looking string into a real date and the copy stops matching */
+    /* getDisplayValues: every cell comes back exactly as it reads on screen, so a
+       date stored as text stays that text instead of becoming a Date object.
+       The plain-text format goes on the target cells BEFORE the write. */
+    var vals = sh.getRange(1, 1, last, width).getDisplayValues();
     var target = out.getRange(1, 1, vals.length, width);
     target.setNumberFormat('@');
     target.setValues(vals);
@@ -776,8 +777,8 @@ function fallbackHandler_() {
     var mismatch = '';
     if (ok && a.getLastRow() > 0) {
       var width = Math.max(a.getLastColumn(), 1);
-      var va = a.getRange(1, 1, a.getLastRow(), width).getValues();
-      var vb = b.getRange(1, 1, a.getLastRow(), width).getValues();
+      var va = a.getRange(1, 1, a.getLastRow(), width).getDisplayValues();
+      var vb = b.getRange(1, 1, a.getLastRow(), width).getDisplayValues();
       for (var i = 0; i < va.length && ok; i++) {
         for (var j = 0; j < width; j++) {
           if (cellText(va[i][j]) !== cellText(vb[i][j])) {
