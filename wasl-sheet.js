@@ -1439,6 +1439,9 @@
       (tw || teacherEl).style.display = 'none';
     }
     if (namesBox) namesBox.style.gridTemplateColumns = '1fr';
+    /* a teacher types a letter first to see students; staff open the whole list on tap */
+    var sIn = document.getElementById('wr-student');
+    if (sIn && sIn.__waslDD) sIn.__waslDD.noFilter = ROLE.role !== 'teacher';
     /* the teacher's own name is their identity: it is already known, so it is filled and locked */
     var formTeacher = document.getElementById('teacher-name');
     if (formTeacher && roleName()) {
@@ -1672,13 +1675,16 @@
       /* a teacher narrows their own reports by student on both pages */
 
     }
+    var dateArg = daily
+      ? [pick.year, pick.month, pick.day].filter(function (x) { return !!x; }).join('-')
+      : txt('wr-date');
     body.innerHTML = '<p class="wr-msg">' + T2('بيدوّر...', 'Searching...') + '</p>';
     bridgeFind({
       student: student,
       teacher: teacher,
       exactStudent: exactStudent,
       exactTeacher: exactTeacher,
-      date: daily ? (pick.year || '') : txt('wr-date')
+      date: dateArg
     })
       .then(function (list) {
         list = list || [];
