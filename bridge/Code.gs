@@ -16,7 +16,7 @@ var SHEET_ID = '1IzDsDzX43tLz3dqsP8jl1cmuNWedZ6juCsKnWTZcUoU';
 var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'Monthly' };
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير'];
-var VERSION = 6;
+var VERSION = 7;
 
 function doGet(e) {
   var p = (e && e.parameter) || {};
@@ -298,14 +298,19 @@ function findReports(kind, p) {
   if (last < 2) return [];
   var values = sh.getRange(2, 1, last - 1, 4).getValues();
   var qs = normText(p.student), qt = normText(p.teacher), qd = normDate(p.date);
+  var exact = String(p.exact || '') === 'true' || p.exact === true;
   var out = [];
   for (var i = 0; i < values.length; i++) {
     var r = values[i];
     var d = normDate(r[0]), t = String(r[1] || '').trim(), s = String(r[2] || '').trim();
     var rep = String(r[3] || '');
     if (!s && !rep) continue;
-    if (qs && normText(s).indexOf(qs) < 0) continue;
-    if (qt && normText(t).indexOf(qt) < 0) continue;
+    if (qs) {
+      if (exact ? normText(s) !== qs : normText(s).indexOf(qs) < 0) continue;
+    }
+    if (qt) {
+      if (exact ? normText(t) !== qt : normText(t).indexOf(qt) < 0) continue;
+    }
     if (qd && d.indexOf(qd) !== 0 && qd.indexOf(d) !== 0) continue;
     out.push({ row: i + 2, date: d, teacher: t, student: s, report: rep });
   }

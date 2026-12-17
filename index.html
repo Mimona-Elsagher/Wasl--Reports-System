@@ -302,9 +302,10 @@
         function readRole() {
             try { return JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) { return null; }
         }
-        function saveRole(role, pass) {
-            try { sessionStorage.setItem(KEY, JSON.stringify({ role: role, pass: pass || '' })); } catch (e) {}
+        function saveRole(role, pass, name) {
+            try { sessionStorage.setItem(KEY, JSON.stringify({ role: role, pass: pass || '', name: name || '' })); } catch (e) {}
         }
+        function isSelf(role) { return role === 'teacher' || role === 'student'; }
         function paint() {
             var cur = readRole();
             var btns = document.querySelectorAll('#role-grid .role-btn');
@@ -312,7 +313,7 @@
                 btns[i].classList.toggle('current', !!(cur && cur.role === btns[i].getAttribute('data-role')));
             }
             document.getElementById('role-note').textContent = cur
-                ? 'Signed in as: ' + (LABEL[cur.role] || cur.role)
+                ? 'Signed in as: ' + (cur.name ? cur.name + ' (' + (LABEL[cur.role] || cur.role) + ')' : (LABEL[cur.role] || cur.role))
                 : 'Choose a role first to open the reports';
         }
         function checkRole(role, pass) {
@@ -332,31 +333,38 @@
         function openModal(role) {
             pending = role;
             var staff = role === 'support' || role === 'supervision';
+            var box = document.getElementById('role-pass');
             document.getElementById('role-title').textContent = 'دخول ' + LABEL[role];
-            document.getElementById('role-msg').textContent = staff
-                ? 'الدعم الفني والإشراف ليهم نفس كلمة السر.'
-                : 'كلمة سر الإدارة.';
-            document.getElementById('role-pass').value = '';
+            if (isSelf(role)) {
+                box.type = 'text';
+                box.value = '';
+                box.placeholder = 'اسمك / Your name';
+                document.getElementById('role-msg').textContent = role === 'student'
+                    ? 'اكتبي اسمك زي ما هو في قائمة الطلاب في الشيت.'
+                    : 'اكتب اسمك زي ما هو في قائمة المعلمين في الشيت.';
+            } else {
+                box.type = 'password';
+                box.value = '';
+                box.placeholder = 'كلمة السر / Password';
+                document.getElementById('role-msg').textContent = staff
+                    ? 'الدعم الفني والإشراف ليهم نفس كلمة السر.'
+                    : 'كلمة سر الإدارة.';
+            }
             document.getElementById('role-err').textContent = '';
             document.getElementById('role-modal').classList.add('open');
             setTimeout(function () {
-                try { document.getElementById('role-pass').focus(); } catch (e) {}
+                try { box.focus(); } catch (e) {}
             }, 60);
         }
         function closeModal() {
             document.getElementById('role-modal').classList.remove('open');
             pending = null;
         }
-        function go(role) {
-            saveRole(role, '');
-            location.href = 'daily-report.html';
-        }
         document.getElementById('role-grid').addEventListener('click', function (e) {
             var b = e.target.closest ? e.target.closest('.role-btn') : null;
             if (!b) return;
             var role = b.getAttribute('data-role');
-            if (NEEDS_PASS[role]) openModal(role);
-            else go(role);
+            openModal(role);
         });
         document.getElementById('role-cancel').addEventListener('click', closeModal);
         document.getElementById('role-modal').addEventListener('click', function (e) {
@@ -364,8 +372,20 @@
         });
         document.getElementById('role-go').addEventListener('click', function () {
             var role = pending;
-            var pass = document.getElementById('role-pass').value;
+            var typed = document.getElementById('role-pass').value;
             if (!role) return;
+            if (isSelf(role)) {
+                var nm = String(typed || '').trim().replace(/\s+/g, ' ');
+                if (!nm) {
+                    document.getElementById('role-err').textContent = 'اكتبي الاسم.';
+                    return;
+                }
+                saveRole(role, '', nm);
+                closeModal();
+                location.href = 'daily-report.html';
+                return;
+            }
+            var pass = typed;
             if (!pass) {
                 document.getElementById('role-err').textContent = 'اكتبي كلمة السر.';
                 return;

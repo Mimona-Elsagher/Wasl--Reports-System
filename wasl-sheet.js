@@ -22,9 +22,9 @@
   var ROLE = (function () {
     try {
       var r = JSON.parse(sessionStorage.getItem('wasl_role_v1') || 'null');
-      if (r && r.role) return { role: String(r.role), pass: String(r.pass || '') };
+      if (r && r.role) return { role: String(r.role), pass: String(r.pass || ''), name: String(r.name || '') };
     } catch (e) {}
-    return { role: 'guest', pass: '' };
+    return { role: 'guest', pass: '', name: '' };
   })();
 
   function isStaff() { return ROLE.role === 'admin' || ROLE.role === 'support' || ROLE.role === 'supervision'; }
@@ -34,6 +34,9 @@
   function canDeleteReports() { return isStaff(); }
   function canManageNames() { return isStaff(); }
   function rolePass() { return ROLE.pass; }
+  function roleName() { return String(ROLE.name || '').trim(); }
+  /* a student or a teacher is locked to the one name typed at the door */
+  function isSelfOnly() { return ROLE.role === 'student' || ROLE.role === 'teacher'; }
 
   function isAr() {
     var lbl = document.getElementById('lbl-teacher') || document.getElementById('lbl-student');
@@ -1193,7 +1196,8 @@
 
   function bridgeFind(q) {
     if (!CFG.SCRIPT_URL) return Promise.reject(new Error('no-script'));
-    return fetch(bridgeUrl('find', { kind: KIND, student: q.student, teacher: q.teacher, date: q.date }),
+    return fetch(bridgeUrl('find', { kind: KIND, student: q.student, teacher: q.teacher, date: q.date,
+                                     exact: q.exact ? 'true' : '' }),
       { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('script ' + r.status); return r.json(); })
       .then(function (j) {
@@ -1315,6 +1319,14 @@
       var el = document.getElementById(id);
       if (el) el.addEventListener('change', function () { fillDateOptions(lastDailyList, true); runFind(); });
     });
+    if (isSelfOnly()) {
+      ['wr-student', 'wr-teacher'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        var wrap = el.closest ? el.closest('.wasl-dd') : null;
+        (wrap || el).style.display = 'none';
+      });
+    }
     var allBtn = document.getElementById('wr-all');
     var multiBtn = document.getElementById('wr-multi');
     if (!canUseAdminViews()) {
@@ -1541,6 +1553,9 @@
     var pick = daily ? dailyPick() : null;
     var student = txt('wr-student');
     var teacher = txt('wr-teacher');
+    var exact = false;
+    if (ROLE.role === 'student') { student = roleName(); teacher = ''; exact = true; }
+    else if (ROLE.role === 'teacher') { teacher = roleName(); student = ''; exact = true; }
     var hasName = !!(student || teacher);
     var hasDate = daily ? !!(pick.year || pick.month || pick.day) : !!txt('wr-date');
     if (!hasName && (REQUIRE_NAME || !hasDate)) {
@@ -1553,6 +1568,7 @@
     bridgeFind({
       student: student,
       teacher: teacher,
+      exact: exact,
       date: daily ? (pick.year || '') : txt('wr-date')
     })
       .then(function (list) {
@@ -1909,6 +1925,10 @@
     watchReset();
     markSpreadPages();
     loadAll();
+    /* a student has nothing to write: their reports are the first screen */
+    if (ROLE.role === 'student') {
+      setTimeout(function () { try { openSaved(); } catch (e) {} }, 700);
+    }
   }
 
   if (document.readyState === 'loading') {
