@@ -673,7 +673,15 @@
                         closeModal();
                         location.href = 'hub.html';
                     })
-                    .catch(function () {
+                    .catch(function (err) {
+                        var m = err && err.message;
+                        if (m === 'unknown action') {
+                            /* the bridge is still the older one: the name alone opens the app */
+                            saveRole(role, '', nm);
+                            closeModal();
+                            location.href = 'hub.html';
+                            return;
+                        }
                         document.getElementById('role-err').textContent = L('Cannot sign in right now, try again.', 'مش قادرة أدخّلك دلوقتي، جرّبي تاني.');
                     });
                 return;
@@ -713,6 +721,12 @@
                     })
                     .catch(function (err) {
                         var m = err && err.message;
+                        if (m === 'unknown action') {
+                            checkRole(role, pass)
+                                .then(function (j) { saveRole(role, pass, found, j.token, j.exp); closeModal(); location.href = 'hub.html'; })
+                                ['catch'](function (e2) { document.getElementById('role-err').textContent = (e2 && e2.message === 'wrong-password') ? L('Wrong password.', 'كلمة السر غلط.') : L('Cannot check right now, try again.', 'مش قادرة أتحقق دلوقتي، جرّبي تاني.'); });
+                            return;
+                        }
                         document.getElementById('role-err').textContent = (m === 'wrong-password')
                             ? L('Wrong password.', 'كلمة السر غلط.')
                             : (m === 'no-password'
