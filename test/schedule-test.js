@@ -161,11 +161,11 @@ const base = { student: 'Haroun Alqirsh', teacher: 'Menna Nour', days: '0,2', ti
   ok('supervision cannot add a schedule', err(() => ctx.scheduleSave(Object.assign({ __role: 'supervision' }, base, { days: '3' }))) === 'not-admin');
 
   /* a teacher reads only their own, a student only theirs */
-  const t = ctx.scheduleList({ __role: 'teacher', name: 'Menna Nour' });
+  const t = ctx.scheduleList({ __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour' });
   ok('a teacher sees their own schedules', t.schedules.length === 2 && t.schedules.every(s => s.teacher === 'Menna Nour'));
-  const t2 = ctx.scheduleList({ __role: 'teacher', name: 'Aziza Elnelly' });
+  const t2 = ctx.scheduleList({ __role: 'teacher', __staff: 'Aziza Elnelly', name: 'Aziza Elnelly' });
   ok('another teacher sees none of them', t2.schedules.length === 0);
-  const st = ctx.scheduleList({ __role: 'student', name: 'Haroun Alqirsh' });
+  const st = ctx.scheduleList({ __role: 'student', __staff: 'Haroun Alqirsh', name: 'Haroun Alqirsh' });
   ok('a student sees their own schedules', st.schedules.length === 2 && st.schedules.every(s => s.student === 'Haroun Alqirsh'));
 
   /* the sheet really holds the columns, in order */

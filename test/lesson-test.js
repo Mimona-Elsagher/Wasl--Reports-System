@@ -180,29 +180,29 @@ function fixture() {
 
   /* a teacher marks their own lesson, once */
   const today = lessons.filter(l => l.date === daysAgo(0))[0];
-  const marked = ctx.lessonMark({ __role: 'teacher', name: 'Menna Nour', lesson_id: today.lesson_id, status: 'done' });
+  const marked = ctx.lessonMark({ __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour', lesson_id: today.lesson_id, status: 'done' });
   ok('a teacher marks their own lesson', marked.ok === true && marked.status === 'done');
-  ok('the mark cannot be changed by the teacher', err(() => ctx.lessonMark({ __role: 'teacher', name: 'Menna Nour', lesson_id: today.lesson_id, status: 'absent' })) === 'already-marked');
-  ok('another teacher cannot mark it', err(() => ctx.lessonMark({ __role: 'teacher', name: 'Aziza Elnelly', lesson_id: lessons[1].lesson_id, status: 'done' })) === 'not-your-lesson');
+  ok('the mark cannot be changed by the teacher', err(() => ctx.lessonMark({ __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour', lesson_id: today.lesson_id, status: 'absent' })) === 'already-marked');
+  ok('another teacher cannot mark it', err(() => ctx.lessonMark({ __role: 'teacher', __staff: 'Aziza Elnelly', name: 'Aziza Elnelly', lesson_id: lessons[1].lesson_id, status: 'done' })) === 'not-your-lesson');
   ok('support cannot mark a lesson', err(() => ctx.lessonMark({ __role: 'support', lesson_id: lessons[1].lesson_id, status: 'done' })) === 'not-admin');
-  ok('a made up status is refused', err(() => ctx.lessonMark({ __role: 'teacher', name: 'Menna Nour', lesson_id: lessons[1].lesson_id, status: 'maybe' })) === 'bad status');
+  ok('a made up status is refused', err(() => ctx.lessonMark({ __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour', lesson_id: lessons[1].lesson_id, status: 'maybe' })) === 'bad status');
 
   /* administration may correct a recorded lesson; support may not */
   const fixed = ctx.lessonEdit(Object.assign({}, admin, { lesson_id: today.lesson_id, status: 'absent' }));
   ok('administration can correct a recorded lesson', fixed.ok === true);
   ok('support cannot', err(() => ctx.lessonEdit({ __role: 'support', lesson_id: today.lesson_id, status: 'done' })) === 'not-admin');
-  ok('a teacher cannot', err(() => ctx.lessonEdit({ __role: 'teacher', name: 'Menna Nour', lesson_id: today.lesson_id, status: 'done' })) === 'not-admin');
+  ok('a teacher cannot', err(() => ctx.lessonEdit({ __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour', lesson_id: today.lesson_id, status: 'done' })) === 'not-admin');
 
   /* money: done needs a report, absent counts, apologized does not */
   const sum1 = ctx.lessonSummary(admin).summary;
   ok('an absent lesson is paid without a report', sum1.paid === 1 && sum1.absent === 1, JSON.stringify(sum1));
   const second = lessons.filter(l => l.status === '')[0];
-  ctx.lessonMark({ __role: 'teacher', name: 'Menna Nour', lesson_id: second.lesson_id, status: 'done' });
+  ctx.lessonMark({ __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour', lesson_id: second.lesson_id, status: 'done' });
   const sum2 = ctx.lessonSummary(admin).summary;
   ok('a done lesson with no report is not paid yet', sum2.unpaid_done === 1 && sum2.paid === 1, JSON.stringify(sum2));
 
   /* the report that makes it count */
-  ctx.saveReport({ __role: 'teacher', name: 'Menna Nour', kind: 'daily', date: second.date, teacher: second.teacher, student: second.student, report: 'a real report', lesson_id: second.lesson_id });
+  ctx.saveReport({ __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour', kind: 'daily', date: second.date, teacher: second.teacher, student: second.student, report: 'a real report', lesson_id: second.lesson_id });
   const sum3 = ctx.lessonSummary(admin).summary;
   ok('the same lesson is paid once its report is saved', sum3.paid === 2 && sum3.unpaid_done === 0, JSON.stringify(sum3));
   ok('the paid minutes add up', sum3.paid_minutes === 90, String(sum3.paid_minutes));
@@ -212,22 +212,22 @@ function fixture() {
   ok('the report carries the lesson id', !!reportRow && reportRow.lesson_id === second.lesson_id);
 
   /* who sees what */
-  const mine = ctx.lessonList({ __role: 'teacher', name: 'Menna Nour' }).lessons;
+  const mine = ctx.lessonList({ __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour' }).lessons;
   ok('a teacher sees their own lessons', mine.length > 0 && mine.every(l => l.teacher === 'Menna Nour'));
-  ok('another teacher sees none', ctx.lessonList({ __role: 'teacher', name: 'Nobody Else' }).lessons.length === 0);
-  const stud = ctx.lessonList({ __role: 'student', name: 'Haroun Alqirsh' }).lessons;
+  ok('another teacher sees none', ctx.lessonList({ __role: 'teacher', __staff: 'Nobody Else', name: 'Nobody Else' }).lessons.length === 0);
+  const stud = ctx.lessonList({ __role: 'student', __staff: 'Haroun Alqirsh', name: 'Haroun Alqirsh' }).lessons;
   ok('a student sees their own lessons', stud.length > 0 && stud.every(l => l.student === 'Haroun Alqirsh'));
   ok('a stranger cannot list lessons', err(() => ctx.lessonList({ __role: 'guest' })) === 'not-admin');
 
   /* the teacher's own students: a list to pick from, not typing */
-  const my = ctx.myStudents({ __role: 'teacher', name: 'Menna Nour' });
+  const my = ctx.myStudents({ __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour' });
   ok('a teacher gets the students of their own schedules', my.ok && my.students.indexOf('Haroun Alqirsh') > -1, JSON.stringify(my.students));
-  ok('a teacher with no schedule gets an empty list', ctx.myStudents({ __role: 'teacher', name: 'Nobody Else' }).students.length === 0);
+  ok('a teacher with no schedule gets an empty list', ctx.myStudents({ __role: 'teacher', __staff: 'Nobody Else', name: 'Nobody Else' }).students.length === 0);
 
   /* one lesson, for the report form opened from a lesson card */
-  const one = ctx.lessonGet({ __role: 'teacher', name: 'Menna Nour', lesson_id: second.lesson_id });
+  const one = ctx.lessonGet({ __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour', lesson_id: second.lesson_id });
   ok('the lesson opens for its own teacher', one.ok && one.lesson.lesson_id === second.lesson_id);
-  ok('another teacher cannot open it', err(() => ctx.lessonGet({ __role: 'teacher', name: 'Nobody Else', lesson_id: second.lesson_id })) === 'not-admin');
+  ok('another teacher cannot open it', err(() => ctx.lessonGet({ __role: 'teacher', __staff: 'Nobody Else', name: 'Nobody Else', lesson_id: second.lesson_id })) === 'not-admin');
 
   /* there is no interval any more: every schedule is weekly from its start to its end */
   const { ctx: ctx2 } = fixture();
@@ -279,9 +279,9 @@ function fixture() {
     /* one future lesson the teacher marked, one future lesson with a report */
     const future = before.filter(l => l.date > daysAgo(0)).sort((a, b) => (a.date < b.date ? -1 : 1));
     const markedLesson = future[0];
-    ctx4.lessonMark({ __role: 'teacher', name: 'Menna Nour', lesson_id: markedLesson.lesson_id, status: 'absent' });
+    ctx4.lessonMark({ __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour', lesson_id: markedLesson.lesson_id, status: 'absent' });
     const reportDay = future[1];
-    ctx4.saveReport({ __role: 'teacher', name: 'Menna Nour', kind: 'daily', date: reportDay.date,
+    ctx4.saveReport({ __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour', kind: 'daily', date: reportDay.date,
                       teacher: 'Menna Nour', student: 'Haroun Alqirsh', report: 'a real report', lesson_id: reportDay.lesson_id });
 
     /* she edits it: different days and time, and it now runs much longer */
@@ -328,14 +328,14 @@ function fixture() {
        err(() => ctx5.lessonAdd({ __role: 'admin', date: daysAhead(2), time: '11:00', length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh' })) === 'duplicate-lesson');
 
     /* the ordinary one-off: marked done, report saved, it pays */
-    ctx5.lessonMark({ __role: 'teacher', name: 'Menna Nour', lesson_id: one.lesson_id, status: 'done' });
-    ctx5.saveReport({ __role: 'teacher', name: 'Menna Nour', kind: 'daily', date: daysAhead(2), teacher: 'Menna Nour', student: 'Haroun Alqirsh', report: 'a real report', lesson_id: one.lesson_id });
+    ctx5.lessonMark({ __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour', lesson_id: one.lesson_id, status: 'done' });
+    ctx5.saveReport({ __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour', kind: 'daily', date: daysAhead(2), teacher: 'Menna Nour', student: 'Haroun Alqirsh', report: 'a real report', lesson_id: one.lesson_id });
     const afterOne = ctx5.lessonSummary(A).summary;
     ok('an ordinary one-off lesson pays once its report is saved', afterOne.paid === 1 && afterOne.paid_minutes === 60, JSON.stringify(afterOne));
 
     /* the trial: done and with a report, and still nothing */
-    ctx5.lessonMark({ __role: 'teacher', name: 'Menna Nour', lesson_id: trial.lesson_id, status: 'done' });
-    ctx5.saveReport({ __role: 'teacher', name: 'Menna Nour', kind: 'daily', date: daysAhead(2), teacher: 'Menna Nour', student: 'Muhammad Abdullah', report: 'a real report', lesson_id: trial.lesson_id });
+    ctx5.lessonMark({ __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour', lesson_id: trial.lesson_id, status: 'done' });
+    ctx5.saveReport({ __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour', kind: 'daily', date: daysAhead(2), teacher: 'Menna Nour', student: 'Muhammad Abdullah', report: 'a real report', lesson_id: trial.lesson_id });
     const afterTrial = ctx5.lessonSummary(A).summary;
     ok('a trial marked done with a report adds nothing to the money',
        afterTrial.paid === 1 && afterTrial.paid_minutes === 60, JSON.stringify(afterTrial));
@@ -345,7 +345,7 @@ function fixture() {
     const trial2 = ctx5.lessonAdd(Object.assign({ __role: 'admin' }, {
       date: daysAhead(4), time: '09:00', length: 45, teacher: 'Menna Nour', student: 'Haroun Alqirsh', trial: true
     }));
-    ctx5.lessonMark({ __role: 'teacher', name: 'Menna Nour', lesson_id: trial2.lesson_id, status: 'absent' });
+    ctx5.lessonMark({ __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour', lesson_id: trial2.lesson_id, status: 'absent' });
     const afterAbsent = ctx5.lessonSummary(A).summary;
     ok('an absent trial adds nothing to the money', afterAbsent.paid === 1 && afterAbsent.paid_minutes === 60, JSON.stringify(afterAbsent));
   }
@@ -354,7 +354,7 @@ function fixture() {
   {
     const { ctx: ctx6 } = fixture();
     const A = { __role: 'admin' };
-    const T = { __role: 'teacher', name: 'Menna Nour' };
+    const T = { __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour' };
 
     ctx6.rateSet(Object.assign({ __role: 'admin' }, { teacher: 'Menna Nour', rate: 100, from_date: '2026-01-01' }));
     ctx6.rateSet(Object.assign({ __role: 'admin' }, { teacher: 'Menna Nour', rate: 150, from_date: '2026-12-01' }));
@@ -397,7 +397,7 @@ function fixture() {
     ok('supervision never gets a status', sup.every(l => l.status === undefined && l.has_report === undefined && l.marked_by === undefined));
     ok('supervision cannot ask for the money total',
        err(() => ctx6.lessonSummary({ __role: 'supervision' })) === 'not-admin');
-    const stud = ctx6.lessonList({ __role: 'student', name: 'Haroun Alqirsh' }).lessons;
+    const stud = ctx6.lessonList({ __role: 'student', __staff: 'Haroun Alqirsh', name: 'Haroun Alqirsh' }).lessons;
     ok('a student gets his lessons without a status', stud.length > 0 && stud.every(l => l.status === undefined));
     ok('a teacher still gets the status of his own', ctx6.lessonList(T).lessons.every(l => 'status' in l));
   }
@@ -454,7 +454,7 @@ function fixture() {
     ok('support can set a place too',
        ctx8.zoneSet({ __role: 'support', name: 'Salem KSA', role: 'student', zone: 'Asia/Qatar' }).ok === true);
     ok('a teacher cannot set a place',
-       err(() => ctx8.zoneSet({ __role: 'teacher', name: 'Salem KSA', role: 'student', zone: 'Asia/Qatar' })) === 'not-admin');
+       err(() => ctx8.zoneSet({ __role: 'teacher', __staff: 'Salem KSA', name: 'Salem KSA', role: 'student', zone: 'Asia/Qatar' })) === 'not-admin');
 
     /* the age sits beside the name too */
     ok('an age can be saved with the person',
@@ -479,7 +479,7 @@ function fixture() {
   {
     const { ctx: ctx9 } = fixture();
     const A = { __role: 'admin' };
-    const T = { __role: 'teacher', name: 'Menna Nour' };
+    const T = { __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour' };
 
     /* an Arab student and a foreign one */
     ctx9.addName({ __role: 'admin', kind: 'student', name: 'Arab Student', zone: 'Africa/Cairo', lang: 'ar' });
@@ -517,7 +517,7 @@ function fixture() {
     ctx9.rateSet({ __role: 'admin', teacher: 'Aziza Elnelly', rate: 90, from_date: '2026-01-01', lang: 'ar' });
     const az = (date, time, student) => {
       const r = ctx9.lessonAdd({ __role: 'admin', date: date, time: time, length: 60, teacher: 'Aziza Elnelly', student: student });
-      ctx9.lessonMark({ __role: 'teacher', name: 'Aziza Elnelly', lesson_id: r.lesson_id, status: 'absent' });
+      ctx9.lessonMark({ __role: 'teacher', __staff: 'Aziza Elnelly', name: 'Aziza Elnelly', lesson_id: r.lesson_id, status: 'absent' });
     };
     az('2026-12-04', '11:00', 'Arab Student');
     az('2026-12-05', '11:00', 'Foreign Student');
