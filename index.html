@@ -213,7 +213,7 @@
             border: 1px solid #e2d6bd;
             border-radius: 12px;
             background: #fffdf8;
-            max-height: 220px;   /* about five rows, then it scrolls inside */
+            max-height: 136px;   /* three rows, then it scrolls inside */
             overflow-y: auto;
             -webkit-overflow-scrolling: touch;
             overscroll-behavior: contain;
@@ -574,7 +574,7 @@
             var view = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
             var top = box.getBoundingClientRect().top;
             var room = view - top - 16;
-            var cap = Math.min(220, Math.max(88, room));
+            var cap = Math.min(136, Math.max(88, room));
             box.style.maxHeight = Math.round(cap) + 'px';
         }
         if (window.visualViewport) {
