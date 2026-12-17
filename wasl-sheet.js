@@ -1235,6 +1235,9 @@
     editingRow = item.row || 0;
     editingKeys = { date: item.date, teacher: item.teacher, student: item.student };
     closeSaved();
+    /* the list steps aside: the form is the view again, on its first step */
+    document.body.classList.remove('wasl-saved-view');
+    if (window.WASL_VIEW) WASL_VIEW.replace('step:1');
     try { if (typeof goToPage === 'function') goToPage(1); } catch (e) {}
     toast(ok ? T2('التقرير اتفتح في النموذج. عدّلي اللي تحبيه وبعدها اضغطي حفظ.',
                   'The report is back in the form. Change anything, then save.')
@@ -1463,9 +1466,12 @@
     syncSavedVisibility();
   }
 
-  /* the saved reports are their own page: the report form is put away while it is open */
-  function openSavedView() {
-    document.body.classList.add('wasl-saved-view');
+  /* the saved reports are their own page: the report form is put away while it is open.
+     It is one history entry of its own, so Back closes it and returns to the form. */
+  function showSavedView() {
+    if (!document.body.classList.contains('wasl-saved-view')) {
+      document.body.classList.add('wasl-saved-view');
+    }
     /* the page's own language lands after boot: paint the bottom nav once it is on screen */
     refreshSavedLabels();
     setTimeout(refreshSavedLabels, 400);
@@ -1474,12 +1480,28 @@
     if (window.scrollTo) { try { window.scrollTo(0, 0); } catch (e) {} }
   }
 
+  function hideSavedView() {
+    try {
+      closeShareMenu();
+      document.body.classList.remove('wasl-saved-view');
+      if (openDD) closeDropdown(openDD);
+      var shell = document.querySelector('.app-shell') || document.body;
+      if (shell && shell.scrollIntoView) { try { shell.scrollIntoView({ block: 'start' }); } catch (e) {} }
+    } catch (e) {}
+  }
+
+  function openSavedView(asBase) {
+    if (window.WASL_VIEW) {
+      if (asBase) { hideSavedView(); WASL_VIEW.replace('saved'); return; }
+      WASL_VIEW.open('saved');
+      return;
+    }
+    showSavedView();
+  }
+
   function closeSavedView() {
-    closeShareMenu();
-    document.body.classList.remove('wasl-saved-view');
-    if (openDD) closeDropdown(openDD);
-    var shell = document.querySelector('.app-shell') || document.body;
-    if (shell && shell.scrollIntoView) { try { shell.scrollIntoView({ block: 'start' }); } catch (e) {} }
+    if (window.WASL_VIEW && WASL_VIEW.current() === 'saved') { WASL_VIEW.close(); return; }
+    hideSavedView();
   }
 
   function syncSavedVisibility() {
@@ -2302,7 +2324,14 @@
     markSpreadPages();
     if (ROLE.role === 'student') document.body.classList.add('wasl-student');
     runFind();
-    if (ROLE.role === 'student') openSavedView();
+    /* the saved list is its own view: Back steps out of it, it never leaves the page */
+    if (window.WASL_VIEW) {
+      WASL_VIEW.on(function (name) {
+        if (name === 'saved') showSavedView();
+        else hideSavedView();
+      });
+    }
+    if (ROLE.role === 'student') openSavedView(true);
     loadAll().then(function () {
       var si = document.getElementById('wr-student');
       var ti = document.getElementById('wr-teacher');

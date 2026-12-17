@@ -111,7 +111,7 @@
     </div>
 
     <script src="wasl-lang.js"></script>
-    <script src="wasl-nav.js?v=6"></script>
+    <script src="wasl-nav.js?v=7"></script>
     <script src="wasl-session.js?v=2"></script>
     <script src="wasl-token.js?v=1"></script>
     <script src="wasl-config.js"></script>
@@ -258,7 +258,7 @@
             if (e.key === 'Enter') { e.preventDefault(); addName(); }
         });
 
-        document.getElementById('back').addEventListener('click', function () { if (history.length > 1) history.back(); else location.href = 'hub.html'; });
+        document.getElementById('back').addEventListener('click', function () { if (history.length > 1) history.back(); });
         document.getElementById('back-list').addEventListener('click', function () { location.href = 'hub.html'; });
         document.getElementById('lang-btn').addEventListener('click', function () {
             if (window.WASL_LANG) WASL_LANG.toggle();

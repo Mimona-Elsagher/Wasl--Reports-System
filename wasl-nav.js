@@ -1,8 +1,16 @@
 /* Two controls, every page: Home fixed at the top-left, and one in-page Back pill
-   inside the page header, opposite the language button. Back is one history step. */
+   inside the page header, opposite the language button. Back is one history step.
+
+   A view that opens inside a page (a report step, the saved reports page) is a
+   history entry of its own, so one press walks exactly one view back and never
+   leaves the page early. A page opened with nothing behind it stays put. */
 (function () {
     function onRolePage() {
         return /index\.html$/.test(location.pathname) || /\/$/.test(location.pathname);
+    }
+    /* the hub is the top of a role's area, so it carries no Back pill at all */
+    function noBackPill() {
+        return /hub\.html$/.test(location.pathname);
     }
     function css() {
         if (document.getElementById('wasl-nav-css')) return;
@@ -23,16 +31,54 @@
             + 'html.wasl-dark .wasl-back-pill{background:#2a231a;color:#e9d9b6;border-color:#54452f}';
         document.head.appendChild(st);
     }
+
     /* exactly one history entry back, and never a routed destination */
     function goBack() {
-        if (history.length > 1) { history.back(); return; }
-        var ref = document.referrer || '';
-        if (ref && ref.indexOf(location.origin) === 0) {
-            var here = location.pathname + location.search;
-            if (ref.replace(location.origin, '') !== here) { location.replace(ref); return; }
-        }
+        if (history.length > 1) history.back();
         /* nothing behind this page: stay where you are */
     }
+
+    /* ---- views inside a page ---- */
+    var listeners = [];
+    var current = null;
+    function viewOf(state) { return (state && state.waslView) || null; }
+    function apply(name) {
+        current = name || null;
+        for (var i = 0; i < listeners.length; i++) {
+            try { listeners[i](current); } catch (e) {}
+        }
+    }
+    var VIEW = {
+        /* a view opened on top of this one: one new history entry */
+        open: function (name) {
+            name = String(name || '');
+            if (!name || name === current) return;
+            try { history.pushState({ waslView: name }, '', location.href); } catch (e) {}
+            apply(name);
+        },
+        /* the same entry now holds another view (no new entry) */
+        replace: function (name) {
+            name = String(name || '');
+            try { history.replaceState(name ? { waslView: name } : null, '', location.href); } catch (e) {}
+            apply(name);
+        },
+        /* this view closed by its own button: drop its entry */
+        close: function () {
+            if (viewOf(history.state)) { history.back(); return; }
+            apply(null);
+        },
+        /* back to the page itself, its first view */
+        base: function () { VIEW.replace(null); },
+        current: function () { return current; },
+        on: function (fn) {
+            if (typeof fn !== 'function') return;
+            listeners.push(fn);
+            try { fn(current); } catch (e) {}
+        }
+    };
+    window.WASL_VIEW = VIEW;
+    window.addEventListener('popstate', function (e) { apply(viewOf(e.state)); });
+
     function build() {
         if (onRolePage()) return;
         css();
@@ -54,6 +100,12 @@
             });
             var pad = parseFloat(getComputedStyle(document.body).paddingTop) || 0;
             if (pad < 50) document.body.style.paddingTop = '50px';
+        }
+
+        if (noBackPill()) {
+            var old = document.getElementById('back');
+            if (old) old.style.display = 'none';
+            return;
         }
 
         /* 2. One Back pill inside the page header. Pages that already have one keep it. */
