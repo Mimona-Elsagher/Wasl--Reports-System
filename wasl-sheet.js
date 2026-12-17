@@ -193,6 +193,8 @@
     panel.addEventListener('click', function (e) {
       e.preventDefault();
       e.stopPropagation();
+      // The page may have just moved the field up; the tap that moved it must not pick a name.
+      if (Date.now() - lastAdjustAt < 400) return;
       var t = e.target;
       while (t && t !== panel && !t.getAttribute('data-name')) t = t.parentNode;
       if (t && t !== panel) pick(dd, t.getAttribute('data-name'));
@@ -403,6 +405,8 @@
 
   document.addEventListener('click', function (e) {
     if (!openDD) return;
+    // Right after the page moved the field into view, the click that arrived is that same tap.
+    if (Date.now() - lastAdjustAt < 400) return;
     var t = e.target;
     if (openDD.wrap.contains(t) || openDD.panel.contains(t)) return;
     closeDropdown(openDD);
