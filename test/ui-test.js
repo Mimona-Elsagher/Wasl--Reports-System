@@ -200,7 +200,7 @@ function run(act, width, page) {
   const r1 = lastReport || {};
   ok('page opens for an administration session', r1.url === '/settings.html', r1.url);
   ok('title is the Arabic Settings heading', r1.title === 'الإعدادات', JSON.stringify(r1.title));
-  ok('the role password states are shown, not the passwords', /الإدارة: مظبوطة/.test(r1.stateAdmin) && /الدعم والإشراف: مظبوطة/.test(r1.stateStaff), r1.stateAdmin + ' | ' + r1.stateStaff);
+  ok('the role password states are shown, not the passwords', /الإدارة: مضبوطة/.test(r1.stateAdmin) && /الدعم والإشراف: مضبوطة/.test(r1.stateStaff), r1.stateAdmin + ' | ' + r1.stateStaff);
   ok('every person is listed', (r1.names || []).join(',') === 'Head,رباب,Menna,Vis1', (r1.names || []).join(','));
   ok('everybody starts on the role password', (r1.badges || []).every(b => b === 'كلمة سر الدور'), (r1.badges || []).join(','));
   const noScripts = h => String(h || '').replace(/<script[\s\S]*?<\/script>/g, '');
