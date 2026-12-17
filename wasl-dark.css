@@ -214,8 +214,28 @@ html.wasl-dark .wr-pick-r input { accent-color: #b4975a; }
 html.wasl-dark .wasl-dd-list,
 html.wasl-dark .wasl-dd-panel { background: #262119 !important; border-color: #4a3d2a !important; color: #f2e9d8 !important; }
 
-/* the dark-mode icon stays on the left side of the header in Arabic too */
-html[dir="rtl"] .top-row { flex-direction: row-reverse; }
+/* checkboxes: an empty box must read as empty, a ticked box as ticked */
+html.wasl-dark input[type="checkbox"] {
+    -webkit-appearance: none !important;
+    appearance: none !important;
+    width: 18px !important;
+    height: 18px !important;
+    padding: 0 !important;
+    border: 2px solid #8e733f !important;
+    border-radius: 5px !important;
+    background-color: #14110d !important;
+    background-image: none !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    background-size: 12px 12px !important;
+    box-shadow: none !important;
+    flex: none !important;
+}
+html.wasl-dark input[type="checkbox"]:checked {
+    background-color: #b4975a !important;
+    border-color: #b4975a !important;
+    background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231b1712' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12l6 6L20 6'/%3E%3C/svg%3E") !important;
+}
 
 /* names pages: the bottom back button and the number chips */
 html.wasl-dark .back-list {
