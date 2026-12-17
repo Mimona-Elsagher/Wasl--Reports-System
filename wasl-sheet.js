@@ -1013,6 +1013,7 @@
   /* ================= saved reports (Daily / Monthly tabs in the sheet) ================= */
   var KIND = document.getElementById('report-target') ? 'monthly' : 'daily';
   var savedList = [];
+  var findDone = 0;   /* how many searches have finished: the link opener waits for one */
   var savedItem = null;
   var findTimer = null;
 
@@ -1809,6 +1810,7 @@
         }
         savedList = list;
         renderResults();
+        findDone++;
       })
       .catch(function (err) {
         var m = err && err.message;
@@ -1818,6 +1820,7 @@
           : (m === 'no-script' ? T2('الربط بالشيت مش متظبط.', 'The sheet bridge is not set up.')
                                : T2('ماحصلش البحث، جرّبي تاني.', 'Could not search, try again.'));
         body.innerHTML = '<p class="wr-msg">' + msg + '</p>';
+        findDone++;
       });
   }
 
@@ -2224,10 +2227,12 @@
       teacher: linkParam(q, 'teacher'),
       student: linkParam(q, 'student')
     };
+    var start = findDone;
     openSaved();
     var tries = 0;
     (function look() {
       tries++;
+      if (findDone === start && tries < 40) { setTimeout(look, 400); return; }
       var hit = null, i;
       for (i = 0; i < savedList.length; i++) {
         var it = savedList[i];
@@ -2243,7 +2248,6 @@
         }
       }
       if (hit) { savedItem = hit; renderItem(); return; }
-      if (tries < 20) { setTimeout(look, 400); return; }
       var body = document.getElementById('wr-body');
       if (!body) return;
       body.innerHTML = '<p class="wr-msg">'

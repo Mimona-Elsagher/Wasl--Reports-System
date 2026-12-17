@@ -17,12 +17,37 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 11;
+var VERSION = 12;
+
+/* ---------------- three files instead of one ---------------- */
+/* The names, the reports and the settings can each live in their own spreadsheet.
+   Until the split runs they all point at the original file, so nothing changes. */
+var SPLIT_PROP = 'wasl_split_v1';
+var SPLIT_AUTO_PROP = 'wasl_split_auto';
+
+function props() { return PropertiesService.getScriptProperties(); }
+
+function fileIds() {
+  var raw = props().getProperty(SPLIT_PROP);
+  if (raw) {
+    try {
+      var v = JSON.parse(raw);
+      if (v && v.names && v.reports && v.settings) return v;
+    } catch (e) {}
+  }
+  return { names: SHEET_ID, reports: SHEET_ID, settings: SHEET_ID, split: false };
+}
+
+function openNames() { return SpreadsheetApp.openById(fileIds().names); }
+function openReports() { return SpreadsheetApp.openById(fileIds().reports); }
+function openSettings() { return SpreadsheetApp.openById(fileIds().settings); }
 
 function doGet(e) {
   var p = (e && e.parameter) || {};
   var action = p.action || 'list';
+  if (action === 'status') return json(statusReport());
   try {
+    ensureSplit();
     if (action === 'find') {
       var kind = p.kind === 'monthly' ? 'monthly' : 'daily';
       return json({ ok: true, version: VERSION, kind: kind, reports: findReports(kind, p) });
@@ -39,6 +64,7 @@ function doGet(e) {
 
 function doPost(e) {
   try {
+    ensureSplit();
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var action = body.action || 'add';
     if (action === 'save') return json(saveReport(body));
@@ -138,7 +164,7 @@ var STAFF_LABEL = 'Support & supervision password';
 var STAFF_CELL = 'B4';
 
 function settingsTab() {
-  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var ss = openSettings();
   var sh = ss.getSheetByName(SETTINGS_TAB);
   if (!sh) {
     sh = ss.insertSheet(SETTINGS_TAB);
@@ -396,7 +422,7 @@ function findRow(sh, date, teacher, student) {
 
 /* ---------------- tabs ---------------- */
 function reportTab(kind) {
-  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var ss = openReports();
   var name = TABS[kind] || TABS.daily;
   var sh = ss.getSheetByName(name);
   if (!sh) {
@@ -433,7 +459,7 @@ function setupReportTab(sh) {
 }
 
 function tab(kind) {
-  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var ss = openNames();
   var name = TABS[kind] || TABS.teacher;
   var sh = ss.getSheetByName(name);
   if (!sh) {
@@ -458,6 +484,180 @@ function readNames(kind) {
     out.push(n);
   }
   out.sort(function (a, b) { return a.localeCompare(b, 'ar'); });
+  return out;
+}
+
+/* ---------------- the one-time split ---------------- */
+/* Runs once, on the first request after this version is deployed: makes the three
+   files, copies every row across, checks the copies match, and only then points the
+   bridge at them. The original spreadsheet is never changed or cleared. */
+function ensureSplit() {
+  if (fileIds().split) return;
+  if (props().getProperty(SPLIT_AUTO_PROP) === 'off') return;
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(20000); } catch (e) { return; }
+  try {
+    if (fileIds().split) return;
+    doSplit();
+  } catch (err) {
+    props().setProperty(SPLIT_AUTO_PROP, 'off');
+    props().setProperty('wasl_split_error', String(err && err.message ? err.message : err));
+  } finally {
+    try { lock.releaseLock(); } catch (e) {}
+  }
+}
+
+function doSplit() {
+  var src = SpreadsheetApp.openById(SHEET_ID);
+  var stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+
+  var namesSs = SpreadsheetApp.create('Wasl - Names (Students & Teachers) - ' + stamp);
+  var reportsSs = SpreadsheetApp.create('Wasl - Reports (Daily & Monthly) - ' + stamp);
+  var settingsSs = SpreadsheetApp.create('Wasl - Settings - ' + stamp);
+
+  var report = { names: {}, reports: {}, settings: {} };
+
+  /* the name lists: Teacher and Student */
+  ['Teacher', 'Student'].forEach(function (name) {
+    copyTab(src, name, namesSs, name, 1, function (sh) {
+      if (sh.getLastRow() === 0) sh.getRange(1, 1).setValue(HEADER);
+    });
+  });
+  report.names.teacher = countRows(namesSs.getSheetByName('Teacher'));
+  report.names.student = countRows(namesSs.getSheetByName('Student'));
+
+  /* the reports: Daily and Monthly, five columns including وقت الإضافة */
+  ['Daily', 'Monthly'].forEach(function (name) {
+    copyTab(src, name, reportsSs, name, 5, function (sh) {
+      if (sh.getLastRow() === 0) setupReportTab(sh);
+      else ensureAddedColumn(sh);
+    });
+  });
+  report.reports.daily = countRows(reportsSs.getSheetByName('Daily'));
+  report.reports.monthly = countRows(reportsSs.getSheetByName('Monthly'));
+
+  /* the settings: the three passwords, values only, in the same cells */
+  var srcSet = src.getSheetByName(SETTINGS_TAB);
+  var setSh = settingsSs.getSheetByName('Sheet1') || settingsSs.insertSheet('Sheet1');
+  setSh.setName(SETTINGS_TAB);
+  if (srcSet) {
+    var sv = srcSet.getRange(1, 1, Math.max(srcSet.getLastRow(), 4), 2).getValues();
+    setSh.getRange(1, 1, sv.length, 2).setValues(sv);
+  } else {
+    setSh.getRange('A1').setValue('Setting');
+    setSh.getRange('B1').setValue('Value');
+    setSh.getRange('A2').setValue(PASSWORD_LABEL);
+    setSh.getRange('A3').setValue(ADMIN_LABEL);
+    setSh.getRange('A4').setValue(STAFF_LABEL);
+  }
+  report.settings.rows = countRows(setSh);
+
+  /* the copies must match the original before anything points at them */
+  var checks = [];
+  checks.push(verifyTab(src, 'Teacher', namesSs, 'Teacher'));
+  checks.push(verifyTab(src, 'Student', namesSs, 'Student'));
+  checks.push(verifyTab(src, 'Daily', reportsSs, 'Daily'));
+  checks.push(verifyTab(src, 'Monthly', reportsSs, 'Monthly'));
+  checks.push(verifyTab(src, SETTINGS_TAB, settingsSs, SETTINGS_TAB));
+
+  /* the brand-new files come with an empty "Sheet1": drop it once the real tabs exist */
+  [namesSs, reportsSs].forEach(function (ss) {
+    var blank = ss.getSheetByName('Sheet1');
+    if (blank && ss.getSheets().length > 1) ss.deleteSheet(blank);
+  });
+  var bad = checks.filter(function (c) { return !c.ok; });
+  if (bad.length) {
+    report.ok = false;
+    report.bad = bad;
+    props().setProperty('wasl_split_report', JSON.stringify(report));
+    throw new Error('copy check failed: ' + bad.map(function (b) { return b.tab; }).join(', '));
+  }
+
+  report.ok = true;
+  props().setProperty(SPLIT_PROP, JSON.stringify({
+    names: namesSs.getId(),
+    reports: reportsSs.getId(),
+    settings: settingsSs.getId(),
+    split: true,
+    at: nowStamp()
+  }));
+  props().setProperty('wasl_split_report', JSON.stringify(report));
+  return report;
+}
+
+function copyTab(src, srcName, destSs, destName, cols, prepare) {
+  var sh = src.getSheetByName(srcName);
+  var out = destSs.getSheetByName(destName);
+  if (!out) out = destSs.insertSheet(destName);
+  if (!sh || sh.getLastRow() === 0) { prepare(out); return; }
+  var last = sh.getLastRow();
+  var width = Math.max(cols, sh.getLastColumn());
+  var vals = sh.getRange(1, 1, last, width).getValues();
+  out.getRange(1, 1, vals.length, width).setValues(vals);
+  out.getRange('A:A').setNumberFormat('@');
+  if (destName === 'Daily' || destName === 'Monthly') {
+    out.getRange('E:E').setNumberFormat('yyyy-mm-dd hh:mm:ss');
+    out.getRange('D:D').setWrapStrategy(SpreadsheetApp.WrapStrategy.WRAP);
+    out.setFrozenRows(1);
+  }
+}
+
+/* compares every cell the original had with the copy; the copy may hold one extra
+   column (the new وقت الإضافة header), which is not part of the comparison */
+function verifyTab(src, srcName, destSs, destName) {
+  var a = src.getSheetByName(srcName), b = destSs.getSheetByName(destName);
+  if (!a) return { tab: srcName, ok: !b || countRows(b) === 0, rows: 0, copied: b ? countRows(b) : 0 };
+  if (!b) return { tab: srcName, ok: false, rows: countRows(a), copied: 0 };
+  var rowsA = countRows(a), rowsB = countRows(b);
+  var ok = rowsA === rowsB;
+  if (ok && a.getLastRow() > 0) {
+    var width = Math.max(a.getLastColumn(), 1);
+    var va = a.getRange(1, 1, a.getLastRow(), width).getValues();
+    var vb = b.getRange(1, 1, a.getLastRow(), width).getValues();
+    ok = JSON.stringify(va) === JSON.stringify(vb);
+  }
+  return { tab: srcName, ok: ok, rows: rowsA, copied: rowsB };
+}
+
+function countRows(sh) {
+  if (!sh) return 0;
+  var last = sh.getLastRow();
+  if (last < 2) return 0;
+  var vals = sh.getRange(2, 1, last - 1, Math.max(sh.getLastColumn(), 1)).getValues();
+  var n = 0;
+  for (var i = 0; i < vals.length; i++) {
+    var any = false;
+    for (var j = 0; j < vals[i].length; j++) {
+      if (String(vals[i][j] === null || vals[i][j] === undefined ? '' : vals[i][j]).trim() !== '') { any = true; break; }
+    }
+    if (any) n++;
+  }
+  return n;
+}
+
+/* what the split did, with counts only: no names, no report text, no passwords */
+function statusReport() {
+  var out = { ok: true, version: VERSION, split: fileIds().split };
+  var raw = props().getProperty('wasl_split_report');
+  if (raw) { try { out.splitReport = JSON.parse(raw); } catch (e) {} }
+  var err = props().getProperty('wasl_split_error');
+  if (err) out.splitError = err;
+  try {
+    var ids = fileIds();
+    out.files = {
+      names: ids.names === SHEET_ID ? 'original' : ids.names,
+      reports: ids.reports === SHEET_ID ? 'original' : ids.reports,
+      settings: ids.settings === SHEET_ID ? 'original' : ids.settings
+    };
+    out.counts = {
+      teacher: countRows(tab('teacher')),
+      student: countRows(tab('student')),
+      daily: countRows(reportTab('daily')),
+      monthly: countRows(reportTab('monthly'))
+    };
+  } catch (e2) {
+    out.countsError = String(e2 && e2.message ? e2.message : e2);
+  }
   return out;
 }
 
