@@ -2151,6 +2151,7 @@
     markSpreadPages();
     if (ROLE.role === 'student') document.body.classList.add('wasl-student');
     runFind();
+    if (ROLE.role === 'student') openSavedView();
     loadAll().then(function () {
       var si = document.getElementById('wr-student');
       var ti = document.getElementById('wr-teacher');
