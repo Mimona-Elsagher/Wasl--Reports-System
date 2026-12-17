@@ -44,6 +44,18 @@ function note_(msg) {
   try { PropertiesService.getScriptProperties().setProperty('wasl_loader_error', msg.slice(0, 400)); } catch (e) {}
 }
 
+/* run this once from the editor after pasting: it grants the script permission to
+   fetch the live code, and tells you whether the fetch works. It prints the size
+   of the code it got, or the reason it could not. */
+function authorizeNow() {
+  var got = fetchRemote_();
+  if (!got.code) return 'fetch failed: ' + got.error;
+  var built = buildHandler_(got.code);
+  if (!built) return 'fetched ' + got.code.length + ' bytes but could not run it: ' +
+    PropertiesService.getScriptProperties().getProperty('wasl_loader_error');
+  return 'ok: fetched and loaded ' + got.code.length + ' bytes';
+}
+
 /* the live code, cached for a few minutes so a busy page does not refetch it */
 function remoteHandler_() {
   var cache = null;
