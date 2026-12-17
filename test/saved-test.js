@@ -15,10 +15,16 @@ const FULL_REPORT = [
   "Teacher's Note: She read the whole page with tashkeel and stopped only twice to correct a madd; the last line still needs a little work before next week, and she should repeat it at home twice."
 ].join('\n');
 
-const REPORTS = [{
-  row: 2, date: '2026-12-17', teacher: 'Aziza Elnelly', student: 'Menna Nour',
-  report: FULL_REPORT, addedAt: '2026-12-17 18:00:00', by: 'Aziza Elnelly'
-}];
+const REPORTS = [
+  { row: 2, date: '2026-12-17', teacher: 'Aziza Elnelly', student: 'Menna Nour',
+    report: FULL_REPORT, addedAt: '2026-12-17 18:00:00', by: 'Aziza Elnelly' },
+  { row: 3, date: '2026-12-16', teacher: 'Hagar AbdulMoneam', student: 'Muhammad Abdullah',
+    report: "Student: Muhammad Abdullah\nTeacher: Hagar AbdulMoneam\nDate: 2026-12-16\nSurah: Al-Mulk\nTeacher's Note: strong revision, keep going.",
+    addedAt: '2026-12-16 17:00:00', by: 'Hagar AbdulMoneam' },
+  { row: 4, date: '2026-12-15', teacher: 'Menna Nour', student: 'Aziza Elnelly',
+    report: "Student: Aziza Elnelly\nTeacher: Menna Nour\nDate: 2026-12-15\nSurah: An-Naba\nTeacher's Note: needs a slower pace on the last five lines.",
+    addedAt: '2026-12-15 16:00:00', by: 'Menna Nour' }
+];
 
 const DELAY_MS = Number(process.env.DELAY_MS || 900);   /* a slow-ish bridge call, so the loading line is observable */
 
@@ -29,7 +35,7 @@ const server = http.createServer((req, res) => {
 
   if (u.pathname === '/exec') {
     const action = u.searchParams.get('action') || '';
-    if (action === 'find') return setTimeout(() => send({ ok: true, version: 30, reports: REPORTS }), DELAY_MS);
+    if (action === 'find') { findCalls++; return setTimeout(() => send({ ok: true, version: 30, reports: REPORTS }), DELAY_MS); }
     if (action === 'list') return send({ ok: true, version: 30, names: ['Aziza Elnelly', 'Menna Nour'] });
     if (action === 'suggest') return send({ ok: true, version: 30, names: [] });
     return send({ ok: true, version: 30, reports: [] });
@@ -46,7 +52,42 @@ const server = http.createServer((req, res) => {
   const file = path.join(ROOT, u.pathname === '/' ? 'index.html' : u.pathname.replace(/^\//, ''));
   if (!file.startsWith(ROOT) || !fs.existsSync(file)) { res.writeHead(404); res.end('no'); return; }
   let body = fs.readFileSync(file, 'utf8');
-  if (u.pathname === '/daily-report.html') {
+  if (u.pathname === '/daily-report.html' && u.searchParams.get('open') === '1') {
+    const sess = JSON.stringify({ role: 'teacher', name: 'Menna Nour', pass: '', token: 'tok-1', tokenExp: Date.now() + 3600000, exp: Date.now() + 3600000 });
+    const drive = `
+<script>
+try{localStorage.setItem('wasl_role_v1', ${JSON.stringify(sess)});localStorage.setItem('wasl_lang_v1','ar');}catch(e){}
+(function(){
+  var frames = [], t0 = Date.now();
+  var poll = setInterval(function(){
+    var form = document.querySelector('.page-container');
+    var formShown = form ? getComputedStyle(form).display !== 'none' : false;
+    var page = document.getElementById('wasl-saved-page');
+    var pageShown = page ? getComputedStyle(page).visibility !== 'hidden' : false;
+    var rep = document.querySelector('#wr-body .wr-text');
+    var repShown = rep ? getComputedStyle(rep).visibility !== 'hidden' && getComputedStyle(rep).display !== 'none' : false;
+    var load = document.getElementById('wr-loading');
+    var loadShown = load ? getComputedStyle(load).display !== 'none' : false;
+    frames.push({ at: Date.now() - t0, formShown: formShown, pageShown: pageShown, repShown: repShown, loadShown: loadShown,
+                  repText: rep ? rep.textContent.slice(0, 40) : '' });
+  }, 25);
+  setTimeout(function(){
+    clearInterval(poll);
+    var rep = document.querySelector('#wr-body .wr-text');
+    fetch('/report', { method: 'POST', body: JSON.stringify({
+      url: location.search, frames: frames,
+      finalText: rep ? rep.textContent.slice(0, 60) : '',
+      fullText: rep ? rep.textContent : '',
+      finalUrl: location.search,
+      reportVisible: !!rep,
+      finds: window.__waslFinds || []
+    }) });
+  }, 6000);
+})();
+</script>`;
+    body = body.replace('</head>', drive + '\n</head>');
+  }
+  if (u.pathname === '/daily-report.html' && u.searchParams.get('open') !== '1') {
     const sess = JSON.stringify({ role: 'teacher', name: 'Menna Nour', pass: '', token: 'tok-1', tokenExp: Date.now() + 3600000, exp: Date.now() + 3600000 });
     const drive = `
 <script>
@@ -129,10 +170,21 @@ setTimeout(function(){
   res.end(body);
 });
 
-let last = null, fails = 0;
+let last = null, fails = 0, findCalls = 0;
 function ok(label, cond, extra) {
   console.log((cond ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : ''));
   if (!cond) fails++;
+}
+
+function runLink(width, row, tag) {
+  return new Promise((resolve) => {
+    last = null;
+    const shot = '/downloads/deeplink-' + width + (tag || '') + '.png';
+    execFile('/usr/bin/google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars',
+      '--window-size=' + width + ',900', '--screenshot=' + shot, '--virtual-time-budget=14000',
+      'http://127.0.0.1:' + PORT + '/daily-report.html?open=1&row=' + row + '&t=1'],
+      { timeout: 60000 }, () => setTimeout(() => resolve(shot), 400));
+  });
 }
 
 function run(width) {
@@ -168,6 +220,40 @@ function run(width) {
   ok('the buttons sit below the text, not over it', m.gap >= 0, 'gap ' + m.gap);
   ok("Teacher's Note is in the visible text", m.hasNote === true && !!m.noteVisibleText, m.noteVisibleText);
   ok('the card grew instead of hiding content', m.docHeight > 0 && m.cardBottom > 0, 'card bottom ' + m.cardBottom + ' / page ' + m.docHeight);
+
+  /* the deep link: one search, nothing on screen until the report, then it stays */
+  const links = [{ row: 2, want: "Teacher's Note: She read the whole page" },
+                 { row: 3, want: 'Al-Mulk' },
+                 { row: 4, want: 'An-Naba' }];
+  const dlRuns = [];
+  for (const L of links) {
+    findCalls = 0;
+    await runLink(430, L.row, '-row' + L.row);
+    dlRuns.push({ row: L.row, want: L.want, report: last || {}, finds: findCalls });
+  }
+  const dl = dlRuns[0].report;
+  console.log('three links -> ' + JSON.stringify(dlRuns.map(r => ({ row: r.row, finds: r.finds, ok: r.report.reportVisible === true, text: (r.report.fullText || '').slice(0, 40) }))));
+  const frames = dl.frames || [];
+  const formFrames = frames.filter(f => f.formShown).length;
+  const loadFrames = frames.filter(f => f.loadShown).length;
+  const repFrames = frames.filter(f => f.repShown).length;
+  const firstRep = frames.findIndex(f => f.repShown);
+  const afterFirst = frames.slice(firstRep + 1);
+  const repDropped = afterFirst.some(f => !f.repShown);
+  (dl.finds || []).forEach(function (st, i) { console.log('FIND#' + i + ': ' + st.replace(/http:\/\/127\.0\.0\.1:8098\//g, '')); });
+  console.log('deep link frames: ' + frames.length + ', report first at ' +
+    (firstRep > -1 ? frames[firstRep].at + 'ms' : 'never'));
+  ok('every link runs one search only', dlRuns.every(r => r.finds === 1), JSON.stringify(dlRuns.map(r => r.finds)));
+  ok('every link lands on its own report', dlRuns.every(r => (r.report.fullText || '').indexOf(r.want) > -1),
+     JSON.stringify(dlRuns.map(r => (r.report.fullText || '').slice(0, 30))));
+  ok('no link paints the form or the loading line',
+     dlRuns.every(r => (r.report.frames || []).every(f => !f.formShown && !f.loadShown)));
+  ok('the report form is never painted', formFrames === 0, formFrames + ' frames showed the form');
+  ok('the loading line is never painted', loadFrames === 0, loadFrames + ' frames showed it');
+  ok('the report is shown', repFrames > 0 && dl.reportVisible === true);
+  ok('the report never closes again', repDropped === false, repDropped ? 'it disappeared' : '');
+  ok('the report on screen is the one in the link', /Teacher's Note/.test(dl.fullText || ''), (dl.fullText || '').slice(0, 40));
+  ok('the link is spent: open=1 is gone from the address', !/[?&]open=1/.test(dl.finalUrl || ''), dl.finalUrl);
 
   console.log('\nscreenshot: ' + shot);
   console.log(fails ? fails + ' FAILED' : 'all checks passed');

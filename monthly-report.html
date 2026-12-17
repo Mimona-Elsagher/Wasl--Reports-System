@@ -14,6 +14,21 @@
         } catch (e) {}
     })();
     </script>
+    <script>
+    /* a notification link opens the report and nothing else: the form and the list
+       stay hidden from the very first frame, until the report is ready */
+    (function () {
+        try {
+            if (!/[?&]open=1/.test(location.search || '')) return;
+            document.documentElement.className += ' wasl-deeplink';
+            var st = document.createElement('style');
+            st.textContent = 'html.wasl-deeplink .page-container{display:none !important}'
+                + 'html.wasl-deeplink #wasl-saved-page{visibility:hidden}'
+                + 'html.wasl-deeplink #wr-loading{display:none !important}';
+            (document.head || document.documentElement).appendChild(st);
+        } catch (e) {}
+    })();
+    </script>
     <script src="wasl-theme.js?v=1"></script>
 
     <title>Monthly Report | Wasl Academy</title>
@@ -1016,6 +1031,6 @@
     </script>
     <!-- Wasl: teacher & student lists from the Google Sheet -->
     <script src="wasl-config.js?v=11"></script>
-    <script src="wasl-sheet.js?v=74"></script>
+    <script src="wasl-sheet.js?v=75"></script>
 </body>
 </html>

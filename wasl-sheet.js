@@ -741,6 +741,9 @@
          no inner scroll box, no cut last line under the buttons */
       + '#wasl-saved-page .wr-text{max-height:none;overflow:visible}'
       + '#wasl-saved-page .wr-actions{margin:0 0 2px}'
+      + 'body.wasl-deeplink .page-container,html.wasl-deeplink .page-container{display:none !important}'
+      + 'body.wasl-deeplink #wasl-saved-page,html.wasl-deeplink #wasl-saved-page{visibility:hidden}'
+      + 'body.wasl-deeplink #wr-loading,html.wasl-deeplink #wr-loading{display:none !important}'
       + '.wr-loading{display:flex;align-items:center;justify-content:center;gap:8px;font-size:13px;'
       + 'color:#8e733f;font-weight:700;padding:18px 4px}'
       + '.wr-loading i{width:14px;height:14px;border-radius:50%;border:2px solid #e2d6bd;'
@@ -1559,7 +1562,7 @@
       if (si) attachSelect(si, state.student || [], null, 'wr-dd', 200);
       if (ti) attachSelect(ti, state.teacher || [], null, 'wr-dd', 200);
       applyRoleFilters();
-      maybeOpenFromLink();
+      /* no deep-link call here: it re-entered this function and looped */
     });
   }
 
@@ -2321,17 +2324,34 @@
   function sameName(a, b) {
     return String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
   }
+  /* One notification link, one search, one report. It runs once: the old version
+     called itself back through openSaved, which is what made the report open and
+     close over and over while the page kept searching. */
+  var deepLinkDone = false;
+
+  function isDeepLink() {
+    return /[?&]open=1/.test(location.search || '');
+  }
+
   function maybeOpenFromLink() {
+    if (deepLinkDone) return;
     var q = location.search || '';
     if (!/[?&]open=1/.test(q)) return;
+    deepLinkDone = true;
     var want = {
       row: Number(linkParam(q, 'row') || 0),
       date: linkParam(q, 'date'),
       teacher: linkParam(q, 'teacher'),
       student: linkParam(q, 'student')
     };
+    /* nothing paints until the report is found: the body carries the class that
+       keeps the form hidden, and the saved page stays invisible until the report is in */
+    document.body.classList.add('wasl-deeplink');
+    buildSavedDialog();
+    savedItem = null;
+    openSavedView();
     var start = findDone;
-    openSaved();
+    runFind();
     var tries = 0;
     (function look() {
       tries++;
@@ -2350,6 +2370,7 @@
               sameName(c.teacher, want.teacher) && sameName(c.student, want.student)) { hit = c; break; }
         }
       }
+      reveal();
       if (hit) { savedItem = hit; renderItem(); return; }
       var body = document.getElementById('wr-body');
       if (!body) return;
@@ -2360,6 +2381,22 @@
       var b = document.getElementById('wr-gone-back');
       if (b) b.addEventListener('click', function () { savedItem = null; renderResults(); });
     })();
+  }
+
+  /* the link is spent once it is followed: a reload or a Back must not replay it */
+  function reveal() {
+    document.body.classList.remove('wasl-deeplink');
+    try { document.documentElement.className = document.documentElement.className.replace(/\s*wasl-deeplink/g, ''); } catch (e) {}
+    try {
+      var q = location.search || '';
+      if (/[?&]open=1/.test(q)) {
+        var keep = q.replace(/([?&])open=1(&|$)/, '$1')
+                    .replace(/([?&])t=\d+/g, '$1')
+                    .replace(/[?&]+$/, '').replace(/^[?&]/, '');
+        var url = location.pathname + '?' + (keep ? keep + '&' : '') + 't=' + Date.now() + (location.hash || '');
+        history.replaceState({ waslView: 'saved' }, '', url);
+      }
+    } catch (e) {}
   }
 
   function boot() {
@@ -2373,7 +2410,10 @@
     watchReset();
     markSpreadPages();
     if (ROLE.role === 'student') document.body.classList.add('wasl-student');
-    runFind();
+    /* a notification link starts its one search straight away, so the report lands
+       as early as the sheet allows; an ordinary open searches once as it always did */
+    if (isDeepLink()) maybeOpenFromLink();
+    else runFind();
     /* the saved list is its own view: Back steps out of it, it never leaves the page */
     if (window.WASL_VIEW) {
       WASL_VIEW.on(function (name) {
