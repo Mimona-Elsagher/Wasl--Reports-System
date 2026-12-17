@@ -198,7 +198,16 @@
             overflow-y: auto;
         }
         /* the teacher's name suggestions sit right under the field */
-        #role-sugg {
+        #role-name {
+            width: 100%;
+            padding: 11px 12px;
+            border-radius: 12px;
+            border: 1px solid #e2d6bd;
+            font-family: inherit;
+            font-size: 16px;
+            margin-bottom: 12px;
+        }
+        #role-name-sugg, #role-sugg {
             display: none;
             margin: -6px 0 12px;
             border: 1px solid #e2d6bd;
@@ -208,8 +217,8 @@
             overflow-y: auto;
             -webkit-overflow-scrolling: touch;
         }
-        #role-sugg.open { display: block; }
-        #role-sugg button {
+        #role-name-sugg.open, #role-sugg.open { display: block; }
+        #role-name-sugg button, #role-sugg button {
             display: block;
             width: 100%;
             padding: 11px 12px;
@@ -223,8 +232,8 @@
             text-align: start;
             cursor: pointer;
         }
-        #role-sugg button:last-child { border-bottom: none; }
-        #role-sugg button:active { background: #f7f2e8; }
+        #role-name-sugg button:last-child, #role-sugg button:last-child { border-bottom: none; }
+        #role-name-sugg button:active, #role-sugg button:active { background: #f7f2e8; }
         #role-card h3 {
             margin: 0 0 6px;
             font-size: 16px;
@@ -347,8 +356,10 @@
         <div id="role-card">
             <h3 id="role-title"></h3>
             <p id="role-msg"></p>
+            <input type="text" id="role-name" autocomplete="off" autocapitalize="words" spellcheck="false" style="display:none">
+            <div id="role-name-sugg" class="sugg-box"></div>
             <input type="password" id="role-pass" autocomplete="off" placeholder="Password" data-ph-en="Password" data-ph-ar="كلمة السر">
-            <div id="role-sugg"></div>
+            <div id="role-sugg" class="sugg-box"></div>
             <p id="role-err"></p>
             <div class="role-row">
                 <button type="button" id="role-cancel" data-en="Cancel" data-ar="إلغاء">Cancel</button>
@@ -501,6 +512,52 @@
             }, 250);
         }
 
+        /* ---------------- named staff: pick your name, then your own password ---------------- */
+        var staffNames = null;      /* null until asked; [] when the role still uses the shared password */
+        var STAFF_ROLES = { admin: 1, support: 1, supervision: 1 };
+
+        function staffNameBox() { return document.getElementById('role-name-sugg'); }
+        function hideStaffNames() {
+            var box = staffNameBox();
+            if (!box) return;
+            box.classList.remove('open');
+            box.innerHTML = '';
+        }
+        function showStaffNames(typed) {
+            var box = staffNameBox();
+            if (!box) return;
+            var list = staffNames || [];
+            var q = normName(typed);
+            var matches = list.filter(function (n) { return !q || normName(n).indexOf(q) > -1; }).slice(0, 6);
+            box.innerHTML = '';
+            if (!matches.length) { hideStaffNames(); return; }
+            matches.forEach(function (n) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.textContent = n;
+                b.addEventListener('click', function () {
+                    document.getElementById('role-name').value = n;
+                    hideStaffNames();
+                    document.getElementById('role-err').textContent = '';
+                    try { document.getElementById('role-pass').focus(); } catch (e) {}
+                });
+                box.appendChild(b);
+            });
+            box.classList.add('open');
+        }
+        function loadStaffNames(role) {
+            staffNames = [];
+            var url = (window.WASL_CONFIG || {}).SCRIPT_URL;
+            if (!url) return Promise.resolve([]);
+            return fetch(url + (url.indexOf('?') > -1 ? '&' : '?') + 'action=staffNames&role=' + encodeURIComponent(role) + '&t=' + Date.now(), { cache: 'no-store' })
+                .then(function (r) { return r.json(); })
+                .then(function (j) {
+                    staffNames = (j && j.named && j.names) ? j.names : [];
+                    return staffNames;
+                })
+                .catch(function () { staffNames = []; return staffNames; });
+        }
+
         function openModal(role) {
             pending = role;
             var staff = role === 'support' || role === 'supervision';
@@ -517,6 +574,19 @@
                 box.type = 'password';
                 box.value = '';
                 box.placeholder = L('Password', 'كلمة السر');
+                var nameEl = document.getElementById('role-name');
+                nameEl.style.display = 'none';
+                nameEl.value = '';
+                hideStaffNames();
+                if (STAFF_ROLES[role]) {
+                    loadStaffNames(role).then(function (list) {
+                        if (pending !== role) return;
+                        if (!list.length) return;   /* this role still uses the shared password */
+                        nameEl.style.display = 'block';
+                        nameEl.placeholder = L('Your name', 'اسمك');
+                        document.getElementById('role-msg').textContent = L('Pick your name, then type your password.', 'اختاري اسمك وبعدين اكتبي كلمة السر بتاعتك.');
+                    });
+                }
                 document.getElementById('role-msg').textContent = staff
                     ? L('Technical support and supervision use the same password.', 'الدعم الفني والإشراف ليهم نفس كلمة السر.')
                     : L('The administration password.', 'كلمة سر الإدارة.');
@@ -590,6 +660,44 @@
                 document.getElementById('role-err').textContent = L('Type the password.', 'اكتبي كلمة السر.');
                 return;
             }
+            if (staffNames && staffNames.length) {
+                var typedName = String(document.getElementById('role-name').value || '').trim();
+                if (!typedName) {
+                    document.getElementById('role-err').textContent = L('Pick your name first.', 'اختاري اسمك الأول.');
+                    return;
+                }
+                var found = null;
+                for (var k = 0; k < staffNames.length; k++) {
+                    if (normName(staffNames[k]) === normName(typedName)) { found = staffNames[k]; break; }
+                }
+                if (!found) {
+                    document.getElementById('role-err').textContent = L('Pick your name from the list.', 'الاسم لازم يتختار من القائمة.');
+                    showStaffNames(typedName);
+                    return;
+                }
+                var url0 = (window.WASL_CONFIG || {}).SCRIPT_URL;
+                fetch(url0, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'staffLogin', role: role, name: found, pass: pass })
+                })
+                    .then(function (r) { return r.json(); })
+                    .then(function (j) {
+                        if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                        saveRole(role, pass, found);
+                        closeModal();
+                        location.href = 'hub.html';
+                    })
+                    .catch(function (err) {
+                        var m = err && err.message;
+                        document.getElementById('role-err').textContent = (m === 'wrong-password')
+                            ? L('Wrong password.', 'كلمة السر غلط.')
+                            : (m === 'no-password'
+                                ? L('The password is not set yet in the Settings tab.', 'كلمة السر لسه مش متظبطة في تاب Settings في الشيت.')
+                                : L('Cannot check right now, try again.', 'مش قادرة أتحقق دلوقتي، جرّبي تاني.'));
+                    });
+                return;
+            }
             checkRole(role, pass)
                 .then(function () {
                     saveRole(role, pass);
@@ -604,6 +712,9 @@
                             ? L('Wrong password.', 'كلمة السر غلط.')
                             : L('Cannot check right now, try again.', 'مش قادرة أتحقق دلوقتي، جرّبي تاني.'));
                 });
+        });
+        document.getElementById('role-name').addEventListener('input', function () {
+            if (pending && STAFF_ROLES[pending] && staffNames && staffNames.length) showStaffNames(this.value);
         });
         document.getElementById('role-pass').addEventListener('input', function () {
             if (!isSelf(pending)) return;

@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" id="html-root">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <script>
+    /* her phone keeps old copies of these pages: every visit opens a fresh copy once */
+    (function () {
+        try {
+            if (/[?&]t=/.test(location.search)) return;
+            var p = location.pathname.split('/').pop() || 'index.html';
+            var q = (location.search ? location.search + '&t=' : '?t=') + Date.now() + (location.hash || '');
+            location.replace(p + q);
+        } catch (e) {}
+    })();
+    </script>
+    <script src="wasl-theme.js?v=1"></script>
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="apple-mobile-web-app-title" content="Wasl Reports">
+    <title>Team | Wasl Academy</title>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root { --gold: #b4975a; --dark-gold: #8e733f; --cream: #fcfaf7; --brown: #3d2c1d; }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; }
+        body {
+            font-family: 'Inter', 'Tajawal', sans-serif;
+            background: linear-gradient(160deg, #fcfaf7 0%, #f3ead9 100%);
+            color: var(--brown);
+            min-height: 100dvh;
+            padding: 16px;
+            display: flex;
+            justify-content: center;
+        }
+        html[lang="ar"] body { font-family: 'Tajawal', 'Inter', sans-serif; }
+        .app-shell {
+            width: 100%; max-width: 430px;
+            background: #fff; border-radius: 24px;
+            box-shadow: 0 20px 45px rgba(142, 115, 63, .18);
+            border: 1px solid rgba(180, 151, 90, .25);
+            padding: 16px 16px 20px;
+            align-self: flex-start;
+        }
+        .top-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+        .pill {
+            padding: 7px 14px; border-radius: 999px; border: 1.5px solid var(--gold); background: #fff;
+            color: var(--dark-gold); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+        }
+        h1 { font-size: 18px; font-weight: 800; margin: 0 0 2px; }
+        .sub { font-size: 12.5px; color: var(--dark-gold); margin: 0 0 14px; font-weight: 600; }
+        .card {
+            border: 1px solid #efe4cf; border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; background: #fff;
+        }
+        .card h3 { margin: 0 0 8px; font-size: 13.5px; font-weight: 800; color: var(--dark-gold); }
+        .row { display: flex; gap: 8px; margin-bottom: 8px; }
+        .row input, .row select {
+            flex: 1 1 auto; min-width: 0; padding: 10px 11px; border-radius: 11px;
+            border: 1px solid #e2d6bd; font-family: inherit; font-size: 14.5px; background: #fff; color: var(--brown);
+        }
+        .btn {
+            padding: 10px 14px; border-radius: 11px; border: 1.5px solid #8e733f;
+            background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%);
+            color: #fff; font-family: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer;
+        }
+        .btn.plain { background: #f7f2e8; color: var(--brown); border-color: #e2d6bd; }
+        .btn:disabled { opacity: .6; }
+        .msg { font-size: 12.5px; margin: 0 0 10px; min-height: 16px; font-weight: 700; }
+        .msg.err { color: #c0392b; }
+        .msg.ok { color: #2f7a4d; }
+        .member {
+            display: flex; align-items: center; gap: 8px; padding: 10px 2px; border-bottom: 1px solid #f0e7d6;
+        }
+        .member:last-child { border-bottom: none; }
+        .member .who { flex: 1 1 auto; min-width: 0; }
+        .member .nm { font-size: 14px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .member .st { font-size: 11.5px; color: var(--dark-gold); margin-top: 2px; font-weight: 600; }
+        .member.off .nm { color: #a08a5f; text-decoration: line-through; }
+        .mini {
+            flex: 0 0 auto; padding: 7px 10px; border-radius: 10px; border: 1px solid #e2d6bd;
+            background: #f7f2e8; color: var(--brown); font-family: inherit; font-size: 11.5px; font-weight: 800; cursor: pointer;
+        }
+        .edit { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #e2d6bd; }
+        .empty { font-size: 13px; color: var(--dark-gold); text-align: center; padding: 14px 4px; }
+        .back-list {
+            width: 100%; margin-top: 14px; padding: 12px; border-radius: 14px; font-size: 13.5px;
+            border: 1.5px solid #e2d6bd; background: #f7f2e8; color: var(--brown); font-weight: 800;
+            font-family: inherit; cursor: pointer;
+        }
+    </style>
+    <link rel="stylesheet" href="wasl-dark.css?v=8">
+</head>
+<body>
+
+    <div class="app-shell">
+        <div class="top-row">
+            <button type="button" class="pill" id="back" data-en="← Back" data-ar="→ رجوع">← Back</button>
+            <button type="button" class="pill" id="lang-btn" data-en="العربية" data-ar="English">العربية</button>
+        </div>
+        <h1 id="title"></h1>
+        <p class="sub" id="sub"></p>
+
+        <div class="card">
+            <h3 id="add-title"></h3>
+            <div class="row">
+                <select id="new-role">
+                    <option value="admin" data-en="Administration" data-ar="الإدارة">Administration</option>
+                    <option value="support" data-en="Technical Support" data-ar="الدعم الفني">Technical Support</option>
+                    <option value="supervision" data-en="Supervision" data-ar="الإشراف">Supervision</option>
+                </select>
+            </div>
+            <div class="row">
+                <input type="text" id="new-name" autocapitalize="words" spellcheck="false">
+            </div>
+            <div class="row">
+                <input type="text" id="new-pass" autocomplete="off" spellcheck="false">
+                <button type="button" class="btn" id="add-btn" data-en="Add" data-ar="إضافة">Add</button>
+            </div>
+        </div>
+        <p class="msg" id="msg"></p>
+
+        <div id="staff"></div>
+
+        <button type="button" class="back-list" id="back-list" data-en="⬅️ Back to list" data-ar="⬅️ رجوع للقائمة">⬅️ Back to list</button>
+    </div>
+
+    <script src="wasl-lang.js"></script>
+    <script src="wasl-session.js?v=1"></script>
+    <script src="wasl-config.js"></script>
+    <script>
+    (function () {
+        var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
+        if (!role || role.role !== 'admin') { location.replace('hub.html'); return; }
+        var CFG = window.WASL_CONFIG || {};
+
+        function L(en, ar) { return (window.WASL_LANG && WASL_LANG.get() === 'ar') ? ar : en; }
+        function esc(s) {
+            return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+        function roleLabel(r) {
+            if (r === 'admin') return L('Administration', 'الإدارة');
+            if (r === 'support') return L('Technical Support', 'الدعم الفني');
+            return L('Supervision', 'الإشراف');
+        }
+
+        function paintStatic() {
+            document.getElementById('title').textContent = L('Team', 'الفريق');
+            document.getElementById('sub').textContent = L('Who can sign in, and with what.', 'مين يقدر يدخل، وبأي كلمة سر.');
+            document.getElementById('add-title').textContent = L('Add a person', 'إضافة شخص');
+            document.getElementById('new-name').placeholder = L('Name', 'الاسم');
+            document.getElementById('new-pass').placeholder = L('Password', 'كلمة السر');
+            document.getElementById('back-list').textContent = L('⬅️ Back to list', '⬅️ رجوع للقائمة');
+            var sel = document.getElementById('new-role');
+            for (var i = 0; i < sel.options.length; i++) {
+                var o = sel.options[i];
+                o.textContent = o.getAttribute(window.WASL_LANG && WASL_LANG.get() === 'ar' ? 'data-ar' : 'data-en');
+            }
+        }
+        paintStatic();
+
+        function setMsg(text, ok) {
+            var el = document.getElementById('msg');
+            el.textContent = text || '';
+            el.className = 'msg' + (text ? (ok ? ' ok' : ' err') : '');
+        }
+        function post(body) {
+            body.pass = String(role.pass || '');
+            body.actor = String(role.name || '');
+            return fetch(CFG.SCRIPT_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify(body)
+            }).then(function (r) { return r.json(); });
+        }
+        function errText(m) {
+            if (m === 'not-admin') return L('Only an administration account can change the team.', 'الإدارة بس هي اللي تقدر تعدّل الفريق.');
+            if (m === 'wrong-password') return L('Your session expired, sign in again.', 'جلستك انتهت، سجّلي الدخول تاني.');
+            if (m === 'duplicate-name') return L('That name is already in this role.', 'الاسم ده موجود بالفعل في الدور ده.');
+            if (m === 'missing password') return L('Type a password.', 'اكتبي كلمة السر.');
+            if (m === 'missing name') return L('Type a name.', 'اكتبي الاسم.');
+            return L('Could not save, try again.', 'مش قادرة أحفظ، جرّبي تاني.');
+        }
+
+        var staff = [];
+
+        function render() {
+            var box = document.getElementById('staff');
+            if (!staff.length) {
+                box.innerHTML = '<p class="empty">' + L('No named accounts yet. Each role still uses its shared password.',
+                    'مفيش حسابات بالأسماء لسه. كل دور لسه بيستخدم كلمة السر المشتركة.') + '</p>';
+                return;
+            }
+            var html = '';
+            ['admin', 'support', 'supervision'].forEach(function (r) {
+                var rows = staff.filter(function (x) { return x.role === r; });
+                if (!rows.length) return;
+                html += '<div class="card"><h3>' + esc(roleLabel(r)) + '</h3>';
+                rows.forEach(function (x) {
+                    html += '<div class="member' + (x.active ? '' : ' off') + '">'
+                        + '<div class="who"><div class="nm">' + esc(x.name) + '</div>'
+                        + '<div class="st">' + (x.active ? L('active', 'مفعّل') : L('switched off', 'موقوف')) + '</div></div>'
+                        + '<button type="button" class="mini" data-edit="' + x.row + '">' + L('Edit', 'تعديل') + '</button>'
+                        + '<button type="button" class="mini" data-toggle="' + x.row + '">' + (x.active ? L('Off', 'إيقاف') : L('On', 'تشغيل')) + '</button>'
+                        + '</div>'
+                        + '<div class="edit" id="edit-' + x.row + '" style="display:none">'
+                        + '<div class="row"><input type="text" id="nm-' + x.row + '" value="' + esc(x.name) + '"></div>'
+                        + '<div class="row"><input type="text" id="pw-' + x.row + '" placeholder="' + L('New password (leave empty to keep)', 'كلمة سر جديدة (اتركيها فاضية لو مش عايزة تغيّرها)') + '">'
+                        + '<button type="button" class="btn" data-save="' + x.row + '">' + L('Save', 'حفظ') + '</button></div>'
+                        + '</div>';
+                });
+                html += '</div>';
+            });
+            box.innerHTML = html;
+
+            [].forEach.call(box.querySelectorAll('[data-edit]'), function (b) {
+                b.addEventListener('click', function () {
+                    var id = 'edit-' + b.getAttribute('data-edit');
+                    var el = document.getElementById(id);
+                    el.style.display = el.style.display === 'none' ? 'block' : 'none';
+                });
+            });
+            [].forEach.call(box.querySelectorAll('[data-toggle]'), function (b) {
+                b.addEventListener('click', function () {
+                    var row = Number(b.getAttribute('data-toggle'));
+                    var m = staff.filter(function (x) { return x.row === row; })[0];
+                    if (!m) return;
+                    post({ action: 'staffSave', row: row, role: m.role, name: m.name, active: !m.active })
+                        .then(function (j) {
+                            if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                            staff = j.staff || [];
+                            render();
+                            setMsg(L('Saved.', 'تم الحفظ.'), true);
+                        })
+                        .catch(function (e) { setMsg(errText(e && e.message), false); });
+                });
+            });
+            [].forEach.call(box.querySelectorAll('[data-save]'), function (b) {
+                b.addEventListener('click', function () {
+                    var row = Number(b.getAttribute('data-save'));
+                    var m = staff.filter(function (x) { return x.row === row; })[0];
+                    if (!m) return;
+                    var name = String(document.getElementById('nm-' + row).value || '').replace(/\s+/g, ' ').trim();
+                    var pw = String(document.getElementById('pw-' + row).value || '');
+                    if (!name) { setMsg(L('Type a name.', 'اكتبي الاسم.'), false); return; }
+                    b.disabled = true;
+                    post({ action: 'staffSave', row: row, role: m.role, name: name, newPass: pw, active: m.active })
+                        .then(function (j) {
+                            if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                            staff = j.staff || [];
+                            render();
+                            setMsg(L('Saved.', 'تم الحفظ.'), true);
+                        })
+                        .catch(function (e) { setMsg(errText(e && e.message), false); })
+                        .then(function () { b.disabled = false; });
+                });
+            });
+        }
+
+        function loadStaff() {
+            post({ action: 'staffList' })
+                .then(function (j) {
+                    if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                    staff = j.staff || [];
+                    render();
+                })
+                .catch(function (e) {
+                    document.getElementById('staff').innerHTML = '<p class="empty">' + esc(errText(e && e.message)) + '</p>';
+                });
+        }
+
+        document.getElementById('add-btn').addEventListener('click', function () {
+            var b = this;
+            var r = document.getElementById('new-role').value;
+            var name = String(document.getElementById('new-name').value || '').replace(/\s+/g, ' ').trim();
+            var pw = String(document.getElementById('new-pass').value || '');
+            if (!name) { setMsg(L('Type a name.', 'اكتبي الاسم.'), false); return; }
+            if (!pw) { setMsg(L('Type a password.', 'اكتبي كلمة السر.'), false); return; }
+            b.disabled = true;
+            post({ action: 'staffSave', role: r, name: name, newPass: pw, active: true })
+                .then(function (j) {
+                    if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                    staff = j.staff || [];
+                    document.getElementById('new-name').value = '';
+                    document.getElementById('new-pass').value = '';
+                    render();
+                    setMsg(L('Added.', 'تمت الإضافة.'), true);
+                })
+                .catch(function (e) { setMsg(errText(e && e.message), false); })
+                .then(function () { b.disabled = false; });
+        });
+
+        document.getElementById('back').addEventListener('click', function () { location.href = 'hub.html'; });
+        document.getElementById('back-list').addEventListener('click', function () { location.href = 'hub.html'; });
+        document.getElementById('lang-btn').addEventListener('click', function () {
+            if (window.WASL_LANG) WASL_LANG.toggle();
+            paintStatic();
+            render();
+        });
+
+        loadStaff();
+    })();
+    </script>
+</body>
+</html>

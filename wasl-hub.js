@@ -68,6 +68,14 @@
             t1.textContent = L('Teachers', 'المعلمون');
             menu.appendChild(t1);
         }
+        /* administration only: who can sign in */
+        if (role.role === 'admin') {
+            var tm = document.createElement('a');
+            tm.className = 'menu-btn';
+            tm.href = 'team.html';
+            tm.textContent = L('Team', 'الفريق');
+            menu.appendChild(tm);
+        }
     }
 
     paintWho();

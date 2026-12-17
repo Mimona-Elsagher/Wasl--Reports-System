@@ -209,7 +209,9 @@
             meta.textContent = parts.join(' · ');
             var time = document.createElement('div');
             time.className = 'bell-when' + (when ? '' : ' unknown');
-            time.textContent = when || L('time not recorded', 'الوقت مش مسجّل');
+            var line = when || L('time not recorded', 'الوقت مش مسجّل');
+            if (it.by) line += ' · ' + L('by ', 'بواسطة ') + it.by;
+            time.textContent = line;
             el.appendChild(who);
             el.appendChild(meta);
             el.appendChild(time);
