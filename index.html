@@ -382,7 +382,7 @@
                 }
                 saveRole(role, '', nm);
                 closeModal();
-                location.href = 'daily-report.html';
+                location.href = role === 'student' ? 'student.html' : 'daily-report.html';
                 return;
             }
             var pass = typed;
