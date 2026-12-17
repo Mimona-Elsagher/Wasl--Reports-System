@@ -676,10 +676,12 @@
         + '#page-1 > *:last-child,#page-2 > *:last-child,#page-3 > *:last-child,#page-4 > *:last-child{margin-top:auto}'
         /* the page body spreads its own sections over the free height, so the free
            space never pools in one empty band above the page's action button */
-        + '.page-scroll{flex:1 1 auto !important;display:flex !important;flex-direction:column !important;'
-        + 'justify-content:space-between !important;row-gap:12px !important}'
-        + '.page-scroll > *{margin-top:0 !important}'
-        + '.page-scroll > *:last-child{margin-top:0 !important}';
+        + '.page-scroll{flex:1 1 auto !important;display:flex !important;flex-direction:column !important}'
+        /* pages with three or more sections spread them over the free height, so
+           the space never pools in one empty band above the action button */
+        + '.page-scroll.wasl-spread{justify-content:space-between !important;row-gap:12px !important}'
+        + '.page-scroll.wasl-spread > *{margin-top:0 !important}'
+        + '.page-scroll.wasl-spread > *:last-child{margin-top:0 !important}';
       document.head.appendChild(lay);
     }
   }
@@ -1435,6 +1437,14 @@
   }
 
   /* ---------------- boot ---------------- */
+  function markSpreadPages() {
+    var list = document.querySelectorAll('.page-scroll');
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].children.length >= 3) list[i].classList.add('wasl-spread');
+      else list[i].classList.remove('wasl-spread');
+    }
+  }
+
   function boot() {
     injectStyle();
     buildDialog();
@@ -1444,6 +1454,7 @@
     buildSavedDialog();
     watchSavedLanguage();
     watchReset();
+    markSpreadPages();
     loadAll();
   }
 
