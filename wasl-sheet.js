@@ -638,6 +638,7 @@
       + '.wr-item-top .wr-date{font-weight:700;color:#8e733f;font-size:12.5px;white-space:nowrap}'
       + '.wr-item-sub{font-size:12px;color:#8e733f;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
       + '.wr-msg{font-size:13px;color:#8e733f;line-height:1.9;text-align:center;padding:18px 4px}'
+      + '.wr-count{font-size:12px;font-weight:700;color:#8e733f;margin:0 0 8px;text-align:end}'
       + '.wr-meta{font-size:12.5px;color:#8e733f;margin:0 0 8px;font-weight:700}'
       + '.wr-text{white-space:pre-wrap;font-family:inherit;font-size:13.5px;line-height:1.8;background:#fcfaf7;'
       + 'border:1px solid #efe4cf;border-radius:14px;padding:12px;margin:0 0 10px;max-height:46vh;overflow:auto}'
@@ -1377,6 +1378,11 @@
     return one.length > 90 ? one.slice(0, 90) + '…' : one;
   }
 
+  function matchCount(n) {
+    if (isAr()) return 'تقارير مطابقة: ' + n;
+    return n + (n === 1 ? ' matching report' : ' matching reports');
+  }
+
   function renderResults() {
     var body = document.getElementById('wr-body');
     if (!body) return;
@@ -1385,7 +1391,7 @@
         'No matching reports. Try fewer filters.') + '</p>';
       return;
     }
-    var html = '';
+    var html = '<p class="wr-count">' + matchCount(savedList.length) + '</p>';
     for (var i = 0; i < savedList.length; i++) {
       var it = savedList[i];
       html += '<div class="wr-item">'
@@ -1489,15 +1495,15 @@
         var ph = pdf.internal.pageSize.getHeight();
         var iw = pw;
         var ih = (canvas.height * iw) / canvas.width;
-        var img = canvas.toDataURL('image/png');
+        var img = canvas.toDataURL('image/jpeg', 0.86);
         var left = ih;
         var pos = 0;
-        pdf.addImage(img, 'PNG', 0, pos, iw, ih);
+        pdf.addImage(img, 'JPEG', 0, pos, iw, ih);
         left -= ph;
         while (left > 0) {
           pos = left - ih;
           pdf.addPage();
-          pdf.addImage(img, 'PNG', 0, pos, iw, ih);
+          pdf.addImage(img, 'JPEG', 0, pos, iw, ih);
           left -= ph;
         }
         var blob = pdf.output('blob');
