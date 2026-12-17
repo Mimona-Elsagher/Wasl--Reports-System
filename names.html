@@ -273,7 +273,8 @@
                             if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                             names = clean(j.names || []);
                             render();
-                            setMsg(L('Renamed. It changed in the saved reports too.', 'تم التعديل، واتغير في التقارير المحفوظة كمان.'), true);
+                            setMsg(L('Renamed. The name changes in this list from now on; reports already saved keep the name they were saved with.',
+                                      'تم التعديل. الاسم بيتغير في القائمة دي من دلوقتي، والتقارير المحفوظة بتفضل بالاسم اللي اتحفظت بيه.'), true);
                         })
                         .catch(function (err) {
                             var m = err && err.message;
@@ -290,8 +291,8 @@
                 b.addEventListener('click', function () {
                     var name = names[Number(b.getAttribute('data-del'))];
                     if (!name) return;
-                    if (!window.confirm(L('Delete "' + name + '" from the list? The reports already saved keep their text.',
-                                          'أحذف "' + name + '" من القائمة؟ التقارير المحفوظة هتفضل زي ما هي.'))) return;
+                    if (!window.confirm(L('Delete "' + name + '" from this list? It disappears from the list from now on; reports already saved keep the name they were saved with.',
+                                          'أحذف "' + name + '" من القائمة دي؟ هتختفي من القائمة من دلوقتي، والتقارير المحفوظة بتفضل بالاسم اللي اتحفظت بيه.'))) return;
                     b.disabled = true;
                     postName('deleteName', { name: name })
                         .then(function (j) {

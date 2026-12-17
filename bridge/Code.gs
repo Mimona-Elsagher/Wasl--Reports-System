@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 28;
+var VERSION = 29;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -148,8 +148,8 @@ function addName(body) {
   return { ok: true, kind: kind, name: name, names: readNames(kind) };
 }
 
-/* renaming a student or teacher: administration only, the same duplicate rule, and
-   the name follows through the saved reports so nothing points at a name that is gone */
+/* renaming a student or teacher: administration only, the same duplicate rule.
+   It changes the list and nothing else: saved reports keep the name they were saved with. */
 function renameName(body) {
   var kind = body.kind === 'student' ? 'student' : (body.kind === 'teacher' ? 'teacher' : '');
   if (!kind) throw new Error('missing kind');
@@ -176,30 +176,11 @@ function renameName(body) {
       if (normText(vals[j][0]) === normText(to)) throw new Error('duplicate-name');
     }
     sh.getRange(row, 1).setValue(to);
-    var touched = renameInReports(kind, from, to);
-    return { ok: true, version: VERSION, kind: kind, name: to, reports: touched, names: readNames(kind) };
+    /* the list only: reports already saved keep the name they were saved with */
+    return { ok: true, version: VERSION, kind: kind, name: to, names: readNames(kind) };
   } finally {
     lock.releaseLock();
   }
-}
-
-/* the المعلم or الطالب column of every saved report that carries the old name */
-function renameInReports(kind, from, to) {
-  var col = kind === 'teacher' ? 2 : 3;
-  var touched = 0;
-  ['daily', 'monthly'].forEach(function (k) {
-    var sh = reportTab(k);
-    var last = sh.getLastRow();
-    if (last < 2) return;
-    var rng = sh.getRange(2, col, last - 1, 1);
-    var vals = rng.getValues();
-    var hit = false;
-    for (var i = 0; i < vals.length; i++) {
-      if (normText(vals[i][0]) === normText(from)) { vals[i][0] = to; hit = true; touched++; }
-    }
-    if (hit) rng.setValues(vals);
-  });
-  return touched;
 }
 
 /* ---------------- saved reports ---------------- */
