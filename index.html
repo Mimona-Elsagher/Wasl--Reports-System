@@ -670,6 +670,10 @@
                 box.placeholder = L('Your name', 'اسمك');
                 var passCaret0 = document.getElementById('role-pass-caret');
                 if (passCaret0) passCaret0.style.display = 'block';
+                /* the teacher and student dialog has no separate staff name field */
+                var staffWrap0 = document.getElementById('role-name-wrap');
+                if (staffWrap0) staffWrap0.classList.remove('open');
+                hideStaffNames();
                 document.getElementById('role-msg').textContent = role === 'student'
                     ? L('Type the first letters of your name, then pick it from the list.', 'اكتبي أول حروف من اسمك وبعدين اختاريه من القائمة.')
                     : L('Type your name exactly as it is in the Teacher list.', 'اكتبي اسمك زي ما هو في قائمة المعلمين في الشيت.');
