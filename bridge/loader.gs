@@ -12,9 +12,9 @@
  *      Version: New version > Deploy. The /exec URL does not change.
  */
 
-var LOADER_VERSION = 16;
+var LOADER_VERSION = 17;
 var REMOTE_URL = 'https://mimona-elsagher.github.io/Wasl--Reports-System/wasl-bridge.js';
-var CACHE_KEY = 'wasl_bridge_code_v3';
+var CACHE_KEY = 'wasl_bridge_code_v4';
 var CACHE_SECONDS = 300;
 
 function doGet(e) { return run_(false, e); }
@@ -125,7 +125,7 @@ function fallbackHandler_() {
   var HEADER = 'الاسم';
   var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة'];
   var ADDED_HEADER = 'وقت الإضافة';
-  var VERSION = 16;
+  var VERSION = 17;
 
   /* ---------------- three files instead of one ---------------- */
   /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -737,8 +737,8 @@ function fallbackHandler_() {
 
     report.ok = true;
     props().setProperty('wasl_split_report', JSON.stringify(report));
-    props().removeProperty('wasl_split_pending');
-    props().removeProperty('wasl_split_error');
+    props().deleteProperty('wasl_split_pending');
+    props().deleteProperty('wasl_split_error');
     props().setProperty('wasl_split_attempts', '0');
     return report;
   }
