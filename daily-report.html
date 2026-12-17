@@ -90,17 +90,17 @@
     <style>
         /* phone: the title stays on one line and the icons keep their size */
         @media (max-width: 480px) {
-            .wasl-top { gap: 6px; }
-            .wasl-top-left { min-width: 0; flex: 0 1 auto; gap: 6px; }
-            .wasl-top-left img { width: 26px; height: 26px; flex: 0 0 auto; }
-            .wasl-top-title {
-                white-space: nowrap; flex: 0 1 auto; min-width: 0;
-                font-size: 10px; padding: 3px 8px; letter-spacing: 0;
-                overflow: hidden; text-overflow: ellipsis;
+            .wasl-top { gap: 6px !important; flex-wrap: nowrap !important; }
+            .wasl-top-left { min-width: 0 !important; flex: 0 1 auto !important; gap: 6px !important; }
+            .wasl-top-left img { width: 26px !important; height: 26px !important; flex: 0 0 auto !important; }
+            .wasl-top .wasl-top-title {
+                white-space: nowrap !important; font-size: 10px !important; line-height: 1.3 !important;
+                padding: 3px 8px !important; overflow: hidden !important; text-overflow: ellipsis !important;
+                min-width: 0 !important; flex: 0 1 auto !important;
             }
-            .wasl-top-right { flex: 0 0 auto; gap: 4px; }
-            .wasl-top-right > * { flex: 0 0 auto; }
-            .wasl-top-right #lang-btn { padding-left: 8px; padding-right: 8px; font-size: 10px; }
+            .wasl-top-right { flex: 0 0 auto !important; gap: 4px !important; }
+            .wasl-top-right > * { flex: 0 0 auto !important; }
+            .wasl-top-right #lang-btn { padding-left: 8px !important; padding-right: 8px !important; font-size: 10px !important; }
         }
     </style>
 </head>
@@ -966,6 +966,6 @@
     </script>
     <!-- Wasl: teacher & student lists from the Google Sheet -->
     <script src="wasl-config.js?v=11"></script>
-    <script src="wasl-sheet.js?v=57"></script>
+    <script src="wasl-sheet.js?v=58"></script>
 </body>
 </html>
