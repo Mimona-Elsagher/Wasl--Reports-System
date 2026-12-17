@@ -616,6 +616,9 @@
       + '.wr-x{border:none;background:none;font-size:19px;line-height:1;color:#8e733f;cursor:pointer;padding:4px 8px}'
       + '.wr-filters{padding:0 16px 10px;display:grid;grid-template-columns:1fr 1fr;gap:8px}'
       + '.wr-filters .wr-date{grid-column:1 / -1}'
+      + '.wr-dates{grid-column:1 / -1;display:grid;grid-template-columns:1.1fr 1.3fr 1fr;gap:8px}'
+      + '.wr-dates select{width:100%;padding:10px 8px;border-radius:12px;border:1px solid #e2d6bd;'
+      + 'background:#fff;font-family:inherit;font-size:16px;color:#3d2c1d;appearance:auto}'
       + '.wr-filters input{width:100%;padding:10px 12px;border-radius:12px;border:1px solid #e2d6bd;'
       + 'font-family:inherit;font-size:16px;background:#fcfaf7;color:#3d2c1d;box-sizing:border-box}'
       + '.wr-filters .wasl-dd{min-width:0}'
@@ -1210,7 +1213,11 @@
       + '<div class="wr-filters">'
       + '<input type="text" id="wr-student" autocomplete="off" placeholder="' + T2('الطالب', 'Student') + '">'
       + '<input type="text" id="wr-teacher" autocomplete="off" placeholder="' + T2('المعلم', 'Teacher') + '">'
-      + '<input type="' + (KIND === 'monthly' ? 'month' : 'date') + '" id="wr-date" class="wr-date">'
+      + (KIND === 'monthly'
+          ? '<input type="month" id="wr-date" class="wr-date">'
+          : '<div class="wr-dates">'
+            + '<select id="wr-year"></select><select id="wr-month"></select><select id="wr-day"></select>'
+            + '</div>')
       + '</div><div class="wr-body" id="wr-body"></div></div>';
     document.body.appendChild(ov);
     document.getElementById('wr-close').addEventListener('click', closeSaved);
@@ -1218,11 +1225,15 @@
 
     var si = document.getElementById('wr-student');
     var ti = document.getElementById('wr-teacher');
-    var d = document.getElementById('wr-date');
     var reload = function () { clearTimeout(findTimer); findTimer = setTimeout(runFind, 350); };
     si.addEventListener('input', reload);
     ti.addEventListener('input', reload);
-    d.addEventListener('change', runFind);
+    var d = document.getElementById('wr-date');
+    if (d) d.addEventListener('change', runFind);
+    ['wr-year', 'wr-month', 'wr-day'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('change', function () { fillDateOptions(lastDailyList, true); runFind(); });
+    });
     refreshSavedLabels();
   }
 
@@ -1246,16 +1257,83 @@
     if (openDD) closeDropdown(openDD);
   }
 
+  var lastDailyList = [];
+
+  function dateParts(it) {
+    var p = String((it && it.date) || '').split('-');
+    return { y: p[0] || '', m: p[1] || '', d: p[2] || '' };
+  }
+
+  function dailyPick() {
+    return { year: txt('wr-year'), month: txt('wr-month'), day: txt('wr-day') };
+  }
+
+  function fillDateOptions(list, keep) {
+    if (KIND !== 'daily') return;
+    list = list || [];
+    var years = {}, months = {};
+    var pick = dailyPick();
+    for (var i = 0; i < list.length; i++) {
+      var p = dateParts(list[i]);
+      if (p.y) years[p.y] = 1;
+      if (p.m && (!pick.year || p.y === pick.year)) months[p.m] = 1;
+    }
+    var ys = Object.keys(years).sort().reverse();
+    var ms = Object.keys(months).sort();
+    var yEl = document.getElementById('wr-year');
+    var mEl = document.getElementById('wr-month');
+    var dEl = document.getElementById('wr-day');
+    if (!yEl || !mEl || !dEl) return;
+
+    var yCur = yEl.value, mCur = mEl.value, dCur = dEl.value;
+    yEl.innerHTML = '<option value="">' + T2('السنة', 'Year') + '</option>'
+      + ys.map(function (y) { return '<option value="' + y + '">' + y + '</option>'; }).join('');
+    mEl.innerHTML = '<option value="">' + T2('الشهر', 'Month') + '</option>'
+      + ms.map(function (m) { return '<option value="' + m + '">' + monthName(m) + '</option>'; }).join('');
+    if (!dEl.options.length || !keep) {
+      var days = '';
+      for (var d = 1; d <= 31; d++) days += '<option value="' + d + '">' + d + '</option>';
+      dEl.innerHTML = '<option value="">' + T2('اليوم', 'Day') + '</option>' + days;
+    }
+    if (ys.indexOf(yCur) > -1) yEl.value = yCur;
+    if (ms.indexOf(mCur) > -1) mEl.value = mCur;
+    dEl.value = dCur;
+  }
+
+  function monthName(m) {
+    var names = isAr()
+      ? ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
+      : ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    var i = Number(m) - 1;
+    return names[i] || m;
+  }
+
   function runFind() {
     var body = document.getElementById('wr-body');
     if (!body) return;
     body.innerHTML = '<p class="wr-msg">' + T2('بيدوّر...', 'Searching...') + '</p>';
+    var daily = KIND === 'daily';
+    var pick = daily ? dailyPick() : null;
     bridgeFind({
       student: txt('wr-student'),
       teacher: txt('wr-teacher'),
-      date: txt('wr-date')
+      date: daily ? (pick.year || '') : txt('wr-date')
     })
-      .then(function (list) { savedList = list || []; renderResults(); })
+      .then(function (list) {
+        list = list || [];
+        if (daily) {
+          lastDailyList = list;
+          list = list.filter(function (it) {
+            var p = dateParts(it);
+            if (pick.month && p.m !== pick.month) return false;
+            if (pick.day && String(Number(p.d)) !== String(Number(pick.day))) return false;
+            return true;
+          });
+          fillDateOptions(lastDailyList, true);
+        }
+        savedList = list;
+        renderResults();
+      })
       .catch(function (err) {
         var m = err && err.message;
         var msg = m === 'needs-update'
