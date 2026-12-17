@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 37;
+var VERSION = 38;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -764,7 +764,8 @@ function scheduleList(body) {
     return { ok: true, version: VERSION, schedules: all };
   }
   if (role === 'supervision') return { ok: true, version: VERSION, schedules: [] };
-  var me = cleanName(body && body.name) || cleanName(body && body.__staff);
+  /* the token decides who you are: a name in the request can never widen a read */
+  var me = cleanName(body && body.__staff);
   if (role === 'teacher') {
     return { ok: true, version: VERSION, schedules: all.filter(function (x) { return normText(x.teacher) === normText(me); }) };
   }
@@ -884,7 +885,7 @@ var LESSON_STATUSES = ['done', 'apologized', 'absent'];
    A teacher's student field is a list to pick from, never typing. */
 function myStudents(body) {
   var role = String((body && body.__role) || '');
-  var me = cleanName(body && body.name) || cleanName(body && body.__staff);
+  var me = cleanName(body && body.__staff);   /* the token, never a name in the request */
   if (role !== 'teacher' && role !== 'admin' && role !== 'support' && role !== 'supervision') throw new Error('not-admin');
   if (!me) throw new Error('missing name');
   var seen = {};
@@ -1135,7 +1136,7 @@ function lessonGet(body) {
   var id = String((body && body.lesson_id) || '').trim();
   if (!id) throw new Error('missing lesson');
   var role = String((body && body.__role) || '');
-  var me = cleanName(body && body.name) || cleanName(body && body.__staff);
+  var me = cleanName(body && body.__staff);   /* the token, never a name in the request */
   var lessons = readLessons();
   var found = null;
   for (var i = 0; i < lessons.length; i++) if (lessons[i].lesson_id === id) found = lessons[i];
@@ -1150,7 +1151,7 @@ function lessonList(body) {
   var all = readLessons();
   var from = String((body && body.from) || '').trim();
   var to = String((body && body.to) || '').trim();
-  var me = cleanName(body && body.name) || cleanName(body && body.__staff);
+  var me = cleanName(body && body.__staff);   /* the token, never a name in the request */
   var out = all;
   if (role === 'teacher') out = all.filter(function (x) { return normText(x.teacher) === normText(me); });
   else if (role === 'student') out = all.filter(function (x) { return normText(x.student) === normText(me); });
@@ -1369,7 +1370,7 @@ function zoneSet(body) {
 
 function zoneList(body) {
   var role = String((body && body.__role) || '');
-  var me = cleanName(body && body.name) || cleanName(body && body.__staff);
+  var me = cleanName(body && body.__staff);   /* the token, never a name in the request */
   var all = readPlaces();
   if (role === 'admin' || role === 'support' || role === 'supervision') {
     return { ok: true, version: VERSION, zones: all, places: all };
@@ -1492,9 +1493,10 @@ function rateSet(body) {
 
 function rateList(body) {
   var role = String((body && body.__role) || '');
-  var me = cleanName(body && body.name) || cleanName(body && body.__staff);
+  var me = cleanName(body && body.__staff);
   var all = readRates();
-  if (role === 'admin' || role === 'support') return { ok: true, version: VERSION, rates: all };
+  /* money is administration's: support and supervision do not see rates */
+  if (role === 'admin') return { ok: true, version: VERSION, rates: all };
   if (role === 'teacher') {
     return { ok: true, version: VERSION,
              rates: all.filter(function (r) { return normText(r.teacher) === normText(me); }) };
@@ -1547,7 +1549,7 @@ function earningsOf(lessons, rates, teacher, places) {
 /* a teacher sees his own earnings for a range; administration sees every teacher and the total */
 function earnings(body) {
   var role = String((body && body.__role) || '');
-  var me = cleanName(body && body.name) || cleanName(body && body.__staff);
+  var me = cleanName(body && body.__staff);
   var from = normDate(body.from);
   var to = normDate(body.to);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw new Error('missing range');
@@ -1562,7 +1564,7 @@ function earnings(body) {
     return { ok: true, version: VERSION, from: from, to: to, teachers: [mine],
              total: { paid: mine.paid, paid_minutes: mine.paid_minutes, amount: mine.amount } };
   }
-  if (role !== 'admin' && role !== 'support') throw new Error('not-admin');
+  if (role !== 'admin') throw new Error('not-admin');   /* money is administration's only */
   if (want) lessons = lessons.filter(function (x) { return normText(x.teacher) === normText(want); });
   var names = [];
   var seen = {};
@@ -1683,7 +1685,7 @@ function lessonDelete(body) {
 function lessonSummary(body) {
   var role = String((body && body.__role) || '');
   if (role === 'supervision') throw new Error('not-admin');
-  var me = cleanName(body && body.name) || cleanName(body && body.__staff);
+  var me = cleanName(body && body.__staff);   /* the token, never a name in the request */
   var all = readLessons();
   if (role === 'teacher') all = all.filter(function (x) { return normText(x.teacher) === normText(me); });
   else if (role === 'admin' || role === 'support' || role === 'supervision') all = all;
