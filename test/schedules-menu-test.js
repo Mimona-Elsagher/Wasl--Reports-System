@@ -65,7 +65,7 @@ const server = http.createServer((req, res) => {
     teacher: { role: 'teacher', name: 'Menna Nour' }
   }[who] || { role: 'admin', name: 'Mimona Elsagher' };
   const full = Object.assign({ pass: 'p', token: 'tok-' + who, exp: Date.now() + 3600000, tokenExp: Date.now() + 3600000 }, sess);
-  let head = '<script>try{localStorage.setItem("wasl_role_v1",' + JSON.stringify(JSON.stringify(full)) + ');localStorage.setItem("wasl_lang_v1","ar");}catch(e){}</script>\n';
+  let head = (process.env.SHOTS ? '<style>#probe{display:none!important}</style>' : '') + '<script>try{localStorage.setItem("wasl_role_v1",' + JSON.stringify(JSON.stringify(full)) + ');localStorage.setItem("wasl_lang_v1","ar");}catch(e){}</script>\n';
 
   /* a probe that drives the page and writes what it sees where the dump can read it */
   const act = u.searchParams.get('act') || '';
@@ -395,6 +395,9 @@ function ok(label, cond, extra) {
     await shoot('/schedules.html?who=admin&act=pick', '/downloads/sched-pick-360.png', 1000, 360);
     await shoot('/schedules.html?who=admin&act=date', '/downloads/sched-list-date.png', 1500);
     await shoot('/schedules.html?who=admin&act=one', '/downloads/sched-one-360.png', 1000, 360);
+    await shoot('/schedules.html?who=admin&act=one', '/downloads/sched-one-390.png', 1000, 390);
+    await shoot('/schedules.html?who=admin&act=range1', '/downloads/sched-list-390.png', 1300, 390);
+    await shoot('/schedules.html?who=admin&act=trial', '/downloads/sched-trial-390.png', 1000, 390);
     await shoot('/schedules.html?who=admin&act=trial', '/downloads/sched-trial-360.png', 1000, 360);
     await shoot('/schedules.html?who=admin&act=range1', '/downloads/sched-list-360.png', 1200, 360);
     await shoot('/schedules.html?who=admin&act=range1', '/downloads/sched-list-320.png', 1200, 320);
