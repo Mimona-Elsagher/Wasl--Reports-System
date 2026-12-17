@@ -488,7 +488,7 @@
       /* --- iPhone zooms the whole page when a field smaller than 16px gets focus.
              Keep every field at 16px on phone and tablet widths so it never zooms. --- */
       + '@media (max-width:820px){'
-      + 'input.input-box,textarea.input-box,select.input-box,.wasl-dd > input,.wasl-row input{'
+      + 'input.input-box,textarea.input-box,.wasl-dd > input,.wasl-row input{'
       + 'font-size:16px !important;line-height:1.45}'
       + '}';
     var st = document.createElement('style');
