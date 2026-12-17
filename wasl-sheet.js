@@ -473,6 +473,10 @@
       /* --- iPhone zooms the whole page when a field smaller than 16px gets focus.
              Keep every field at 16px on phone and tablet widths so it never zooms. --- */
       /* --- saved reports: top bar, filters, list, report card --- */
+      + '.wasl-end-actions{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}'
+      + '.wasl-end-row{display:flex;gap:8px}'
+      + '.wasl-end-row .wasl-saved-btn{flex:1 1 0}'
+      + '.wasl-saved-btn.plain{background:#f7f2e8;border-color:#e2d6bd;color:#3d2c1d}'
       + '.wasl-saved-bar{display:flex;gap:8px;margin:0 0 12px}'
       + '.wasl-saved-btn{flex:1 1 0;display:flex;align-items:center;justify-content:center;gap:6px;'
       + 'padding:11px 10px;border-radius:14px;border:1.5px solid #b4975a;background:#fff;color:#8e733f;'
@@ -720,29 +724,51 @@
   }
 
   function buildSavedBar() {
-    if (document.getElementById('wasl-saved-bar')) return;
-    var host = document.getElementById('page-1');
-    if (!host || !host.parentNode) return;
-    var bar = document.createElement('div');
-    bar.id = 'wasl-saved-bar';
-    bar.className = 'wasl-saved-bar';
-    bar.innerHTML = '<button type="button" id="wasl-saved-open" class="wasl-saved-btn">'
-      + '<span class="wasl-saved-ico">📁</span><span class="wasl-saved-txt"></span></button>'
+    if (document.getElementById('wasl-end-actions')) return;
+    var copyBtn = document.getElementById('btn-copy');
+    if (!copyBtn || !copyBtn.parentNode) return;
+    var box = document.createElement('div');
+    box.id = 'wasl-end-actions';
+    box.className = 'wasl-end-actions';
+    box.innerHTML = '<div class="wasl-end-row">'
       + '<button type="button" id="wasl-save-btn" class="wasl-saved-btn primary">'
-      + '<span class="wasl-saved-ico">💾</span><span class="wasl-saved-txt"></span></button>';
-    host.parentNode.insertBefore(bar, host);
+      + '<span class="wasl-saved-ico">💾</span><span class="wasl-saved-txt"></span></button>'
+      + '<button type="button" id="wasl-share-btn" class="wasl-saved-btn">'
+      + '<span class="wasl-saved-ico">📤</span><span class="wasl-share-txt"></span></button>'
+      + '</div>'
+      + '<button type="button" id="wasl-saved-open" class="wasl-saved-btn plain">'
+      + '<span class="wasl-saved-ico">📁</span><span class="wasl-open-txt"></span></button>';
+    copyBtn.parentNode.insertBefore(box, copyBtn);
+    copyBtn.style.display = 'none';
     document.getElementById('wasl-saved-open').addEventListener('click', openSaved);
     document.getElementById('wasl-save-btn').addEventListener('click', function () { saveCurrent(this); });
+    document.getElementById('wasl-share-btn').addEventListener('click', shareReport);
     refreshSavedLabels();
   }
 
   function refreshSavedLabels() {
-    var o = document.getElementById('wasl-saved-open');
-    var s = document.getElementById('wasl-save-btn');
-    if (o) o.querySelector('.wasl-saved-txt').textContent = T2('التقارير المحفوظة', 'Saved reports');
-    if (s) s.querySelector('.wasl-saved-txt').textContent = T2('حفظ التقرير', 'Save report');
-    var t = document.getElementById('wr-title');
-    if (t) t.textContent = T2('التقارير المحفوظة', 'Saved reports');
+    var a = document.querySelector('#wasl-save-btn .wasl-saved-txt');
+    if (a) a.textContent = T2('حفظ التقرير', 'Save report');
+    var b = document.querySelector('#wasl-share-btn .wasl-share-txt');
+    if (b) b.textContent = T2('مشاركة', 'Share');
+    var c = document.querySelector('#wasl-saved-open .wasl-open-txt');
+    if (c) c.textContent = T2('التقارير المحفوظة', 'Saved reports');
+    var d = document.getElementById('wr-title');
+    if (d) d.textContent = T2('التقارير المحفوظة', 'Saved reports');
+  }
+
+  function shareReport() {
+    var text = typeof window.compileReportText === 'function' ? window.compileReportText() : '';
+    if (!text) return;
+    if (navigator.share) {
+      navigator.share({ title: T2('تقرير وصل', 'Wasl report'), text: text })
+        .catch(function (err) {
+          if (err && err.name === 'AbortError') return;
+          if (copyText(text)) toast(T2('تم النسخ ✅', 'Copied ✅'));
+        });
+      return;
+    }
+    if (copyText(text)) toast(T2('تم النسخ ✅', 'Copied ✅'));
   }
 
   function bridgeUrl(action, params) {
