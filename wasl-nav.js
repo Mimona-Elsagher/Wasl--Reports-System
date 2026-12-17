@@ -23,9 +23,15 @@
             + 'html.wasl-dark .wasl-back-pill{background:#2a231a;color:#e9d9b6;border-color:#54452f}';
         document.head.appendChild(st);
     }
+    /* exactly one history entry back, and never a routed destination */
     function goBack() {
-        if (history.length > 1) history.back();
-        else location.href = 'hub.html';
+        if (history.length > 1) { history.back(); return; }
+        var ref = document.referrer || '';
+        if (ref && ref.indexOf(location.origin) === 0) {
+            var here = location.pathname + location.search;
+            if (ref.replace(location.origin, '') !== here) { location.replace(ref); return; }
+        }
+        /* nothing behind this page: stay where you are */
     }
     function build() {
         if (onRolePage()) return;
@@ -54,6 +60,10 @@
         var existing = document.getElementById('back');
         if (existing) {
             if (!existing.classList.contains('wasl-back-pill')) existing.classList.add('wasl-back-pill');
+            /* a fresh node, so the page's own handler cannot route it anywhere else */
+            var fresh = existing.cloneNode(true);
+            existing.parentNode.replaceChild(fresh, existing);
+            fresh.addEventListener('click', goBack);
             return;
         }
         var lang = document.getElementById('lang-btn');
