@@ -629,7 +629,7 @@ function publicStaff() {
    every two weeks. state is active or stopped; a stopped schedule keeps its history. */
 var SCHEDULE_TAB = 'Schedules';
 var SCHEDULE_HEADERS = ['schedule_id', 'student', 'teacher', 'days', 'time', 'length',
-                        'start_date', 'period', 'state', 'created_at', 'created_by', 'updated_at'];
+                        'start_date', 'period', 'state', 'created_at', 'created_by', 'updated_at', 'end_date'];
 var SCHEDULE_COLS = SCHEDULE_HEADERS.length;
 var SCHEDULE_PERIODS = ['weekly', 'biweekly'];
 
@@ -641,6 +641,13 @@ function scheduleTab() {
     sh.getRange(1, 1, 1, SCHEDULE_COLS).setValues([SCHEDULE_HEADERS]);
     sh.getRange(1, 1, 1, SCHEDULE_COLS).setFontWeight('bold').setBackground('#f4ecdc');
     sh.setFrozenRows(1);
+  }
+  /* a schedule runs to its own end date; a tab made by an older build gets the column once */
+  if (String(sh.getRange(1, SCHEDULE_COLS).getValue() || '').trim() !== 'end_date') {
+    sh.getRange(1, SCHEDULE_COLS).setValue('end_date');
+    sh.getRange(1, SCHEDULE_COLS).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.getRange(SCHEDULE_COLS + ':' + SCHEDULE_COLS).setNumberFormat('@');
+    sh.setColumnWidth(SCHEDULE_COLS, 130);
   }
   return sh;
 }
@@ -667,7 +674,9 @@ function readSchedules() {
       state: String(v[i][8] || '').trim().toLowerCase() || 'active',
       created_at: String(v[i][9] || '').trim(),
       created_by: cleanName(v[i][10]),
-      updated_at: String(v[i][11] || '').trim()
+      updated_at: String(v[i][11] || '').trim(),
+      end_date: String(v[i][12] || '').trim()
+        || (String(v[i][6] || '').trim() ? dateKey(addDays(parseDay(v[i][6]), 365)) : '')
     });
   }
   return out;
@@ -735,6 +744,7 @@ function scheduleSave(body) {
   var length = Number(body.length || 0) || 0;
   var start = normDate(body.start_date);
   var period = String(body.period || 'weekly').trim().toLowerCase();
+  var end = normDate(body.end_date);
   var id = String(body.schedule_id || '').trim();
   if (!student) throw new Error('missing student');
   if (!teacher) throw new Error('missing teacher');
@@ -743,6 +753,9 @@ function scheduleSave(body) {
   if (length < 15 || length > 240) throw new Error('bad length');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) throw new Error('missing start date');
   if (SCHEDULE_PERIODS.indexOf(period) < 0) throw new Error('bad period');
+  /* a schedule runs to the end date she sets; a year is the default when she leaves it out */
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) end = dateKey(addDays(parseDay(start), 365));
+  if (end < start) throw new Error('bad end date');
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -764,11 +777,19 @@ function scheduleSave(body) {
       if (!target) throw new Error('schedule not found');
       sh.getRange(target.row, 2, 1, 7).setValues([[student, teacher, days, time, length, start, period]]);
       sh.getRange(target.row, 12).setValue(nowStamp());
-      return { ok: true, version: VERSION, updated: true, schedule_id: id, schedules: readSchedules() };
+      sh.getRange(target.row, SCHEDULE_COLS).setValue(end);
+      /* the change takes effect today: every lesson before today stays exactly as it is,
+         and a future lesson that already has a mark or a report is kept too */
+      var changed = target.state === 'active' ? clearFutureLessons_(id, todayKey()) : 0;
+      var made = target.state === 'active' ? generateLessons_().created : 0;
+      return { ok: true, version: VERSION, updated: true, schedule_id: id,
+               replaced: changed, created: made, schedules: readSchedules() };
     }
     var newId = scheduleId();
-    sh.appendRow([newId, student, teacher, days, time, length, start, period, 'active', nowStamp(), who, nowStamp()]);
-    return { ok: true, version: VERSION, added: true, schedule_id: newId, schedules: readSchedules() };
+    sh.appendRow([newId, student, teacher, days, time, length, start, period, 'active', nowStamp(), who, nowStamp(), end]);
+    /* the whole period is made now, so she sees the lessons the moment she saves */
+    var first = generateLessons_().created;
+    return { ok: true, version: VERSION, added: true, schedule_id: newId, created: first, schedules: readSchedules() };
   } finally {
     lock.releaseLock();
   }
@@ -809,7 +830,6 @@ var LESSON_HEADERS = ['lesson_id', 'schedule_id', 'date', 'time', 'length', 'tea
                       'status', 'marked_at', 'marked_by', 'edited_at', 'edited_by', 'created_at'];
 var LESSON_COLS = LESSON_HEADERS.length;
 var LESSON_STATUSES = ['done', 'apologized', 'absent'];
-var LESSON_AHEAD_DAYS = 56;
 
 /* the students a teacher is linked to: from their schedules and their lessons.
    A teacher's student field is a list to pick from, never typing. */
@@ -897,6 +917,13 @@ function addDays(d, n) {
 }
 
 /* every lesson a schedule should have between today and the horizon */
+function parseDay(key) {
+  var p = String(key || '').split('-');
+  if (p.length !== 3) return null;
+  var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+  return isNaN(d.getTime()) ? null : d;
+}
+
 function lessonsWanted(schedule, fromDate, toDate) {
   var days = String(schedule.days || '').split(',').map(function (x) { return Number(x); });
   var startParts = String(schedule.start_date || '').split('-');
@@ -904,7 +931,11 @@ function lessonsWanted(schedule, fromDate, toDate) {
   var start = new Date(Number(startParts[0]), Number(startParts[1]) - 1, Number(startParts[2]));
   if (isNaN(start.getTime())) return [];
   var out = [];
-  for (var d = new Date(fromDate.getTime()); d <= toDate; d = addDays(d, 1)) {
+  /* walk the calendar day by day from a fresh local midnight each time: a clock change
+     in the middle of a long schedule must not skip or repeat a day */
+  var end = new Date(toDate.getFullYear(), toDate.getMonth(), toDate.getDate());
+  for (var d = new Date(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate()); d <= end;
+       d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
     if (d < start) continue;
     if (days.indexOf(d.getDay()) < 0) continue;
     if (schedule.period === 'biweekly') {
@@ -918,19 +949,52 @@ function lessonsWanted(schedule, fromDate, toDate) {
 
 /* makes the lessons that should exist but do not. Safe to run any number of times:
    a lesson is unique by its schedule, date and time. */
-function generateLessons_(daysAhead) {
-  var ahead = Number(daysAhead || LESSON_AHEAD_DAYS) || LESSON_AHEAD_DAYS;
+function todayKey() {
+  return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+}
+
+/* The lessons of one schedule from a date onward that nothing depends on yet:
+   no mark and no saved report. Those are the only rows a schedule change may remove.
+   A lesson the teacher already marked, or that has a report, stays exactly as it is. */
+function clearFutureLessons_(scheduleId, fromKey) {
+  var sh = lessonTab();
+  var lessons = readLessons();
+  var reported = {};
+  try {
+    var d = findReports('daily', {});
+    for (var i = 0; i < d.length; i++) if (d[i].lesson_id) reported[d[i].lesson_id] = 1;
+  } catch (e) {}
+  var drop = [];
+  for (var j = 0; j < lessons.length; j++) {
+    var l = lessons[j];
+    if (l.schedule_id !== scheduleId) continue;
+    if (l.date < fromKey) continue;
+    if (l.status) continue;
+    if (reported[l.lesson_id]) continue;
+    drop.push(l.row);
+  }
+  drop.sort(function (a, b) { return b - a; });
+  for (var k = 0; k < drop.length; k++) sh.deleteRow(drop[k]);
+  return drop.length;
+}
+
+/* every active schedule runs to its own end date: a schedule for two months makes two months
+   of lessons, one for a year makes a year of them. Nothing is made before today. */
+function generateLessons_() {
   var tz = Session.getScriptTimeZone();
   var today = new Date(Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd') + 'T00:00:00');
-  var horizon = addDays(today, ahead);
   var schedules = readSchedules().filter(function (s) { return s.state === 'active'; });
   var existing = {};
   var have = readLessons();
   for (var i = 0; i < have.length; i++) existing[have[i].schedule_id + '|' + have[i].date + '|' + have[i].time] = 1;
   var rows = [];
+  var horizon = today;
   for (var s = 0; s < schedules.length; s++) {
     var sch = schedules[s];
-    var dates = lessonsWanted(sch, today, horizon);
+    var endDay = parseDay(sch.end_date);
+    if (!endDay) continue;
+    if (endDay > horizon) horizon = endDay;
+    var dates = lessonsWanted(sch, today, endDay);
     for (var d = 0; d < dates.length; d++) {
       var key = sch.schedule_id + '|' + dates[d] + '|' + sch.time;
       if (existing[key]) continue;
@@ -961,7 +1025,7 @@ function ensureNightlyTrigger() {
 }
 
 function nightlyLessons() {
-  generateLessons_(LESSON_AHEAD_DAYS);
+  generateLessons_();
 }
 
 function generateLessons(body) {
@@ -1010,8 +1074,26 @@ function lessonList(body) {
     var d = findReports('daily', {});
     for (var i = 0; i < d.length; i++) if (d[i].lesson_id) withReport[d[i].lesson_id] = 1;
   } catch (e) {}
+  /* a lesson carried over from a pattern that changed no longer matches its schedule:
+     it keeps its mark and its report, and the list says so rather than hiding it */
+  var bySchedule = {};
+  try {
+    var schs = readSchedules();
+    for (var s = 0; s < schs.length; s++) bySchedule[schs[s].schedule_id] = schs[s];
+  } catch (e2) {}
   out = out.slice(0, 3000).map(function (x) {
     x.has_report = !!withReport[x.lesson_id];
+    var sch = bySchedule[x.schedule_id];
+    if (sch) {
+      var fits = false;
+      try {
+        var one = parseDay(x.date);
+        fits = sch.time === x.time && one && lessonsWanted(sch, one, one).length > 0;
+      } catch (e3) { fits = false; }
+      x.on_schedule = !!fits;
+    } else {
+      x.on_schedule = false;
+    }
     return x;
   });
   return { ok: true, version: VERSION, lessons: out };

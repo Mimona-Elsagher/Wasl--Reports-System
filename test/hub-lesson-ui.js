@@ -13,7 +13,9 @@ const LESSONS = [
   { lesson_id: 'L1', schedule_id: 'S1', date: today, time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: '', marked_at: '', marked_by: '', has_report: false },
   { lesson_id: 'L2', schedule_id: 'S1', date: today, time: '18:30', length: 45, teacher: 'Menna Nour', student: 'Malak Ibrahim', status: 'absent', marked_at: '2026-12-17 18:40:00', marked_by: 'Menna Nour', has_report: false },
   { lesson_id: 'L3', schedule_id: 'S1', date: plus(30), time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: '', marked_at: '', marked_by: '', has_report: false },
-  { lesson_id: 'L4', schedule_id: 'S1', date: plus(55), time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Malak Ibrahim', status: '', marked_at: '', marked_by: '', has_report: false }
+  { lesson_id: 'L4', schedule_id: 'S1', date: plus(55), time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Malak Ibrahim', status: '', marked_at: '', marked_by: '', has_report: false },
+  { lesson_id: 'L5', schedule_id: 'S1', date: plus(240), time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: '', marked_at: '', marked_by: '', has_report: false, on_schedule: true },
+  { lesson_id: 'L6', schedule_id: 'S1', date: plus(6), time: '12:00', length: 45, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: 'done', marked_at: '2026-12-17 12:10:00', marked_by: 'Menna Nour', has_report: true, on_schedule: false }
 ];
 
 const server = http.createServer((req, res) => {
@@ -33,7 +35,11 @@ const server = http.createServer((req, res) => {
       const action = body.action || u.searchParams.get('action') || '';
       if (action === 'lessonList') return send({ ok: true, version: 32, lessons: LESSONS });
       if (action === 'lessonMark') return send({ ok: true, version: 32, lesson_id: body.lesson_id });
-      if (action === 'scheduleList') return send({ ok: true, version: 32, schedules: [] });
+      if (action === 'scheduleList') return send({ ok: true, version: 32, schedules: [{
+        schedule_id: 'S1', student: 'Haroun Alqirsh', teacher: 'Menna Nour', days: '0,3',
+        time: '16:00', length: 60, start_date: plus(-30), end_date: plus(300),
+        period: 'weekly', state: 'active'
+      }] });
       if (action === 'teacherPeople') return send({ ok: true, version: 32, people: [{ name: 'Menna Nour' }] });
       if (action === 'list') return send({ ok: true, version: 32, names: ['Haroun Alqirsh', 'Malak Ibrahim'] });
       if (action === 'myStudents') return send({ ok: true, version: 32, students: ['Haroun Alqirsh', 'Malak Ibrahim'] });

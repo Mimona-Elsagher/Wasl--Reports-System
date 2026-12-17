@@ -142,6 +142,12 @@
                     <input type="date" id="f-start">
                 </div>
                 <div>
+                    <label class="fld" id="lbl-end"></label>
+                    <input type="date" id="f-end">
+                </div>
+            </div>
+            <div class="row">
+                <div>
                     <label class="fld" id="lbl-period"></label>
                     <select id="f-period"></select>
                 </div>
@@ -236,6 +242,7 @@
             document.getElementById('lbl-time').textContent = L('Time', 'الوقت');
             document.getElementById('lbl-length').textContent = L('Minutes', 'المدة بالدقايق');
             document.getElementById('lbl-start').textContent = L('Starts on', 'يبدأ من');
+            document.getElementById('lbl-end').textContent = L('Ends on', 'ينتهي في');
             document.getElementById('lbl-period').textContent = L('Repeats', 'التكرار');
             document.getElementById('list-title').textContent = L('The schedules', 'الجداول');
             document.getElementById('f-save').textContent = editing ? L('Save changes', 'حفظ التعديل') : L('Save the schedule', 'حفظ الجدول');
@@ -289,6 +296,7 @@
             if (m === 'missing start date') return L('Set the start date.', 'حددي تاريخ البداية.');
             if (m === 'bad length') return L('The length must be between 15 and 240 minutes.', 'المدة لازم تكون بين ١٥ و٢٤٠ دقيقة.');
             if (m === 'bad period') return L('Pick how often it repeats.', 'حددي التكرار.');
+            if (m === 'bad end date') return L('The end date must come after the start date.', 'تاريخ النهاية لازم يكون بعد البداية.');
             if (m === 'duplicate-schedule') return L('This student already has that teacher at that time on those days.', 'الطالب عنده نفس المعلم في نفس الوقت في الأيام دي.');
             if (m === 'schedule not found') return L('That schedule is gone, reload the page.', 'الجدول مش موجود، حدّثي الصفحة.');
             if (m === 'unknown action') return L('The sheet bridge needs the new version first.', 'الربط محتاج النسخة الجديدة الأول.');
@@ -332,7 +340,8 @@
                     + '<div class="who">' + esc(s.student) + ' · ' + esc(s.teacher) + '</div>'
                     + '<div class="when">' + esc(daysLabel(s.days)) + ' · ' + esc(s.time) + ' · '
                     + esc(String(s.length)) + ' ' + L('min', 'دقيقة') + ' · '
-                    + L('from', 'من') + ' ' + esc(s.start_date) + ' · ' + esc(periodLabel(s.period))
+                    + L('from', 'من') + ' ' + esc(s.start_date) + (s.end_date ? ' ' + L('to', 'لحد') + ' ' + esc(s.end_date) : '')
+                    + ' · ' + esc(periodLabel(s.period))
                     + (s.state === 'active' ? '' : ' · ' + L('stopped', 'موقوف')) + '</div>'
                     + '<div class="acts">'
                     + '<button type="button" class="mini gold" data-edit="' + esc(s.schedule_id) + '">' + L('Edit', 'تعديل') + '</button>'
@@ -382,6 +391,7 @@
             document.getElementById('f-time').value = s.time || '';
             document.getElementById('f-length').value = String(s.length || 45);
             document.getElementById('f-start').value = s.start_date || '';
+            document.getElementById('f-end').value = s.end_date || '';
             document.getElementById('f-period').value = s.period || 'weekly';
             paintStatic();
             document.getElementById('form-title').scrollIntoView({ block: 'start' });
@@ -394,7 +404,9 @@
             fillSelect('f-teacher', teachers, '');
             document.getElementById('f-time').value = '';
             document.getElementById('f-length').value = '45';
-            document.getElementById('f-start').value = new Date().toISOString().slice(0, 10);
+            var today = new Date();
+            document.getElementById('f-start').value = dayKey(today);
+            document.getElementById('f-end').value = dayKey(new Date(today.getFullYear() + 1, today.getMonth(), today.getDate()));
             document.getElementById('f-period').value = 'weekly';
             paintStatic();
         }
@@ -410,6 +422,7 @@
                 time: document.getElementById('f-time').value,
                 length: Number(document.getElementById('f-length').value),
                 start_date: document.getElementById('f-start').value,
+                end_date: document.getElementById('f-end').value,
                 period: document.getElementById('f-period').value
             };
             if (editing) body.schedule_id = editing.schedule_id;
@@ -421,6 +434,7 @@
                     clearForm();
                     render();
                     setMsg(L('Saved.', 'تم الحفظ.'), true);
+                    loadLessons(true);
                 })
                 .catch(function (e) { setMsg(errText(e && e.message), false); })
                 .then(function () { btn.disabled = false; });
@@ -478,7 +492,9 @@
                     html += '<div class="who">' + esc(x.teacher) + ' · ' + esc(x.student) + '</div>'
                         + '<div class="when">' + esc(x.date) + ' · ' + esc(x.time) + ' · ' + esc(String(x.length)) + ' ' + L('min', 'دقيقة')
                         + ' · ' + esc(statusWord(x.status))
-                        + (x.has_report ? ' · ' + L('report saved', 'التقرير محفوظ') : '') + '</div>'
+                        + (x.has_report ? ' · ' + L('report saved', 'التقرير محفوظ') : '')
+                        + (x.on_schedule === false ? ' · ' + L('kept from the old schedule', 'محتفظ بيه من الجدول القديم') : '')
+                        + '</div>'
                         + '<div class="acts">'
                         + '<button type="button" class="mini gold" data-ledit="' + esc(x.lesson_id) + '">' + L('Edit', 'تعديل') + '</button>'
                         + '<button type="button" class="mini" data-ldel="' + esc(x.lesson_id) + '">' + L('Delete', 'حذف') + '</button>'
@@ -543,15 +559,20 @@
 
         /* the two dates decide which lessons are listed: a range two months out shows
            the lessons themselves, made from the schedule, not the schedule line */
+        var datesTouched = false;
+
         function fillLessonDates() {
             var f = document.getElementById('l-from');
             var t = document.getElementById('l-to');
-            if (!f.value) {
-                var now = new Date();
-                f.value = dayKey(now);
-                t.value = dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 56));
+            var now = new Date();
+            if (!f.value) f.value = dayKey(now);
+            if (!t.value) {
+                /* the range opens on the furthest end date of the schedules, so a year-long
+                   schedule is listed without her having to change anything */
+                var far = dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 56));
+                schedules.forEach(function (x) { if (x.end_date && x.end_date > far) far = x.end_date; });
+                t.value = far;
             }
-            if (!t.value) t.value = f.value;
         }
 
         function loadLessons(quiet) {
@@ -579,21 +600,19 @@
                 });
         }
 
+        ['l-from', 'l-to'].forEach(function (id) {
+            document.getElementById(id).addEventListener('change', function () { datesTouched = true; });
+        });
+
         document.getElementById('lessons-show').addEventListener('click', function () {
+            datesTouched = true;
             loadLessons();
         });
 
         document.getElementById('lessons-make').addEventListener('click', function () {
             var b = this;
             b.disabled = true;
-            fillLessonDates();
-            var to = document.getElementById('l-to').value;
-            var ahead = 56;
-            if (to) {
-                var days = Math.ceil((new Date(to + 'T00:00:00') - new Date(dayKey(new Date()) + 'T00:00:00')) / 86400000);
-                if (days > ahead) ahead = days;
-            }
-            post({ action: 'generateLessons', days_ahead: ahead })
+            post({ action: 'generateLessons' })
                 .then(function (j) {
                     if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                     setMsg(L('Lessons are up to date.', 'الدروس محدّثة.'), true);
@@ -620,6 +639,12 @@
                     if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                     schedules = j.schedules || [];
                     render();
+                    /* the range now knows how far the schedules run: open it on that */
+                    if (!datesTouched) {
+                        document.getElementById('l-from').value = '';
+                        document.getElementById('l-to').value = '';
+                        loadLessons(true);
+                    }
                 })
                 .catch(function (e) {
                     document.getElementById('list').innerHTML = '<p class="empty">' + esc(errText(e && e.message)) + '</p>';

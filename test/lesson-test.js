@@ -115,6 +115,7 @@ function ok(label, cond, extra) {
 function err(fn) { try { fn(); return ''; } catch (e) { return e.message; } }
 function iso(d) { const p = n => ('0' + n).slice(-2); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
 function daysAgo(n) { const d = new Date(); d.setDate(d.getDate() - n); return iso(d); }
+function daysAhead(n) { const d = new Date(); d.setDate(d.getDate() + n); return iso(d); }
 
 function fixture() {
   const settings = makeSheet('Settings', [
@@ -143,13 +144,15 @@ function fixture() {
   }));
   ok('a daily schedule is in place', sch.ok === true);
 
+  /* saving the schedule already made its lessons, for its whole period */
+  ok('saving the schedule makes its lessons at once', sch.created >= 300, 'created ' + sch.created);
   const gen = ctx.generateLessons(admin);
-  ok('generation makes the lessons', gen.created >= 14, 'created ' + gen.created);
-  ok('it stops at the horizon', gen.horizon === (function(){ const d = new Date(); d.setDate(d.getDate() + 56); return iso(d); })(), gen.horizon);
-  ok('the horizon is two months out, so a range two months ahead has lessons',
-     gen.created >= 56 && ctx.lessonList({ __role: 'admin' }).lessons.some(l => l.date >= gen.horizon.slice(0, 10)),
-     'created ' + gen.created + ', horizon ' + gen.horizon);
-  ok('running it again makes nothing', ctx.generateLessons(admin).created === 0);
+  ok('running generation again makes nothing', gen.created === 0);
+  const sched = ctx.scheduleList({ __role: 'admin' }).schedules[0];
+  ok('a schedule carries its own end date', /^\d{4}-\d{2}-\d{2}$/.test(sched.end_date), sched.end_date);
+  const whole = ctx.lessonList({ __role: 'admin' }).lessons;
+  ok('the lessons run to the schedule end date', whole.some(l => l.date === sched.end_date) && whole.every(l => l.date <= sched.end_date),
+     'last ' + whole.map(l => l.date).sort().slice(-1)[0] + ', end ' + sched.end_date);
 
   const lessons = ctx.lessonList(admin).lessons;
   ok('no lesson is dated before today', lessons.every(l => l.date >= daysAgo(0)), JSON.stringify(lessons.map(l => l.date).slice(-3)));
@@ -212,11 +215,11 @@ function fixture() {
     student: 'Muhammad Abdullah', teacher: 'Aziza Elnelly', days: '0,1,2,3,4,5,6',
     time: '10:00', length: 30, start_date: daysAgo(14), period: 'biweekly'
   }));
-  const g2 = ctx2.generateLessons({ __role: 'admin' });
+  const g2 = { created: ctx2.lessonList({ __role: 'admin' }).lessons.length };
   const l2 = ctx2.lessonList({ __role: 'admin' }).lessons;
   const perWeek = {};
   l2.forEach(l => { const w = Math.floor((new Date(l.date) - new Date(l2[l2.length - 1].date)) / (7 * 24 * 3600 * 1000)); perWeek[w] = (perWeek[w] || 0) + 1; });
-  ok('every two weeks makes about half as many lessons', g2.created > 0 && g2.created <= 32, 'created ' + g2.created);
+  ok('every two weeks makes about half as many lessons', g2.created > 0 && g2.created <= 200, 'created ' + g2.created);
 
   /* administration removes a lesson that should not be there */
   const all = ctx.lessonList({ __role: 'admin' }).lessons;
@@ -227,15 +230,61 @@ function fixture() {
 
   /* the size of a real load: 30 students, two lessons a week, eight weeks ahead */
   const { ctx: ctx3 } = fixture();
+  let total = 0;
   for (let i = 0; i < 30; i++) {
-    ctx3.scheduleSave(Object.assign({ __role: 'admin' }, {
+    const saved = ctx3.scheduleSave(Object.assign({ __role: 'admin' }, {
       student: 'Student ' + i, teacher: 'Menna Nour', days: '0,3',
       time: '16:00', length: 60, start_date: daysAgo(1), period: 'weekly'
     }));
+    total += saved.created || 0;
   }
-  const big = ctx3.generateLessons({ __role: 'admin' });
-  console.log('typical load -> ' + big.created + ' lesson rows for 30 students, two lessons a week, eight weeks');
-  ok('a full two months stays small', big.created > 400 && big.created < 520, 'created ' + big.created);
+  const big = { created: total };
+  console.log('typical load -> ' + big.created + ' lesson rows for 30 students, two lessons a week, a whole year');
+  ok('a full year for 30 students stays small', big.created > 2900 && big.created < 3300, 'created ' + big.created);
+
+  /* a schedule that runs for months, then is changed in the middle of its period */
+  {
+    const { ctx: ctx4 } = fixture();
+    const A = { __role: 'admin' };
+    const start = daysAgo(60), end = daysAhead(30);
+    const first = ctx4.scheduleSave(Object.assign({ __role: 'admin' }, {
+      student: 'Haroun Alqirsh', teacher: 'Menna Nour', days: '1,3',
+      time: '17:00', length: 60, start_date: start, end_date: end, period: 'weekly'
+    }));
+    const before = ctx4.lessonList(A).lessons;
+    ok('the period she set is the period of lessons', before.length > 0 && before.every(l => l.date <= end), 'n ' + before.length + ', end ' + end);
+
+    /* one future lesson the teacher marked, one future lesson with a report */
+    const future = before.filter(l => l.date > daysAgo(0)).sort((a, b) => (a.date < b.date ? -1 : 1));
+    const markedLesson = future[0];
+    ctx4.lessonMark({ __role: 'teacher', name: 'Menna Nour', lesson_id: markedLesson.lesson_id, status: 'absent' });
+    const reportDay = future[1];
+    ctx4.saveReport({ __role: 'teacher', name: 'Menna Nour', kind: 'daily', date: reportDay.date,
+                      teacher: 'Menna Nour', student: 'Haroun Alqirsh', report: 'a real report', lesson_id: reportDay.lesson_id });
+
+    /* she edits it: different days and time, and it now runs much longer */
+    const newEnd = daysAhead(180);
+    const edit = ctx4.scheduleSave(Object.assign({ __role: 'admin' }, {
+      schedule_id: first.schedule_id, student: 'Haroun Alqirsh', teacher: 'Menna Nour',
+      days: '0,4', time: '19:00', length: 45, start_date: start, end_date: newEnd, period: 'weekly'
+    }));
+    const after = ctx4.lessonList(A).lessons;
+    ok('the change replaced the unmarked future lessons', edit.replaced > 0, 'replaced ' + edit.replaced);
+    const markedStill = after.filter(l => l.lesson_id === markedLesson.lesson_id)[0];
+    ok('a future lesson the teacher already marked is kept exactly as it was',
+       !!markedStill && markedStill.status === 'absent' && markedStill.date === markedLesson.date,
+       JSON.stringify(markedStill && { date: markedStill.date, status: markedStill.status }));
+    const reportStill = after.filter(l => l.lesson_id === reportDay.lesson_id)[0];
+    ok('a future lesson that already has a report is kept too', !!reportStill && reportStill.has_report === true);
+    ok('a kept lesson that no longer fits the schedule says so', markedStill && markedStill.on_schedule === false);
+    const onSched = after.filter(l => l.on_schedule).map(l => l.date).sort();
+    ok('the new pattern runs up to the new end date',
+       onSched.length > 0 && onSched[onSched.length - 1] <= newEnd && onSched[onSched.length - 1] >= daysAhead(174),
+       'last ' + onSched[onSched.length - 1] + ', end ' + newEnd);
+    ok('the old pattern is gone from the future',
+       after.filter(l => l.date > daysAgo(0) && l.on_schedule).every(l => l.time === '19:00'));
+    ok('nothing is made before today', after.every(l => l.date >= daysAgo(0)));
+  }
 
   /* stopping a schedule stops new lessons */
   const before = ctx.generateLessons(admin).created;
