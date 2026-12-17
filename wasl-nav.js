@@ -34,6 +34,9 @@
         document.getElementById('wasl-nav-home').addEventListener('click', function () {
             location.href = 'index.html';
         });
+        /* keep the page's own top edge clear of the two buttons */
+        var pad = parseFloat(getComputedStyle(document.body).paddingTop) || 0;
+        if (pad < 50) document.body.style.paddingTop = '50px';
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build);
     else build();
