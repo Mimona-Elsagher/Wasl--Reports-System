@@ -128,7 +128,7 @@
     fields(kind).forEach(function (input) {
       var dd = ensureDropdown(kind, input);
       dd.list = list.slice();
-      if (openDD === dd) { renderList(dd); place(dd); }
+      if (openDD === dd) { renderList(dd); ensureVisible(dd); }
     });
   }
 
@@ -170,7 +170,7 @@
     var panel = document.createElement('div');
     panel.className = 'wasl-dd-panel';
     panel.setAttribute('role', 'listbox');
-    document.body.appendChild(panel);
+    wrap.appendChild(panel);
 
     var dd = { kind: kind, input: input, wrap: wrap, btn: btn, panel: panel,
                list: [], items: [], idx: -1 };
@@ -179,7 +179,7 @@
     input.addEventListener('focus', function () { openFor(dd); });
     input.addEventListener('click', function () { openFor(dd); });
     input.addEventListener('input', function () {
-      if (openDD === dd) { renderList(dd); place(dd); } else { openFor(dd); }
+      if (openDD === dd) { renderList(dd); ensureVisible(dd); } else { openFor(dd); }
     });
     input.addEventListener('keydown', function (e) { onKey(dd, e); });
 
@@ -204,14 +204,14 @@
   }
 
   function openFor(dd) {
-    if (openDD === dd) { renderList(dd); place(dd); return; }
+    if (openDD === dd) { renderList(dd); ensureVisible(dd); return; }
     if (openDD) closeDropdown(openDD);
     openDD = dd;
     renderList(dd);
     dd.panel.classList.add('open');
     dd.wrap.classList.add('open');
     dd.input.setAttribute('aria-expanded', 'true');
-    place(dd);
+    ensureVisible(dd);
   }
 
   function closeDropdown(dd) {
@@ -249,38 +249,22 @@
 
   var lastAdjustAt = 0;
 
-  /* The panel ALWAYS opens below the field. There is no flip and no above-case
-     anywhere in this file: `top` is the only position ever set, so nothing can
-     decide to place the list over the field. When the field sits too close to
-     the bottom of what she can see (keyboard up), the page scrolls the field up
-     so the list below it is on screen. */
-  function place(dd) {
-    var gap = 6;
-    var maxH = dd.maxH || 240;
+  /* The list is part of the page, in normal flow directly under the field: the
+     browser lays it out below the input, so it cannot end up above the field or
+     drift away from it when the page scrolls or the keyboard opens. There is no
+     positioning code and no above/below decision anywhere. */
+  var lastAdjustAt = 0;
+
+  function ensureVisible(dd) {
     var vv = window.visualViewport;
-    var visTop = vv ? vv.offsetTop : 0;
     var visBottom = vv ? vv.offsetTop + vv.height
                        : (window.innerHeight || document.documentElement.clientHeight);
-    var r = dd.input.getBoundingClientRect();
-    var wanted = Math.min(maxH, Math.max(96, dd.panel.scrollHeight || maxH));
-    var room = visBottom - (r.bottom + gap);
-
-    if (room < wanted && Date.now() - lastAdjustAt > 300) {
+    var r = dd.panel.getBoundingClientRect();
+    var over = r.bottom - visBottom + 12;
+    if (over > 0) {
       lastAdjustAt = Date.now();
-      try { window.scrollBy(0, wanted - room); } catch (e) {}
-      r = dd.input.getBoundingClientRect();
-      if (r.top < visTop + 8) {
-        lastAdjustAt = Date.now();
-        try { window.scrollBy(0, r.top - visTop - 8); } catch (e) {}
-        r = dd.input.getBoundingClientRect();
-      }
-      room = visBottom - (r.bottom + gap);
+      try { window.scrollBy(0, over); } catch (e) {}
     }
-
-    dd.panel.style.left = Math.round(r.left) + 'px';
-    dd.panel.style.width = Math.round(r.width) + 'px';
-    dd.panel.style.top = Math.round(r.bottom + gap) + 'px';
-    dd.panel.style.maxHeight = Math.min(maxH, Math.max(96, room)) + 'px';
   }
 
   function pick(dd, name) {
@@ -341,6 +325,7 @@
     dd.onPick = onPick || null;
     dd.noFilter = true;
     dd.maxH = maxH || 240;
+    dd.panel.style.maxHeight = dd.maxH + 'px';
     if (extraClass) dd.wrap.classList.add(extraClass);
     return dd;
   }
@@ -400,7 +385,7 @@
     btn.__waslLang = true;
     btn.addEventListener('click', function () {
       setTimeout(syncMonthLang, 0);
-      setTimeout(function () { if (openDD) { renderList(openDD); place(openDD); } }, 0);
+      setTimeout(function () { if (openDD) { renderList(openDD); ensureVisible(openDD); } }, 0);
     });
   }
 
@@ -412,11 +397,6 @@
     if (openDD.wrap.contains(t) || openDD.panel.contains(t)) return;
     closeDropdown(openDD);
   }, true);
-  window.addEventListener('scroll', function () { if (openDD) place(openDD); }, true);
-  window.addEventListener('resize', function () { if (openDD) place(openDD); });
-  if (window.visualViewport) {
-    window.visualViewport.addEventListener('resize', function () { if (openDD) place(openDD); });
-  }
 
   /* ---------------- writing ---------------- */
   function add(kind, name) {
@@ -478,8 +458,8 @@
       + 'color:#8e733f;cursor:pointer;border-radius:8px;z-index:2}'
       + '.wasl-dd-btn svg{width:18px;height:18px;display:block;transition:transform .18s}'
       + '.wasl-dd.open .wasl-dd-btn svg{transform:rotate(180deg)}'
-      + '.wasl-dd-panel{position:fixed;display:none;z-index:200;background:#fff;border:1px solid #e2d6bd;'
-      + 'border-radius:14px;box-shadow:0 14px 34px rgba(61,44,29,.22);padding:5px;max-height:240px;'
+      + '.wasl-dd-panel{display:none;position:relative;z-index:5;background:#fff;border:1px solid #e2d6bd;'
+      + 'border-radius:14px;box-shadow:0 8px 18px rgba(61,44,29,.14);padding:5px;margin-top:6px;max-height:240px;'
       + 'overflow-y:auto;-webkit-overflow-scrolling:touch;font-family:Tajawal,Inter,sans-serif;color:#3d2c1d}'
       + '.wasl-dd-panel.open{display:block}'
       + '.wasl-dd-item{display:block;width:100%;text-align:start;padding:10px 12px;border:none;background:none;'
