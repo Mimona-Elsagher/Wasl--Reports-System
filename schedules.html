@@ -162,8 +162,20 @@
             <h3 id="lessons-title"></h3>
             <p class="sub" id="lessons-sub"></p>
             <div class="row">
-                <button type="button" class="btn plain" id="lessons-make" data-en="Make the next two weeks" data-ar="توليد دروس الأسبوعين الجايين">Make the next two weeks</button>
+                <div>
+                    <label class="fld" id="lbl-lfrom"></label>
+                    <input type="date" id="l-from">
+                </div>
+                <div>
+                    <label class="fld" id="lbl-lto"></label>
+                    <input type="date" id="l-to">
+                </div>
             </div>
+            <div class="row">
+                <button type="button" class="btn" id="lessons-show" data-en="Show these lessons" data-ar="اعرضي دروس الفترة دي">Show these lessons</button>
+                <button type="button" class="btn plain" id="lessons-make" data-en="Make the lessons" data-ar="توليد الدروس">Make the lessons</button>
+            </div>
+            <p class="msg" id="lessons-count"></p>
             <div id="lessons"></div>
         </div>
 
@@ -231,7 +243,10 @@
             document.getElementById('back-list').textContent = L('⬅️ Back to the hub', '⬅️ رجوع للقائمة');
             document.getElementById('lessons-title').textContent = L('The lessons', 'الدروس');
             document.getElementById('lessons-sub').textContent = L('Every lesson made from a schedule. Administration can correct one.', 'كل درس اتعمل من جدول. الإدارة بس هي اللي تصحّح درس.');
-            document.getElementById('lessons-make').textContent = L('Make the next two weeks', 'توليد دروس الأسبوعين الجايين');
+            document.getElementById('lessons-make').textContent = L('Make the lessons', 'توليد الدروس');
+            document.getElementById('lessons-show').textContent = L('Show these lessons', 'اعرضي دروس الفترة دي');
+            document.getElementById('lbl-lfrom').textContent = L('From', 'من');
+            document.getElementById('lbl-lto').textContent = L('To', 'إلى');
 
             var per = document.getElementById('f-period');
             per.innerHTML = '';
@@ -526,15 +541,37 @@
             });
         }
 
+        /* the two dates decide which lessons are listed: a range two months out shows
+           the lessons themselves, made from the schedule, not the schedule line */
+        function fillLessonDates() {
+            var f = document.getElementById('l-from');
+            var t = document.getElementById('l-to');
+            if (!f.value) {
+                var now = new Date();
+                f.value = dayKey(now);
+                t.value = dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 56));
+            }
+            if (!t.value) t.value = f.value;
+        }
+
         function loadLessons(quiet) {
-            var t = new Date();
-            var from = dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() - 14));
-            var to = dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() + 30));
+            fillLessonDates();
+            var from = document.getElementById('l-from').value;
+            var to = document.getElementById('l-to').value;
+            if (to < from) { var s = from; from = to; to = s; }
             return post({ action: 'lessonList', from: from, to: to })
                 .then(function (j) {
                     if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                     lessons = j.lessons || [];
                     renderLessons();
+                    var n = lessons.length;
+                    /* the dates are wrapped so they read left to right inside an Arabic line */
+                    var range = '\u2066' + from + '\u2069 \u2190 \u2066' + to + '\u2069';
+                    document.getElementById('lessons-count').textContent = n
+                        ? L(n + (n === 1 ? ' lesson' : ' lessons') + '  ' + range,
+                            n + ' درس  ' + range)
+                        : '';
+                    document.getElementById('lessons-count').className = 'msg' + (n ? ' ok' : '');
                     if (!quiet) setMsg('');
                 })
                 .catch(function (e) {
@@ -542,10 +579,21 @@
                 });
         }
 
+        document.getElementById('lessons-show').addEventListener('click', function () {
+            loadLessons();
+        });
+
         document.getElementById('lessons-make').addEventListener('click', function () {
             var b = this;
             b.disabled = true;
-            post({ action: 'generateLessons' })
+            fillLessonDates();
+            var to = document.getElementById('l-to').value;
+            var ahead = 56;
+            if (to) {
+                var days = Math.ceil((new Date(to + 'T00:00:00') - new Date(dayKey(new Date()) + 'T00:00:00')) / 86400000);
+                if (days > ahead) ahead = days;
+            }
+            post({ action: 'generateLessons', days_ahead: ahead })
                 .then(function (j) {
                     if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                     setMsg(L('Lessons are up to date.', 'الدروس محدّثة.'), true);

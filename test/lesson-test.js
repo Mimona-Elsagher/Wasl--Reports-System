@@ -145,7 +145,10 @@ function fixture() {
 
   const gen = ctx.generateLessons(admin);
   ok('generation makes the lessons', gen.created >= 14, 'created ' + gen.created);
-  ok('it stops at the horizon', gen.horizon === (function(){ const d = new Date(); d.setDate(d.getDate() + 14); return iso(d); })(), gen.horizon);
+  ok('it stops at the horizon', gen.horizon === (function(){ const d = new Date(); d.setDate(d.getDate() + 56); return iso(d); })(), gen.horizon);
+  ok('the horizon is two months out, so a range two months ahead has lessons',
+     gen.created >= 56 && ctx.lessonList({ __role: 'admin' }).lessons.some(l => l.date >= gen.horizon.slice(0, 10)),
+     'created ' + gen.created + ', horizon ' + gen.horizon);
   ok('running it again makes nothing', ctx.generateLessons(admin).created === 0);
 
   const lessons = ctx.lessonList(admin).lessons;
@@ -213,7 +216,7 @@ function fixture() {
   const l2 = ctx2.lessonList({ __role: 'admin' }).lessons;
   const perWeek = {};
   l2.forEach(l => { const w = Math.floor((new Date(l.date) - new Date(l2[l2.length - 1].date)) / (7 * 24 * 3600 * 1000)); perWeek[w] = (perWeek[w] || 0) + 1; });
-  ok('every two weeks makes about half as many lessons', g2.created > 0 && g2.created <= 9, 'created ' + g2.created);
+  ok('every two weeks makes about half as many lessons', g2.created > 0 && g2.created <= 32, 'created ' + g2.created);
 
   /* administration removes a lesson that should not be there */
   const all = ctx.lessonList({ __role: 'admin' }).lessons;
@@ -221,6 +224,18 @@ function fixture() {
   ok('support cannot delete a lesson', err(() => ctx.lessonDelete({ __role: 'support', lesson_id: doomed })) === 'not-admin');
   const del = ctx.lessonDelete({ __role: 'admin', lesson_id: doomed });
   ok('administration deletes the lesson', del.ok && !ctx.lessonList({ __role: 'admin' }).lessons.some(l => l.lesson_id === doomed));
+
+  /* the size of a real load: 30 students, two lessons a week, eight weeks ahead */
+  const { ctx: ctx3 } = fixture();
+  for (let i = 0; i < 30; i++) {
+    ctx3.scheduleSave(Object.assign({ __role: 'admin' }, {
+      student: 'Student ' + i, teacher: 'Menna Nour', days: '0,3',
+      time: '16:00', length: 60, start_date: daysAgo(1), period: 'weekly'
+    }));
+  }
+  const big = ctx3.generateLessons({ __role: 'admin' });
+  console.log('typical load -> ' + big.created + ' lesson rows for 30 students, two lessons a week, eight weeks');
+  ok('a full two months stays small', big.created > 400 && big.created < 520, 'created ' + big.created);
 
   /* stopping a schedule stops new lessons */
   const before = ctx.generateLessons(admin).created;

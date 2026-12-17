@@ -809,7 +809,7 @@ var LESSON_HEADERS = ['lesson_id', 'schedule_id', 'date', 'time', 'length', 'tea
                       'status', 'marked_at', 'marked_by', 'edited_at', 'edited_by', 'created_at'];
 var LESSON_COLS = LESSON_HEADERS.length;
 var LESSON_STATUSES = ['done', 'apologized', 'absent'];
-var LESSON_AHEAD_DAYS = 14;
+var LESSON_AHEAD_DAYS = 56;
 
 /* the students a teacher is linked to: from their schedules and their lessons.
    A teacher's student field is a list to pick from, never typing. */
@@ -1010,7 +1010,7 @@ function lessonList(body) {
     var d = findReports('daily', {});
     for (var i = 0; i < d.length; i++) if (d[i].lesson_id) withReport[d[i].lesson_id] = 1;
   } catch (e) {}
-  out = out.slice(0, 400).map(function (x) {
+  out = out.slice(0, 3000).map(function (x) {
     x.has_report = !!withReport[x.lesson_id];
     return x;
   });

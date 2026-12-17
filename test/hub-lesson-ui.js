@@ -7,9 +7,13 @@ const PORT = 8097;
 
 const today = (() => { const d = new Date(); const two = n => (n < 10 ? '0' : '') + n; return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); })();
 
+function plus(n) { const d = new Date(); d.setDate(d.getDate() + n); const two = x => (x < 10 ? '0' : '') + x; return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
+
 const LESSONS = [
   { lesson_id: 'L1', schedule_id: 'S1', date: today, time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: '', marked_at: '', marked_by: '', has_report: false },
-  { lesson_id: 'L2', schedule_id: 'S1', date: today, time: '18:30', length: 45, teacher: 'Menna Nour', student: 'Malak Ibrahim', status: 'absent', marked_at: '2026-12-17 18:40:00', marked_by: 'Menna Nour', has_report: false }
+  { lesson_id: 'L2', schedule_id: 'S1', date: today, time: '18:30', length: 45, teacher: 'Menna Nour', student: 'Malak Ibrahim', status: 'absent', marked_at: '2026-12-17 18:40:00', marked_by: 'Menna Nour', has_report: false },
+  { lesson_id: 'L3', schedule_id: 'S1', date: plus(30), time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: '', marked_at: '', marked_by: '', has_report: false },
+  { lesson_id: 'L4', schedule_id: 'S1', date: plus(55), time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Malak Ibrahim', status: '', marked_at: '', marked_by: '', has_report: false }
 ];
 
 const server = http.createServer((req, res) => {
@@ -49,10 +53,10 @@ const server = http.createServer((req, res) => {
   res.end(body);
 });
 
-function shoot(url, shot, width) {
+function shoot(url, shot, width, height) {
   return new Promise(resolve => {
     const args = ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars',
-      '--window-size=' + (width || 390) + ',1000', '--screenshot=' + shot,
+      '--window-size=' + (width || 390) + ',' + (height || 1000), '--screenshot=' + shot,
       '--virtual-time-budget=9000', 'http://127.0.0.1:' + PORT + url];
     execFile('/usr/bin/google-chrome', args, { timeout: 60000 }, err => {
       setTimeout(() => resolve({ shot, err: err ? String(err.message || err).slice(0, 200) : '' }), 300);
@@ -63,7 +67,7 @@ function shoot(url, shot, width) {
 (async () => {
   await new Promise(r => server.listen(PORT, '127.0.0.1', r));
   const a = await shoot('/hub.html?who=teacher', '/downloads/hub-teacher.png', 390);
-  const b = await shoot('/schedules.html?who=admin', '/downloads/hub-lessons-admin.png', 390);
+  const b = await shoot('/schedules.html?who=admin', '/downloads/hub-lessons-admin.png', 390, 1800);
   console.log('shots: ' + a.shot + ' ' + b.shot);
   if (a.err) console.log('hub error: ' + a.err);
   if (b.err) console.log('schedules error: ' + b.err);
