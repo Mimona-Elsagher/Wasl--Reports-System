@@ -213,3 +213,6 @@ html.wasl-dark .wr-ms-count { background: #2a241c !important; border-color: #4a3
 html.wasl-dark .wr-pick-r input { accent-color: #b4975a; }
 html.wasl-dark .wasl-dd-list,
 html.wasl-dark .wasl-dd-panel { background: #262119 !important; border-color: #4a3d2a !important; color: #f2e9d8 !important; }
+
+/* the dark-mode icon stays on the left side of the header in Arabic too */
+html[dir="rtl"] .top-row { flex-direction: row-reverse; }
