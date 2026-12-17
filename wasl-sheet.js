@@ -504,6 +504,7 @@
       + '.wr-item-main{flex:1 1 auto;min-width:0;text-align:start;border:none;background:none;padding:6px 0;'
       + 'font-family:inherit;cursor:pointer}'
       + '.wr-item-edit{flex:0 0 auto;border:1px solid #e2d6bd;background:#f7f2e8;border-radius:11px;'
+      + '.wr-item-del{flex:0 0 auto;border:1px solid #edc9c0;background:#fdf1ee;border-radius:11px;'
       + 'padding:8px 10px;font-size:15px;line-height:1;cursor:pointer}'
       + '.wr-item:active{background:#faf5ea}'
       + '.wr-item-top{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:800;color:#3d2c1d}'
@@ -522,6 +523,7 @@
       + '.wr-btn.primary{background:linear-gradient(135deg,#b4975a 0%,#8e733f 100%);color:#fff;border-color:#8e733f}'
       + '.wr-btn.plain{border-color:#e2d6bd;color:#3d2c1d;background:#f7f2e8}'
       + '.wr-btn:disabled{opacity:.6}'
+      + '.wr-btn.danger{background:#c0392b;border-color:#c0392b;color:#fff}'
       /* --- both pages fill the screen: the card reaches the bottom edge and the
              page's own action button sits at the bottom of it --- */
       + '.max-w-xl{min-height:calc(100dvh - 48px);display:flex;flex-direction:column}'
@@ -1018,14 +1020,14 @@
       .then(function () { if (btn) btn.disabled = false; });
   }
 
-  function savedError(err) {
+  function savedError(err, fallback) {
     var m = err && err.message;
     if (m === 'needs-update' || (m && String(m).indexOf('missing kind') > -1)) {
       toast(T2('الربط في الشيت لسه بالنسخة القديمة', 'The sheet bridge needs its one-time update'));
     } else if (m === 'no-script') {
       toast(T2('الربط بالشيت مش متظبط', 'The sheet bridge is not set up'));
     } else {
-      toast(T2('ماحصلش، جرّبي تاني', 'Did not work, try again'));
+      toast(fallback || T2('ماحصلش، جرّبي تاني', 'Did not work, try again'));
     }
   }
 
@@ -1120,6 +1122,8 @@
         + '</button>'
         + '<button type="button" class="wr-item-edit" data-edit="' + i + '" aria-label="'
         + T2('فتح في النموذج للتعديل', 'Open in the form to edit') + '">✏️</button>'
+        + '<button type="button" class="wr-item-del" data-del="' + i + '" aria-label="'
+        + T2('حذف التقرير', 'Delete report') + '">🗑️</button>'
         + '</div>';
     }
     body.innerHTML = html;
@@ -1139,6 +1143,60 @@
         if (it) fillForm(it);
       });
     }
+    var bins = body.querySelectorAll('.wr-item-del');
+    for (var b = 0; b < bins.length; b++) {
+      bins[b].addEventListener('click', function () {
+        var idx = Number(this.getAttribute('data-del'));
+        var it = savedList[idx];
+        if (it) renderConfirmDelete(it);
+      });
+    }
+  }
+
+  /* ---------------- delete one saved report ---------------- */
+  function renderConfirmDelete(it) {
+    var body = document.getElementById('wr-body');
+    if (!body) return;
+    body.innerHTML = '<p class="wr-meta">' + T2('حذف التقرير؟', 'Delete this report?') + '</p>'
+      + '<p class="wr-meta">' + esc(it.student || '—') + ' · ' + esc(it.teacher || '') + ' · ' + esc(it.date || '') + '</p>'
+      + '<div class="wr-actions">'
+      + '<button type="button" class="wr-btn danger" id="wr-del-yes">' + T2('حذف', 'Delete') + '</button>'
+      + '<button type="button" class="wr-btn plain" id="wr-del-no">' + T2('إلغاء', 'Cancel') + '</button>'
+      + '</div>';
+    document.getElementById('wr-del-no').addEventListener('click', function () {
+      savedItem = null;
+      renderResults();
+    });
+    document.getElementById('wr-del-yes').addEventListener('click', function () {
+      var btn = this;
+      if (btn.disabled) return;
+      btn.disabled = true;
+      bridgeDelete(it)
+        .then(function () {
+          toast(T2('اتحذف التقرير ✅', 'Report deleted ✅'));
+          savedItem = null;
+          runFind();
+        })
+        .catch(function (err) {
+          savedError(err, T2('ماتحذفش، التقرير لسه موجود', 'Did not delete, the report is still there'));
+          btn.disabled = false;
+        });
+    });
+  }
+
+  function bridgeDelete(it) {
+    if (!CFG.SCRIPT_URL) return Promise.reject(new Error('no-script'));
+    return fetch(CFG.SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'delete', kind: KIND, row: it.row, date: it.date,
+                             teacher: it.teacher, student: it.student })
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+        return j;
+      });
   }
 
   function renderItem() {

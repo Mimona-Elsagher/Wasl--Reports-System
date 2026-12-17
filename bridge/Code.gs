@@ -16,7 +16,7 @@ var SHEET_ID = '1IzDsDzX43tLz3dqsP8jl1cmuNWedZ6juCsKnWTZcUoU';
 var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'Monthly' };
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير'];
-var VERSION = 2;
+var VERSION = 3;
 
 function doGet(e) {
   var p = (e && e.parameter) || {};
@@ -40,6 +40,7 @@ function doPost(e) {
   try {
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (body.action === 'save') return json(saveReport(body));
+    if (body.action === 'delete') return json(deleteReport(body));
     return json(addName(body));
   } catch (err) {
     return json({ ok: false, error: String(err) });
@@ -102,6 +103,33 @@ function saveReport(body) {
     }
     sh.appendRow([date, teacher, student, report]);
     return { ok: true, kind: kind, row: sh.getLastRow(), updated: false };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function deleteReport(body) {
+  var kind = body.kind === 'monthly' ? 'monthly' : 'daily';
+  var row = Number(body.row || 0) || 0;
+  var date = normDate(body.date);
+  var teacher = cleanName(body.teacher);
+  var student = cleanName(body.student);
+  if (!row) throw new Error('missing row');
+  if (!date || !teacher || !student) throw new Error('missing identity');
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = reportTab(kind);
+    var last = sh.getLastRow();
+    if (row < 2 || row > last) throw new Error('row out of range');
+    var vals = sh.getRange(row, 1, 1, 4).getValues()[0];
+    var same = normDate(vals[0]) === date &&
+               normText(vals[1]) === normText(teacher) &&
+               normText(vals[2]) === normText(student);
+    if (!same) throw new Error('row changed');
+    sh.deleteRow(row);
+    return { ok: true, kind: kind, row: row, deleted: true };
   } finally {
     lock.releaseLock();
   }
