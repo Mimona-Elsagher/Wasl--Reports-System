@@ -1042,9 +1042,7 @@
     box.id = 'wasl-end-actions';
     box.className = 'wasl-end-actions';
     box.innerHTML = '<button type="button" id="wasl-share-save" class="wasl-saved-btn primary">'
-      + '<span class="wasl-saved-ico">📤</span><span class="wasl-share-save-txt"></span></button>'
-      + '<button type="button" id="wasl-copy-save" class="wasl-saved-btn">'
-      + '<span class="wasl-saved-ico">📋</span><span class="wasl-copy-save-txt"></span></button>';
+      + '<span class="wasl-saved-ico">📤</span><span class="wasl-share-save-txt"></span></button>';
     copyBtn.parentNode.insertBefore(box, copyBtn);
     if (ROLE.role === 'student') box.style.display = 'none';
     copyBtn.style.display = 'none';
@@ -1052,7 +1050,6 @@
     if (pdfBtn) pdfBtn.style.display = 'none';
 
     document.getElementById('wasl-share-save').addEventListener('click', function () { saveThen(this, 'share'); });
-    document.getElementById('wasl-copy-save').addEventListener('click', function () { saveThen(this, 'copy'); });
 
     var openBtn = document.createElement('button');
     openBtn.type = 'button';
@@ -1070,9 +1067,7 @@
 
   function refreshSavedLabels() {
     var a = document.querySelector('#wasl-share-save .wasl-share-save-txt');
-    if (a) a.textContent = T2('مشاركة وحفظ', 'Share & Save');
-    var b = document.querySelector('#wasl-copy-save .wasl-copy-save-txt');
-    if (b) b.textContent = T2('نسخ وحفظ', 'Copy & Save');
+    if (a) a.textContent = T2('حفظ ومشاركة', 'Save & share');
     var c = document.querySelector('#wasl-saved-open .wasl-open-txt');
     if (c) c.textContent = T2('التقارير المحفوظة', 'Saved reports');
     var t = document.getElementById('wasl-sv-title');
@@ -1308,6 +1303,42 @@
     shareReport();
   }
 
+  /* after a save the same two choices the share icon offers, right at the button */
+  function shareChoice(btn) {
+    closeShareMenu();
+    var mask = document.createElement('div');
+    mask.id = 'wasl-share-mask';
+    mask.className = 'wasl-share-mask';
+    mask.addEventListener('click', closeShareMenu);
+    document.body.appendChild(mask);
+
+    var menu = document.createElement('div');
+    menu.className = 'wasl-share-menu';
+    menu.innerHTML = '<button type="button" data-share-text><span>💬</span><span>'
+      + T2('مشاركة كنص', 'Share as text') + '</span></button>'
+      + '<button type="button" data-share-pdf><span>📄</span><span>'
+      + T2('مشاركة كـ PDF', 'Share as PDF') + '</span></button>';
+    document.body.appendChild(menu);
+    shareMenuEl = menu;
+
+    var r = btn && btn.getBoundingClientRect ? btn.getBoundingClientRect() : { left: 20, top: 100, bottom: 120, right: 60 };
+    var w = menu.offsetWidth || 180, h = menu.offsetHeight || 96;
+    var left = Math.min(Math.max(8, r.right - w), window.innerWidth - w - 8);
+    var top = r.bottom + 6;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
+    menu.style.left = left + 'px';
+    menu.style.top = top + 'px';
+
+    menu.querySelector('[data-share-text]').addEventListener('click', function () {
+      closeShareMenu();
+      shareReport();
+    });
+    menu.querySelector('[data-share-pdf]').addEventListener('click', function () {
+      closeShareMenu();
+      sharePdf();
+    });
+  }
+
   function saveThen(btn, mode) {
     var teacher = txt('teacher-name');
     var student = txt('student-name');
@@ -1325,7 +1356,7 @@
         if (j && j.row) { editingRow = j.row; editingKeys = { date: date, teacher: teacher, student: student }; }
         toast(j.updated ? T2('تم تحديث التقرير المحفوظ ✅', 'Saved report updated ✅')
                         : T2('تم حفظ التقرير ✅', 'Report saved ✅'));
-        if (mode === 'share') sharePdf();
+        if (mode === 'share') shareChoice(btn);
         else if (copyText(text)) toast(T2('تم النسخ ✅', 'Copied ✅'));
       })
       .catch(function (err) { savedError(err); })
