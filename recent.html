@@ -137,6 +137,13 @@
             }
         }
 
+        /* keep the two days only, newest added first */
+        function apply(list) {
+            rows = (list || []).filter(function (r) { return want[r.date]; });
+            rows.sort(function (a, b) { return (b.row || 0) - (a.row || 0); });
+            render();
+        }
+
         var url = (window.WASL_CONFIG || {}).SCRIPT_URL;
         if (!url) {
             document.getElementById('list').innerHTML = '<p class="msg">' + L('The sheet bridge is not set up.', 'الربط بالشيت مش متظبط.') + '</p>';
@@ -144,19 +151,13 @@
         }
         fetch(url + '?action=find&kind=daily&t=' + Math.random())
             .then(function (r) { return r.json(); })
-            .then(function (j) {
-                var all = (j && j.reports) || [];
-                rows = all.filter(function (r) { return want[r.date]; });
-                /* newest added first */
-                rows.sort(function (a, b) { return (b.row || 0) - (a.row || 0); });
-                render();
-            })
+            .then(function (j) { apply((j && j.reports) || []); })
             .catch(function () {
                 document.getElementById('list').innerHTML = '<p class="msg">' + L('Could not load the reports, try again.', 'مش قادرة أحمّل التقارير، جرّبي تاني.') + '</p>';
             });
 
         /* used by the app's own checks to render a sample list */
-        window.__waslRecent = { today: ymd(today), yesterday: ymd(yest), set: function (list) { rows = list || []; render(); } };
+        window.__waslRecent = { today: ymd(today), yesterday: ymd(yest), set: apply };
     })();
     </script>
 </body>
