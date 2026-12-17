@@ -1870,8 +1870,9 @@
         var msg = m === 'needs-update'
           ? T2('الربط في الشيت لسه على النسخة القديمة. محتاجة تلصقي الكود الجديد في Apps Script وتعملي نسخة نشر جديدة، وبعد كده الحفظ والبحث هيشتغلوا.',
                'The sheet bridge is still on the old version. Paste the new Code.gs in Apps Script and publish a new version; saving and search start working after that.')
-          : (m === 'no-script' ? T2('الربط بالشيت مش متظبط.', 'The sheet bridge is not set up.')
-                               : T2('ماحصلش البحث، جرّبي تاني.', 'Could not search, try again.'));
+          : (m === 'unauthorized' ? T2('جلستك انتهت، سجّلي الدخول تاني.', 'Your session expired, sign in again.')
+             : (m === 'no-script' ? T2('الربط بالشيت مش متظبط.', 'The sheet bridge is not set up.')
+                               : T2('ماحصلش البحث، جرّبي تاني.', 'Could not search, try again.')));
         body.innerHTML = '<p class="wr-msg">' + msg + '</p>';
         findDone++;
       });

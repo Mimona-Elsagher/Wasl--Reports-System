@@ -103,7 +103,7 @@
     <script src="wasl-lang.js"></script>
     <script src="wasl-nav.js?v=7"></script>
     <script src="wasl-session.js?v=2"></script>
-    <script src="wasl-token.js?v=1"></script>
+    <script src="wasl-token.js?v=2"></script>
     <script src="wasl-config.js"></script>
     <script>
     (function () {
@@ -295,7 +295,7 @@
         function render() {
             var box = document.getElementById('list');
             if (!rows.length) {
-                box.innerHTML = '<p class="msg">' + L('No daily reports added today or yesterday.', 'مفيش تقارير يومية اتضافت النهارده أو إمبارح.') + '</p>';
+                box.innerHTML = '<p class="msg">' + L('No reports added today or yesterday.', 'مفيش تقارير اتضافت النهارده أو إمبارح.') + '</p>';
                 return;
             }
             var html = '';
@@ -303,7 +303,8 @@
                 html += '<div class="item">'
                     + '<div class="item-top"><span>' + esc(r.student || '—') + '</span>'
                     + '<span class="item-date">' + esc(r.date) + '</span></div>'
-                    + '<div class="item-sub">' + esc(r.teacher) + '</div>'
+                    + '<div class="item-sub">' + esc(r.teacher)
+                        + (r.addedAt ? ' · ' + esc(String(r.addedAt).replace('T', ' ').slice(0, 16)) : '') + '</div>'
                     + '<div class="item-text" id="txt-' + i + '">' + esc(r.report) + '</div>'
                     + '<button type="button" class="item-more" data-more="' + i + '">' + L('Show more', 'اقرأي الباقي') + '</button>'
                     + '<div class="item-acts">'
@@ -343,14 +344,29 @@
             }
         }
 
-        /* keep the two days only, newest added first */
+        function dayOf(s) {
+            var m = String(s || '').match(/(\d{4})-(\d{2})-(\d{2})/);
+            return m ? m[0] : '';
+        }
+        /* keep the two days only, newest added first. The real "added" time decides
+           when the row has one; an older row has none, so its report date stands in
+           and it still appears instead of going missing. */
         function apply(list) {
-            rows = (list || []).filter(function (r) { return want[r.date]; });
-            rows.sort(function (a, b) {
-                var da = String(a.date || ''), db = String(b.date || '');
-                if (da !== db) return da < db ? 1 : -1;
+            var out = [];
+            (list || []).forEach(function (it) {
+                var added = dayOf(it.addedAt);
+                var k = added || dayOf(it.date);
+                if (!want[k]) return;
+                var copy = {};
+                for (var p in it) { if (Object.prototype.hasOwnProperty.call(it, p)) copy[p] = it[p]; }
+                copy.sortKey = added ? String(it.addedAt) : String(it.date || '');
+                out.push(copy);
+            });
+            out.sort(function (a, b) {
+                if (a.sortKey !== b.sortKey) return a.sortKey < b.sortKey ? 1 : -1;
                 return (b.row || 0) - (a.row || 0);
             });
+            rows = out;
             render();
         }
 
@@ -359,11 +375,28 @@
             document.getElementById('list').innerHTML = '<p class="msg">' + L('The sheet bridge is not set up.', 'الربط بالشيت مش متظبط.') + '</p>';
             return;
         }
-        fetch(url + '?action=find&kind=daily&t=' + Math.random())
+        function loadMessage(text) {
+            document.getElementById('list').innerHTML = '<p class="msg">' + esc(text) + '</p>';
+        }
+        /* the bridge knows when each report was actually added */
+        fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ action: 'recent', kind: 'daily', limit: 60 })
+        })
             .then(function (r) { return r.json(); })
-            .then(function (j) { apply((j && j.reports) || []); })
+            .then(function (j) {
+                if (!j || !j.ok) {
+                    /* a refused call is never "nothing found" */
+                    loadMessage(j && j.error === 'unauthorized'
+                        ? L('Your session expired, sign in again.', 'جلستك انتهت، سجّلي الدخول تاني.')
+                        : L('Could not load the reports, try again.', 'مش قادرة أحمّل التقارير، جرّبي تاني.'));
+                    return;
+                }
+                apply(j.items || []);
+            })
             .catch(function () {
-                document.getElementById('list').innerHTML = '<p class="msg">' + L('Could not load the reports, try again.', 'مش قادرة أحمّل التقارير، جرّبي تاني.') + '</p>';
+                loadMessage(L('Could not load the reports, try again.', 'مش قادرة أحمّل التقارير، جرّبي تاني.'));
             });
 
         /* used by the app's own checks to render a sample list */

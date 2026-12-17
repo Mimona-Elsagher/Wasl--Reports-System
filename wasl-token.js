@@ -1,11 +1,13 @@
 /* Every call to the bridge carries the signed-in person's token.
-   A refusal (the token expired) sends the person back to the sign-in page. */
+   A refusal (the token expired) sends the person back to the sign-in page.
+   The bridge address is read when a call is made: wasl-config.js loads after this file. */
 (function () {
-    var CFG = window.WASL_CONFIG || {};
-    var URL0 = CFG.SCRIPT_URL || '';
-    if (!URL0 || !window.fetch) return;
+    if (!window.fetch) return;
     var orig = window.fetch;
 
+    function bridge() {
+        try { return ((window.WASL_CONFIG || {}).SCRIPT_URL) || ''; } catch (e) { return ''; }
+    }
     function tok() {
         try { return (window.WASL_SESSION && WASL_SESSION.token && WASL_SESSION.token()) || ''; } catch (e) { return ''; }
     }
@@ -18,12 +20,13 @@
     }
 
     window.fetch = function (input, init) {
+        var U = bridge();
         var url = typeof input === 'string' ? input : ((input && input.url) || '');
         var t = tok();
-        if (t && url.indexOf(URL0) === 0) {
+        if (U && url.indexOf(U) === 0) {
             var method = (init && init.method) ? String(init.method).toUpperCase() : 'GET';
             if (method === 'POST') {
-                if (init && typeof init.body === 'string') {
+                if (t && init && typeof init.body === 'string') {
                     try {
                         var b = JSON.parse(init.body);
                         if (b && typeof b === 'object' && !b.token) {
@@ -35,7 +38,7 @@
                         }
                     } catch (e) {}
                 }
-            } else if (url.indexOf('token=') < 0) {
+            } else if (t && url.indexOf('token=') < 0) {
                 input = url + (url.indexOf('?') > -1 ? '&' : '?') + 'token=' + encodeURIComponent(t);
             }
         }
