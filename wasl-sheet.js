@@ -680,6 +680,8 @@
       + '.wr-item-top .wr-date{font-weight:700;color:#8e733f;font-size:12.5px;white-space:nowrap}'
       + '.wr-item-sub{font-size:12px;color:#8e733f;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
       + 'body.wasl-student .page-container{display:none !important}'
+      + 'body.wasl-student{justify-content:flex-start !important}'
+      + 'body.wasl-student #wasl-saved-section{margin-top:14px}'
       + '.wr-msg{font-size:13px;color:#8e733f;line-height:1.9;text-align:center;padding:18px 4px}'
       + '.wr-count{font-size:12px;font-weight:700;color:#8e733f;margin:0 0 8px;text-align:end}'
       + '#wasl-saved-section{width:100%;max-width:42rem;margin:18px auto 6px;background:#fff;border:1px solid #f0e2c8;border-radius:22px;box-shadow:0 10px 30px rgba(142,115,63,.12);padding:16px 16px 8px;font-family:Tajawal,Inter,sans-serif;color:#3d2c1d}'
