@@ -248,13 +248,13 @@
         <p class="subtitle">Connecting Hearts &amp; Minds through Islamic Knowledge &amp; Arabic language</p>
 
         <div class="roles">
-            <p class="roles-title">الدخول كـ / Continue as</p>
+            <p class="roles-title">Continue as</p>
             <div class="role-grid" id="role-grid">
-                <button type="button" class="role-btn" data-role="admin">الإدارة</button>
-                <button type="button" class="role-btn" data-role="support">الدعم الفني</button>
-                <button type="button" class="role-btn" data-role="supervision">الإشراف</button>
-                <button type="button" class="role-btn" data-role="teacher">المعلمين</button>
-                <button type="button" class="role-btn" data-role="student">الطلاب</button>
+                <button type="button" class="role-btn" data-role="admin">Administration</button>
+                <button type="button" class="role-btn" data-role="support">Technical Support</button>
+                <button type="button" class="role-btn" data-role="supervision">Supervision</button>
+                <button type="button" class="role-btn" data-role="teacher">Teachers</button>
+                <button type="button" class="role-btn" data-role="student">Students</button>
             </div>
             <p class="role-note" id="role-note"></p>
         </div>
@@ -291,8 +291,8 @@
     (function () {
         var KEY = 'wasl_role_v1';
         var LABEL = {
-            admin: 'الإدارة', support: 'الدعم الفني', supervision: 'الإشراف',
-            teacher: 'المعلمين', student: 'الطلاب'
+            admin: 'Administration', support: 'Technical Support', supervision: 'Supervision',
+            teacher: 'Teachers', student: 'Students'
         };
         var NEEDS_PASS = { admin: 1, support: 1, supervision: 1 };
         var pending = null;
@@ -310,8 +310,8 @@
                 btns[i].classList.toggle('current', !!(cur && cur.role === btns[i].getAttribute('data-role')));
             }
             document.getElementById('role-note').textContent = cur
-                ? 'الداخل الآن: ' + (LABEL[cur.role] || cur.role)
-                : 'اختاري الدور الأول قبل فتح التقارير.';
+                ? 'Signed in as: ' + (LABEL[cur.role] || cur.role)
+                : 'Choose a role first to open the reports';
         }
         function checkRole(role, pass) {
             var url = (window.WASL_CONFIG || {}).SCRIPT_URL;
