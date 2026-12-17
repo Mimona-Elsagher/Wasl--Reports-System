@@ -483,6 +483,7 @@
         /* the bridge answers with a short list for what was typed, so the page
            never holds the whole roster */
         var SUGGEST_SEQ = { teacher: 0, student: 0 };
+        var LAST_MATCHES = { teacher: [], student: [] };
         function askNames(kind, typed) {
             var url = (window.WASL_CONFIG || {}).SCRIPT_URL;
             if (!url) return Promise.resolve([]);
@@ -521,12 +522,13 @@
             if (q.length < (MIN_TYPED[kind] || 0)) { hideSuggestions(); return; }
             askNames(kind, typed).then(function (matches) {
                 if (matches === null) return;
-                paintSuggestions(matches);
+                paintSuggestions(kind, matches);
             });
         }
-        function paintSuggestions(matches) {
+        function paintSuggestions(kind, matches) {
             var box = suggestBox();
             if (!box) return;
+            LAST_MATCHES[kind] = matches.slice(0, 10);
             box.innerHTML = '';
             if (!matches.length) { hideSuggestions(); return; }
             matches.forEach(function (n) {
@@ -672,7 +674,18 @@
                     document.getElementById('role-err').textContent = L('Type your name.', 'اكتبي الاسم.');
                     return;
                 }
-                if (pickedName && normName(pickedName) === normName(nm)) nm = pickedName;
+                var okPick = pickedName && normName(pickedName) === normName(nm);
+                if (!okPick) {
+                    var cand = LAST_MATCHES[role] || [];
+                    for (var ci = 0; ci < cand.length; ci++) {
+                        if (normName(cand[ci]) === normName(nm)) { nm = cand[ci]; okPick = true; break; }
+                    }
+                }
+                if (!okPick) {
+                    document.getElementById('role-err').textContent = L('Pick your name from the list.', 'الاسم لازم يتختار من القائمة.');
+                    showSuggestions(role, nm);
+                    return;
+                }
                 var urln = (window.WASL_CONFIG || {}).SCRIPT_URL;
                 fetch(urln, {
                     method: 'POST',
