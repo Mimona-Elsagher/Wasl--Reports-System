@@ -623,14 +623,15 @@
       + 'font-family:inherit;font-size:16px;background:#fcfaf7;color:#3d2c1d;box-sizing:border-box}'
       + '.wr-filters .wasl-dd{min-width:0}'
       + '.wr-body{flex:1 1 auto;overflow-y:auto;padding:0 16px 16px}'
-      + '.wr-item{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid #efe4cf;'
-      + 'border-radius:14px;padding:6px 8px 6px 12px;margin-bottom:8px}'
-      + '.wr-item-main{flex:1 1 auto;min-width:0;text-align:start;border:none;background:none;padding:6px 0;'
+      + '.wr-item{display:flex;flex-wrap:wrap;align-items:center;gap:4px;background:#fff;border:1px solid #efe4cf;'
+      + 'border-radius:14px;padding:6px 8px 8px 12px;margin-bottom:8px}'
+      + '.wr-item-main{flex:1 1 100%;min-width:0;text-align:start;border:none;background:none;padding:6px 0 2px;'
       + 'font-family:inherit;cursor:pointer}'
-      + '.wr-item-edit{flex:0 0 auto;border:1px solid #e2d6bd;background:#f7f2e8;border-radius:11px;'
-      + 'padding:8px 10px;font-size:15px;line-height:1;cursor:pointer}'
-      + '.wr-item-del{flex:0 0 auto;border:1px solid #edc9c0;background:#fdf1ee;border-radius:11px;'
-      + 'padding:8px 10px;font-size:15px;line-height:1;cursor:pointer}'
+      + '.wr-item-acts{flex:1 1 100%;display:flex;justify-content:flex-end;gap:6px}'
+      + '.wr-item-act{flex:0 0 auto;border:1px solid #e2d6bd;background:#f7f2e8;border-radius:11px;'
+      + 'padding:7px 11px;font-size:15px;line-height:1;cursor:pointer}'
+      + '.wr-item-act:disabled{opacity:.55}'
+      + '.wr-item-del{border-color:#edc9c0;background:#fdf1ee}'
       + '.wr-item:active{background:#faf5ea}'
       + '.wr-item-top{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:800;color:#3d2c1d;min-width:0}'
       + '.wr-item-top span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
@@ -1311,15 +1312,35 @@
     return names[i] || m;
   }
 
+  /* the saved list stays empty until a student or a teacher is chosen;
+     the date fields only narrow that person's reports and never show reports on their own */
+  var REQUIRE_NAME = true;
+
+  function emptyPrompt(body) {
+    body.innerHTML = '<p class="wr-msg">'
+      + T2('اختاري الطالب أو المعلم الأول عشان تظهر التقارير.',
+           'Choose a student or a teacher to see reports.') + '</p>';
+  }
+
   function runFind() {
     var body = document.getElementById('wr-body');
     if (!body) return;
-    body.innerHTML = '<p class="wr-msg">' + T2('بيدوّر...', 'Searching...') + '</p>';
     var daily = KIND === 'daily';
     var pick = daily ? dailyPick() : null;
+    var student = txt('wr-student');
+    var teacher = txt('wr-teacher');
+    var hasName = !!(student || teacher);
+    var hasDate = daily ? !!(pick.year || pick.month || pick.day) : !!txt('wr-date');
+    if (!hasName && (REQUIRE_NAME || !hasDate)) {
+      savedList = [];
+      lastDailyList = [];
+      emptyPrompt(body);
+      return;
+    }
+    body.innerHTML = '<p class="wr-msg">' + T2('بيدوّر...', 'Searching...') + '</p>';
     bridgeFind({
-      student: txt('wr-student'),
-      teacher: txt('wr-teacher'),
+      student: student,
+      teacher: teacher,
       date: daily ? (pick.year || '') : txt('wr-date')
     })
       .then(function (list) {
@@ -1370,10 +1391,16 @@
         + '<span class="wr-date">' + esc(it.date || '') + '</span></div>'
         + '<div class="wr-item-sub">' + esc(it.teacher || '') + ' · ' + esc(snippet(it.report)) + '</div>'
         + '</button>'
-        + '<button type="button" class="wr-item-edit" data-edit="' + i + '" aria-label="'
+        + '<div class="wr-item-acts">'
+        + '<button type="button" class="wr-item-act wr-item-copy" data-copy="' + i + '" aria-label="'
+        + T2('نسخ نص التقرير', 'Copy report text') + '">📋</button>'
+        + '<button type="button" class="wr-item-act wr-item-share" data-share="' + i + '" aria-label="'
+        + T2('مشاركة التقرير كملف', 'Share report as a PDF') + '">📤</button>'
+        + '<button type="button" class="wr-item-act wr-item-edit" data-edit="' + i + '" aria-label="'
         + T2('فتح في النموذج للتعديل', 'Open in the form to edit') + '">✏️</button>'
-        + '<button type="button" class="wr-item-del" data-del="' + i + '" aria-label="'
+        + '<button type="button" class="wr-item-act wr-item-del" data-del="' + i + '" aria-label="'
         + T2('حذف التقرير', 'Delete report') + '">🗑️</button>'
+        + '</div>'
         + '</div>';
     }
     body.innerHTML = html;
@@ -1401,6 +1428,100 @@
         if (it) renderConfirmDelete(it);
       });
     }
+    var cps = body.querySelectorAll('.wr-item-copy');
+    for (var c = 0; c < cps.length; c++) {
+      cps[c].addEventListener('click', function () {
+        var it = savedList[Number(this.getAttribute('data-copy'))];
+        if (!it) return;
+        if (copyText(it.report || '')) toast(T2('تم النسخ ✅', 'Copied ✅'));
+        else toast(T2('ماتنسخش، جرّبي تاني', 'Could not copy, try again'));
+      });
+    }
+    var shs = body.querySelectorAll('.wr-item-share');
+    for (var s = 0; s < shs.length; s++) {
+      shs[s].addEventListener('click', function () {
+        var it = savedList[Number(this.getAttribute('data-share'))];
+        if (it) shareRowPdf(it, this);
+      });
+    }
+  }
+
+  /* ---------------- share / copy one saved report ---------------- */
+  function rowPdfContainer(it) {
+    var wrap = document.createElement('div');
+    wrap.style.cssText = 'position:fixed;left:-12000px;top:0;width:794px;background:#ffffff;'
+      + 'padding:48px 56px;box-sizing:border-box;color:#221c14;'
+      + 'font-family:Tajawal,Inter,"Segoe UI",Arial,sans-serif;';
+    wrap.innerHTML = '<div style="border-bottom:2px solid #b4975a;padding-bottom:12px;margin-bottom:18px;">'
+      + '<div style="font-size:22px;font-weight:800;color:#8e733f;">'
+      + T2('أكاديمية وصل', 'Wasl Academy') + '</div>'
+      + '<div style="font-size:13px;color:#5d4a33;margin-top:6px;">'
+      + esc(it.student || '') + ' · ' + esc(it.teacher || '') + ' · ' + esc(it.date || '') + '</div></div>'
+      + '<div style="white-space:pre-wrap;font-size:14px;line-height:1.75;">'
+      + esc(it.report || '') + '</div>';
+    return wrap;
+  }
+
+  function shareRowText(it) {
+    var text = it.report || '';
+    if (navigator.share) {
+      navigator.share({ title: T2('تقرير وصل', 'Wasl report'), text: text })
+        .catch(function () { if (copyText(text)) toast(T2('تم النسخ ✅', 'Copied ✅')); });
+      return;
+    }
+    if (copyText(text)) toast(T2('تم النسخ ✅', 'Copied ✅'));
+  }
+
+  function shareRowPdf(it, btn) {
+    var hasPdf = window.html2canvas && window.jspdf && window.jspdf.jsPDF;
+    if (!hasPdf) { shareRowText(it); return; }
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
+    var wrap = rowPdfContainer(it);
+    document.body.appendChild(wrap);
+    window.html2canvas(wrap, { scale: 2, useCORS: true, backgroundColor: '#ffffff' })
+      .then(function (canvas) {
+        var pdf = new window.jspdf.jsPDF('p', 'pt', 'a4');
+        var pw = pdf.internal.pageSize.getWidth();
+        var ph = pdf.internal.pageSize.getHeight();
+        var iw = pw;
+        var ih = (canvas.height * iw) / canvas.width;
+        var img = canvas.toDataURL('image/png');
+        var left = ih;
+        var pos = 0;
+        pdf.addImage(img, 'PNG', 0, pos, iw, ih);
+        left -= ph;
+        while (left > 0) {
+          pos = left - ih;
+          pdf.addPage();
+          pdf.addImage(img, 'PNG', 0, pos, iw, ih);
+          left -= ph;
+        }
+        var blob = pdf.output('blob');
+        var name = ('Wasl_' + (it.student || 'Report') + '_' + (it.date || '')).replace(/\s+/g, '_') + '.pdf';
+        var file = new File([blob], name, { type: 'application/pdf' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          return navigator.share({ files: [file], title: T2('تقرير وصل', 'Wasl report'),
+            text: (it.student || '') + ' · ' + (it.teacher || '') + ' · ' + (it.date || '') });
+        }
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        toast(T2('تم تجهيز الملف 📥', 'Report file ready 📥'));
+      })
+      .catch(function (err) {
+        if (err && err.name === 'AbortError') return;
+        shareRowText(it);
+      })
+      .then(function () {
+        if (wrap.parentNode) document.body.removeChild(wrap);
+        if (btn) btn.disabled = false;
+      });
   }
 
   /* ---------------- delete one saved report ---------------- */
