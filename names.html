@@ -66,7 +66,7 @@
         .item .acts { display: flex; gap: 6px; flex: 0 0 auto; margin-inline-start: auto; }
         .item .mini {
             border: 1px solid #e2d6bd; background: #f7f2e8; color: #3d2c1d; font-family: inherit;
-            font-size: 12px; font-weight: 700; padding: 6px 10px; border-radius: 10px; cursor: pointer;
+            font-size: 13px; font-weight: 700; padding: 5px 9px; border-radius: 10px; cursor: pointer; line-height: 1;
         }
         .item .mini.del { color: #a3341f; border-color: #e8c9c1; background: #fdf3f1; }
         .item .edit { display: flex; gap: 6px; flex: 1 1 100%; margin-top: 8px; }
@@ -172,8 +172,8 @@
                     + '<span class="item-top">' + esc(names[i]) + '</span>'
                     + (isAdmin
                         ? '<span class="acts">'
-                          + '<button type="button" class="mini" data-edit="' + i + '">' + L('Edit', 'تعديل') + '</button>'
-                          + '<button type="button" class="mini del" data-del="' + i + '">' + L('Delete', 'حذف') + '</button>'
+                          + '<button type="button" class="mini" data-edit="' + i + '" aria-label="' + L('Edit', 'تعديل') + '" title="' + L('Edit', 'تعديل') + '">✏️</button>'
+                          + '<button type="button" class="mini del" data-del="' + i + '" aria-label="' + L('Delete', 'حذف') + '" title="' + L('Delete', 'حذف') + '">🗑️</button>'
                           + '</span>'
                           + '<div class="edit" id="ed-' + i + '" style="display:none">'
                           + '<input type="text" id="nm-' + i + '" value="' + esc(names[i]) + '" autocapitalize="words" spellcheck="false">'
