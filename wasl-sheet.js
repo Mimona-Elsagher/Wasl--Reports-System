@@ -684,7 +684,12 @@
         + '.page-scroll.wasl-spread > *:last-child{margin-top:0 !important}'
         /* a block that holds the subjects grid grows instead of leaving a gap */
         + '.wasl-grow{flex:1 1 auto !important;display:flex !important;flex-direction:column !important}'
-        + '.wasl-grow #subjects-checkboxes{flex:1 1 auto !important;grid-auto-rows:1fr !important}';
+        + '.wasl-grow #subjects-checkboxes{flex:1 1 auto !important;grid-auto-rows:1fr !important}'
+        /* a block of subject cards grows its cards and their text boxes */
+        + '.wasl-grow-cards{flex:1 1 auto !important;display:flex !important;flex-direction:column !important;row-gap:10px !important}'
+        + '.wasl-grow-cards > div{flex:1 1 auto !important;display:flex !important;flex-direction:column !important;'
+        + 'min-height:120px !important;margin-top:0 !important}'
+        + '.wasl-grow-cards > div textarea{flex:1 1 auto !important;min-height:60px !important}';
       document.head.appendChild(lay);
     }
   }
@@ -1446,7 +1451,10 @@
       if (list[i].children.length >= 3) list[i].classList.add('wasl-spread');
       else list[i].classList.remove('wasl-spread');
       var last = list[i].lastElementChild;
-      if (last && last.querySelector && last.querySelector('#subjects-checkboxes')) last.classList.add('wasl-grow');
+      if (last && last.querySelector) {
+        if (last.querySelector('#subjects-checkboxes')) last.classList.add('wasl-grow');
+        else if (last.querySelector('textarea')) last.classList.add('wasl-grow-cards');
+      }
     }
   }
 
