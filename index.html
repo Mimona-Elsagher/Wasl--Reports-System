@@ -393,7 +393,7 @@
         </div>
 
         <div class="footer-note" id="footer-note">
-            <div class="f1">Wasl Academy System</div>
+            <div class="f1" id="footer-title"></div>
             <div class="f2" id="footer-rights"></div>
         </div>
     </div>
@@ -455,17 +455,22 @@
             if (window.WASL_SESSION) { WASL_SESSION.save(role, pass, name, token, tokenExp); return; }
         }
         function isSelf(role) { return role === 'teacher' || role === 'student'; }
-        /* The copyright line. Her two names are set here, one per language, and the line
-           follows the language toggle. Until a name is set the line is just the rights
-           text, with no stray separator. */
-        var FOOTER_NAME = { en: '', ar: '' };
+        /* The footer, exactly as she wrote it. Both lines follow the language toggle and
+           nothing here comes from the bridge, so it renders the same before and after a paste. */
+        var FOOTER = {
+            en: { title: 'Wasl Academy - System', rights: 'All rights reserved', name: 'Dr. Mimona Elsagher' },
+            ar: { title: 'أكاديمية وَصْل - سيستم', rights: 'جميع الحقوق محفوظة', name: 'Dr. Mimona Elsagher' }
+        };
         function paintFooter() {
-            var el = document.getElementById('footer-rights');
-            if (!el) return;
             var ar = !!(window.WASL_LANG && WASL_LANG.get() === 'ar');
-            var rights = ar ? 'جميع الحقوق محفوظة' : 'All rights reserved';
-            var name = String(FOOTER_NAME[ar ? 'ar' : 'en'] || '').trim();
-            el.textContent = name ? rights + ' · ' + name : rights;
+            var t = FOOTER[ar ? 'ar' : 'en'];
+            var title = document.getElementById('footer-title');
+            var rights = document.getElementById('footer-rights');
+            if (title) title.textContent = t.title;
+            if (rights) {
+                var name = String(t.name || '').trim();
+                rights.textContent = name ? t.rights + ' · ' + name : t.rights;
+            }
         }
         paintFooter();
         function paint() {
