@@ -14,6 +14,27 @@
   var busy = false;
   var builtLang = null;
 
+  /* ---------------- who is using the app ---------------- */
+  /* The role is chosen on the home page and kept for this browser session only.
+     teacher and student get no admin affordances at all; support and supervision
+     get them without any further password because the role password is the
+     credential the bridge checks on every call. */
+  var ROLE = (function () {
+    try {
+      var r = JSON.parse(sessionStorage.getItem('wasl_role_v1') || 'null');
+      if (r && r.role) return { role: String(r.role), pass: String(r.pass || '') };
+    } catch (e) {}
+    return { role: 'guest', pass: '' };
+  })();
+
+  function isStaff() { return ROLE.role === 'admin' || ROLE.role === 'support' || ROLE.role === 'supervision'; }
+  function isAdmin() { return ROLE.role === 'admin'; }
+  function canUseAdminViews() { return isStaff(); }
+  function canEdit() { return ROLE.role !== 'student'; }
+  function canDeleteReports() { return isStaff(); }
+  function canManageNames() { return isStaff(); }
+  function rolePass() { return ROLE.pass; }
+
   function isAr() {
     var lbl = document.getElementById('lbl-teacher') || document.getElementById('lbl-student');
     if (lbl && lbl.textContent) return /[\u0600-\u06FF]/.test(lbl.textContent);
@@ -176,9 +197,16 @@
                list: [], items: [], idx: -1 };
     input.__waslDD = dd;
 
-    input.addEventListener('focus', function () { openFor(dd); });
-    input.addEventListener('click', function () { openFor(dd); });
+    /* a student list is a suggestion list: it opens once a letter is typed, not on tap */
+    function mayOpen() {
+      if (dd.kind === 'student' && !String(dd.input.value || '').trim()) return false;
+      return true;
+    }
+    dd.mayOpen = mayOpen;
+    input.addEventListener('focus', function () { if (mayOpen()) openFor(dd); });
+    input.addEventListener('click', function () { if (mayOpen()) openFor(dd); });
     input.addEventListener('input', function () {
+      if (!mayOpen()) { if (openDD === dd) closeDropdown(dd); return; }
       if (openDD === dd) { renderList(dd); ensureVisible(dd); } else { openFor(dd); }
     });
     input.addEventListener('keydown', function (e) { onKey(dd, e); });
@@ -187,7 +215,7 @@
     btn.addEventListener('click', function (e) {
       e.preventDefault();
       e.stopPropagation();
-      if (openDD === dd) { closeDropdown(dd); } else { openFor(dd); input.focus(); }
+      if (openDD === dd) { closeDropdown(dd); } else if (mayOpen()) { openFor(dd); input.focus(); }
     });
 
     panel.addEventListener('click', function (e) {
@@ -270,7 +298,7 @@
         '"' + name + '" will be removed from the ' + who + ' list in the sheet. Saved reports are not touched.'),
       T('حذف', 'Delete'), T('إلغاء', 'Cancel'),
       function (pass) {
-        bridgeDeleteName(kind, name, pass)
+        bridgeDeleteName(kind, name, canManageNames() ? rolePass() : pass)
           .then(function () {
             toast(T('اتشال الاسم ✅', 'Name deleted ✅'));
             closeDropdownIfOpen();
@@ -280,7 +308,7 @@
           .catch(function (err) {
             deleteError(err, T('ماتشالش، الاسم لسه موجود', 'Did not delete, the name is still there'));
           });
-      }, { password: true });
+      }, { password: !canManageNames() });
   }
 
   function closeDropdownIfOpen() {
@@ -330,6 +358,8 @@
               'Set the delete password in the sheet\'s Settings tab first'));
     } else if (m === 'wrong-password') {
       toast(T('كلمة السر غلط، ماحصلش حذف', 'Wrong password. Nothing was deleted.'));
+    } else if (m === 'needs-delete-password') {
+      toast(T('حذف التقارير محتاج كلمة سر الحذف المنفصلة', 'Deleting a report needs the separate delete password'));
     } else if (m === 'needs-update' || (m && String(m).indexOf('missing kind') > -1)) {
       toast(T('الربط في الشيت لسه بالنسخة القديمة', 'The sheet bridge needs its one-time update'));
     } else {
@@ -342,7 +372,7 @@
     return fetch(CFG.SCRIPT_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'deleteName', kind: kind, name: name, pass: pass })
+      body: JSON.stringify({ action: 'deleteName', kind: kind, name: name, pass: pass, role: ROLE.role })
     })
       .then(function (r) { return r.json(); })
       .then(function (j) {
@@ -512,7 +542,7 @@
     return fetch(CFG.SCRIPT_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'add', kind: kind, name: name, pass: gearPass })
+      body: JSON.stringify({ action: 'add', kind: kind, name: name, pass: gearPass || rolePass(), role: ROLE.role })
     })
       .then(function (r) { return r.json(); })
       .then(function (j) {
@@ -733,6 +763,7 @@
       gear.innerHTML = GEAR_SVG;
       document.body.appendChild(gear);
     }
+    gear.style.display = canManageNames() ? '' : 'none';
 
     var overlay = document.createElement('div');
     overlay.id = 'wasl-overlay';
@@ -847,6 +878,11 @@
 
   /* Settings opens only after the sheet confirms the password */
   function openDialog() {
+    if (!canManageNames()) {
+      toast(T('الإعدادات مش متاحة للدور ده', 'Settings is not available for this role'));
+      return;
+    }
+    gearPass = gearPass || rolePass();
     if (gearPass) { openDialogNow(); return; }
     confirmSheet(T('فتح الإعدادات', 'Open Settings'),
       T('اكتبي كلمة سر الحذف عشان تفتحي الإعدادات.',
@@ -952,6 +988,7 @@
       + '<button type="button" id="wasl-copy-save" class="wasl-saved-btn">'
       + '<span class="wasl-saved-ico">📋</span><span class="wasl-copy-save-txt"></span></button>';
     copyBtn.parentNode.insertBefore(box, copyBtn);
+    if (ROLE.role === 'student') box.style.display = 'none';
     copyBtn.style.display = 'none';
     var pdfBtn = document.getElementById('btn-pdf');
     if (pdfBtn) pdfBtn.style.display = 'none';
@@ -1277,9 +1314,14 @@
       if (el) el.addEventListener('change', function () { fillDateOptions(lastDailyList, true); runFind(); });
     });
     var allBtn = document.getElementById('wr-all');
-    if (allBtn) allBtn.addEventListener('click', function () { askAdminPass(showAll); });
     var multiBtn = document.getElementById('wr-multi');
-    if (multiBtn) multiBtn.addEventListener('click', renderMultiPicker);
+    if (!canUseAdminViews()) {
+      if (allBtn) allBtn.style.display = 'none';
+      if (multiBtn) multiBtn.style.display = 'none';
+    } else {
+      if (allBtn) allBtn.addEventListener('click', function () { askAdminPass(showAll); });
+      if (multiBtn) multiBtn.addEventListener('click', renderMultiPicker);
+    }
     if (KIND === 'daily') fillDateOptions([], true);
     refreshSavedLabels();
   }
@@ -1364,6 +1406,7 @@
   var countPrefix = null;
 
   function askAdminPass(onOk) {
+    if (canUseAdminViews()) { onOk(rolePass()); return; }
     confirmSheet(T2('كلمة السر', 'Password'),
       T2('العرض ده محتاج كلمة سر الحذف.', 'This view needs the delete password.'),
       T2('عرض', 'Show'), T2('إلغاء', 'Cancel'),
@@ -1387,7 +1430,7 @@
 
   function bridgeAdmin(action, extra) {
     if (!CFG.SCRIPT_URL) return Promise.reject(new Error('no-script'));
-    var body = { action: action, kind: KIND };
+    var body = { action: action, kind: KIND, role: ROLE.role };
     for (var k in (extra || {})) body[k] = extra[k];
     return fetch(CFG.SCRIPT_URL, {
       method: 'POST',
@@ -1570,10 +1613,14 @@
         + T2('نسخ نص التقرير', 'Copy report text') + '">📋</button>'
         + '<button type="button" class="wr-item-act wr-item-share" data-share="' + i + '" aria-label="'
         + T2('مشاركة التقرير كملف', 'Share report as a PDF') + '">📤</button>'
-        + '<button type="button" class="wr-item-act wr-item-edit" data-edit="' + i + '" aria-label="'
-        + T2('فتح في النموذج للتعديل', 'Open in the form to edit') + '">✏️</button>'
-        + '<button type="button" class="wr-item-act wr-item-del" data-del="' + i + '" aria-label="'
-        + T2('حذف التقرير', 'Delete report') + '">🗑️</button>'
+        + (canEdit()
+            ? '<button type="button" class="wr-item-act wr-item-edit" data-edit="' + i + '" aria-label="'
+              + T2('فتح في النموذج للتعديل', 'Open in the form to edit') + '">✏️</button>'
+            : '')
+        + (canDeleteReports()
+            ? '<button type="button" class="wr-item-act wr-item-del" data-del="' + i + '" aria-label="'
+              + T2('حذف التقرير', 'Delete report') + '">🗑️</button>'
+            : '')
         + '</div>'
         + '</div>';
     }
@@ -1704,8 +1751,24 @@
     confirmSheet(T2('حذف التقرير؟', 'Delete this report?'),
       T2('هيتشال تقرير ' + detail + ' من الشيت نهائي.', 'The report ' + detail + ' will be removed from the sheet.'),
       T2('حذف', 'Delete'), T2('إلغاء', 'Cancel'),
+      function () {
+        if (isAdmin()) { doDelete(it, rolePass()); return; }
+        askDeletePassword(it);
+      }, { password: false });
+  }
+
+  function askDeletePassword(it) {
+    confirmSheet(T2('كلمة سر حذف التقارير', 'Report delete password'),
+      T2('حذف التقرير محتاج كلمة سر الحذف المنفصلة.', 'Deleting a report needs the separate delete password.'),
+      T2('حذف', 'Delete'), T2('إلغاء', 'Cancel'),
       function (pass) {
-        bridgeDelete(it, pass)
+        if (!pass) { toast(T2('محتاجة كلمة السر', 'The password is needed')); return; }
+        doDelete(it, pass);
+      }, { password: true });
+  }
+
+  function doDelete(it, pass) {
+    bridgeDelete(it, pass)
           .then(function () {
             toast(T2('اتحذف التقرير ✅', 'Report deleted ✅'));
             savedItem = null;
@@ -1714,7 +1777,6 @@
           .catch(function (err) {
             deleteError(err, T2('ماتحذفش، التقرير لسه موجود', 'Did not delete, the report is still there'));
           });
-      }, { password: true });
   }
 
   function bridgeDelete(it, pass) {
@@ -1723,7 +1785,7 @@
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ action: 'delete', kind: KIND, row: it.row, date: it.date,
-                             teacher: it.teacher, student: it.student, pass: pass })
+                             teacher: it.teacher, student: it.student, pass: pass, role: ROLE.role })
     })
       .then(function (r) { return r.json(); })
       .then(function (j) {

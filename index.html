@@ -120,6 +120,116 @@
             display: block;
             margin-top: 2px;
         }
+        .roles {
+            width: 100%;
+            margin: 0 0 22px;
+        }
+        .roles-title {
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--dark-gold);
+            margin: 0 0 10px;
+            letter-spacing: .2px;
+        }
+        .role-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        .role-btn {
+            padding: 13px 10px;
+            border-radius: 14px;
+            border: 1.5px solid var(--gold);
+            background: #ffffff;
+            color: var(--dark-gold);
+            font-family: inherit;
+            font-size: 14.5px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+        .role-btn:first-child { grid-column: 1 / -1; }
+        .role-btn:active { background: rgba(180, 151, 90, .12); }
+        .role-btn.current {
+            background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%);
+            color: #fff;
+            border-color: #8e733f;
+        }
+        .role-note {
+            margin: 10px 0 0;
+            font-size: 11.5px;
+            color: #a08a5f;
+            min-height: 15px;
+        }
+        #role-modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(61, 44, 29, .45);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 18px;
+            z-index: 60;
+        }
+        #role-modal.open { display: flex; }
+        #role-card {
+            width: 100%;
+            max-width: 330px;
+            background: #fff;
+            border-radius: 20px;
+            padding: 20px;
+            box-shadow: 0 22px 50px rgba(61, 44, 29, .32);
+            text-align: start;
+        }
+        #role-card h3 {
+            margin: 0 0 6px;
+            font-size: 16px;
+            font-weight: 800;
+            color: var(--brown);
+        }
+        #role-card p {
+            margin: 0 0 12px;
+            font-size: 12.5px;
+            color: var(--dark-gold);
+            line-height: 1.7;
+        }
+        #role-pass {
+            width: 100%;
+            padding: 11px 12px;
+            border-radius: 12px;
+            border: 1px solid #e2d6bd;
+            font-family: inherit;
+            font-size: 16px;
+            margin-bottom: 12px;
+        }
+        #role-err {
+            font-size: 12px;
+            color: #c0392b;
+            margin: 0 0 10px;
+            min-height: 14px;
+        }
+        .role-row {
+            display: flex;
+            gap: 8px;
+        }
+        .role-row button {
+            flex: 1;
+            padding: 11px 10px;
+            border-radius: 12px;
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+        #role-cancel {
+            border: 1.5px solid #e2d6bd;
+            background: #f7f2e8;
+            color: var(--brown);
+        }
+        #role-go {
+            border: 1.5px solid #8e733f;
+            background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%);
+            color: #fff;
+        }
         .footer-note {
             margin-top: 26px;
             font-size: 11.5px;
@@ -137,6 +247,18 @@
         <h1>Wasl Academy</h1>
         <p class="subtitle">Connecting Hearts &amp; Minds through Islamic Knowledge &amp; Arabic language</p>
 
+        <div class="roles">
+            <p class="roles-title">الدخول كـ / Continue as</p>
+            <div class="role-grid" id="role-grid">
+                <button type="button" class="role-btn" data-role="admin">الإدارة</button>
+                <button type="button" class="role-btn" data-role="support">الدعم الفني</button>
+                <button type="button" class="role-btn" data-role="supervision">الإشراف</button>
+                <button type="button" class="role-btn" data-role="teacher">المعلمين</button>
+                <button type="button" class="role-btn" data-role="student">الطلاب</button>
+            </div>
+            <p class="role-note" id="role-note"></p>
+        </div>
+
         <div class="btn-group">
             <a class="nav-btn primary" href="daily-report.html">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
@@ -150,6 +272,123 @@
 
         <div class="footer-note">Wasl Academy &mdash; Reporting Tools</div>
     </div>
+
+    <div id="role-modal">
+        <div id="role-card">
+            <h3 id="role-title"></h3>
+            <p id="role-msg"></p>
+            <input type="password" id="role-pass" autocomplete="off" placeholder="كلمة السر / Password">
+            <p id="role-err"></p>
+            <div class="role-row">
+                <button type="button" id="role-cancel">إلغاء</button>
+                <button type="button" id="role-go">دخول</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="wasl-config.js"></script>
+    <script>
+    (function () {
+        var KEY = 'wasl_role_v1';
+        var LABEL = {
+            admin: 'الإدارة', support: 'الدعم الفني', supervision: 'الإشراف',
+            teacher: 'المعلمين', student: 'الطلاب'
+        };
+        var NEEDS_PASS = { admin: 1, support: 1, supervision: 1 };
+        var pending = null;
+
+        function readRole() {
+            try { return JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) { return null; }
+        }
+        function saveRole(role, pass) {
+            try { sessionStorage.setItem(KEY, JSON.stringify({ role: role, pass: pass || '' })); } catch (e) {}
+        }
+        function paint() {
+            var cur = readRole();
+            var btns = document.querySelectorAll('#role-grid .role-btn');
+            for (var i = 0; i < btns.length; i++) {
+                btns[i].classList.toggle('current', !!(cur && cur.role === btns[i].getAttribute('data-role')));
+            }
+            document.getElementById('role-note').textContent = cur
+                ? 'الداخل الآن: ' + (LABEL[cur.role] || cur.role)
+                : 'اختاري الدور الأول قبل فتح التقارير.';
+        }
+        function checkRole(role, pass) {
+            var url = (window.WASL_CONFIG || {}).SCRIPT_URL;
+            if (!url) return Promise.reject(new Error('no-script'));
+            return fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ action: 'checkRole', role: role, pass: pass })
+            })
+                .then(function (r) { return r.json(); })
+                .then(function (j) {
+                    if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                    return j;
+                });
+        }
+        function openModal(role) {
+            pending = role;
+            var staff = role === 'support' || role === 'supervision';
+            document.getElementById('role-title').textContent = 'دخول ' + LABEL[role];
+            document.getElementById('role-msg').textContent = staff
+                ? 'الدعم الفني والإشراف ليهم نفس كلمة السر.'
+                : 'كلمة سر الإدارة.';
+            document.getElementById('role-pass').value = '';
+            document.getElementById('role-err').textContent = '';
+            document.getElementById('role-modal').classList.add('open');
+            setTimeout(function () {
+                try { document.getElementById('role-pass').focus(); } catch (e) {}
+            }, 60);
+        }
+        function closeModal() {
+            document.getElementById('role-modal').classList.remove('open');
+            pending = null;
+        }
+        function go(role) {
+            saveRole(role, '');
+            location.href = 'daily-report.html';
+        }
+        document.getElementById('role-grid').addEventListener('click', function (e) {
+            var b = e.target.closest ? e.target.closest('.role-btn') : null;
+            if (!b) return;
+            var role = b.getAttribute('data-role');
+            if (NEEDS_PASS[role]) openModal(role);
+            else go(role);
+        });
+        document.getElementById('role-cancel').addEventListener('click', closeModal);
+        document.getElementById('role-modal').addEventListener('click', function (e) {
+            if (e.target === this) closeModal();
+        });
+        document.getElementById('role-go').addEventListener('click', function () {
+            var role = pending;
+            var pass = document.getElementById('role-pass').value;
+            if (!role) return;
+            if (!pass) {
+                document.getElementById('role-err').textContent = 'اكتبي كلمة السر.';
+                return;
+            }
+            checkRole(role, pass)
+                .then(function () {
+                    saveRole(role, pass);
+                    closeModal();
+                    location.href = 'daily-report.html';
+                })
+                .catch(function (err) {
+                    var m = err && err.message;
+                    document.getElementById('role-err').textContent = m === 'no-password'
+                        ? 'كلمة السر لسه مش متظبطة في تاب Settings في الشيت.'
+                        : (m === 'wrong-password'
+                            ? 'كلمة السر غلط.'
+                            : 'مش قادرة أتحقق دلوقتي، جرّبي تاني.');
+                });
+        });
+        document.getElementById('role-pass').addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') { e.preventDefault(); document.getElementById('role-go').click(); }
+        });
+        paint();
+    })();
+    </script>
 
 </body>
 </html>

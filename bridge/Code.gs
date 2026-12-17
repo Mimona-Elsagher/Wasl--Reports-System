@@ -16,7 +16,7 @@ var SHEET_ID = '1IzDsDzX43tLz3dqsP8jl1cmuNWedZ6juCsKnWTZcUoU';
 var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'Monthly' };
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير'];
-var VERSION = 5;
+var VERSION = 6;
 
 function doGet(e) {
   var p = (e && e.parameter) || {};
@@ -44,6 +44,7 @@ function doPost(e) {
     if (action === 'delete') return json(deleteReport(body));
     if (action === 'deleteName') return json(deleteName(body));
     if (action === 'checkPass') { checkPass(body.pass); return json({ ok: true, version: VERSION }); }
+    if (action === 'checkRole') return json(checkRole(body));
     if (action === 'findAll') return json(findAllReports(body));
     if (action === 'findMany') return json(findManyReports(body));
     if (action === 'add' || action === 'addName') return json(addName(body));
@@ -65,7 +66,7 @@ function addName(body) {
   if (!kind) throw new Error('missing kind');
   var name = cleanName(body.name);
   if (!name) throw new Error('missing name');
-  checkPass(body.pass);
+  checkStaff(body);
   if (name.length > 120) name = name.slice(0, 120);
 
   var sh = tab(kind);
@@ -125,6 +126,10 @@ function saveReport(body) {
 var SETTINGS_TAB = 'Settings';
 var PASSWORD_LABEL = 'Delete password';
 var PASSWORD_CELL = 'B2';
+var ADMIN_LABEL = 'Admin password';
+var ADMIN_CELL = 'B3';
+var STAFF_LABEL = 'Support & supervision password';
+var STAFF_CELL = 'B4';
 
 function settingsTab() {
   var ss = SpreadsheetApp.openById(SHEET_ID);
@@ -135,6 +140,10 @@ function settingsTab() {
     sh.getRange('B1').setValue('Value');
     sh.getRange('A2').setValue(PASSWORD_LABEL);
     sh.getRange('B2').setValue('');
+    sh.getRange('A3').setValue(ADMIN_LABEL);
+    sh.getRange('B3').setValue('');
+    sh.getRange('A4').setValue(STAFF_LABEL);
+    sh.getRange('B4').setValue('');
     sh.getRange('A1:B1').setFontWeight('bold').setBackground('#f4ecdc');
     sh.setColumnWidth(1, 180);
     sh.setColumnWidth(2, 220);
@@ -142,10 +151,44 @@ function settingsTab() {
   return sh;
 }
 
-function deletePass() {
+function cellPass(cell) {
   var sh = settingsTab();
-  var v = sh.getRange(PASSWORD_CELL).getValue();
+  var v = sh.getRange(cell).getValue();
   return String(v === null || v === undefined ? '' : v).trim();
+}
+
+function deletePass() { return cellPass(PASSWORD_CELL); }
+function adminPass() { return cellPass(ADMIN_CELL); }
+function staffPass() { return cellPass(STAFF_CELL); }
+
+function same(typed, real) {
+  return !!real && String(typed === null || typed === undefined ? '' : typed) === real;
+}
+
+/* the three doors: delete password, admin password, support & supervision password */
+function checkRole(body) {
+  var role = String(body.role || '');
+  var real = role === 'admin' ? adminPass() : (role === 'support' || role === 'supervision' ? staffPass() : '');
+  if (role !== 'admin' && role !== 'support' && role !== 'supervision') throw new Error('unknown role');
+  if (!real) throw new Error('no-password');
+  if (!same(body.pass, real)) throw new Error('wrong-password');
+  return { ok: true, version: VERSION, role: role };
+}
+
+/* admin signed in, or the staff password: may read admin views and manage names */
+function checkStaff(body) {
+  var typed = body.pass;
+  if (same(typed, staffPass()) || same(typed, adminPass()) || same(typed, deletePass())) return true;
+  if (!deletePass() && !adminPass() && !staffPass()) throw new Error('no-password');
+  throw new Error('wrong-password');
+}
+
+/* deleting a report: the delete password, or an admin session */
+function checkDelete(body) {
+  if (same(body.pass, deletePass())) return true;
+  if (String(body.role || '') === 'admin' && same(body.pass, adminPass())) return true;
+  if (!deletePass() && !adminPass()) throw new Error('no-password');
+  throw new Error('needs-delete-password');
 }
 
 function checkPass(pass) {
@@ -159,7 +202,7 @@ function deleteName(body) {
   if (!kind) throw new Error('missing kind');
   var name = cleanName(body.name);
   if (!name) throw new Error('missing name');
-  checkPass(body.pass);
+  checkStaff(body);
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -188,7 +231,7 @@ function deleteReport(body) {
   var student = cleanName(body.student);
   if (!row) throw new Error('missing row');
   if (!date || !teacher || !student) throw new Error('missing identity');
-  checkPass(body.pass);
+  checkDelete(body);
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -232,14 +275,14 @@ function allReports(kind) {
 
 function findAllReports(body) {
   var kind = body.kind === 'monthly' ? 'monthly' : 'daily';
-  checkPass(body.pass);
+  checkStaff(body);
   var rows = allReports(kind);
   return { ok: true, kind: kind, total: rows.length, reports: rows };
 }
 
 function findManyReports(body) {
   var kind = body.kind === 'monthly' ? 'monthly' : 'daily';
-  checkPass(body.pass);
+  checkStaff(body);
   var students = (body.students || []).map(normText).filter(function (v) { return !!v; });
   var teachers = (body.teachers || []).map(normText).filter(function (v) { return !!v; });
   if (!students.length && !teachers.length) throw new Error('no names');
