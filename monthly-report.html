@@ -100,6 +100,9 @@
             /* a laptop gets the wider card; a phone keeps this column */
         @media (min-width: 1024px) {
             .app-shell { max-width: 960px; }
+            /* the subject boxes keep their own height instead of stretching */
+            #subjects-checkboxes > label { align-self: start; }
+            #subjects-checkboxes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
         }
 </style>
     <link rel="stylesheet" href="wasl-dark.css?v=8">
