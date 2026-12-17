@@ -780,6 +780,7 @@
     }
     setNote();
     fillNameLists();
+    if (typeof loadAll === 'function') loadAll().then(fillNameLists);
   }
 
   function fillNameLists() {
