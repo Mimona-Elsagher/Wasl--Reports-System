@@ -650,6 +650,7 @@
       + '.wr-head h3{margin:0;font-size:16px;font-weight:800}'
       + '.wr-x{border:none;background:none;font-size:19px;line-height:1;color:#8e733f;cursor:pointer;padding:4px 8px}'
       + '.wr-filters{padding:0 16px 10px;display:grid;grid-template-columns:1fr 1fr;gap:8px}'
+      + '.wr-names{grid-column:1 / -1;display:grid;grid-template-columns:1fr 1fr;gap:8px}'
       + '.wr-filters .wr-date{grid-column:1 / -1}'
       + '.wr-dates{grid-column:1 / -1;display:grid;grid-template-columns:1.1fr 1.3fr 1fr;gap:8px}'
       + '.wr-dates select{width:100%;padding:10px 8px;border-radius:12px;border:1px solid #e2d6bd;'
@@ -1293,8 +1294,10 @@
       + '<div class="wr-head"><h3 id="wr-title"></h3>'
       + '<button type="button" class="wr-x" id="wr-close" aria-label="close">✕</button></div>'
       + '<div class="wr-filters">'
+      + '<div class="wr-names">'
       + '<input type="text" id="wr-student" autocomplete="off" placeholder="' + T2('الطالب', 'Student') + '">'
       + '<input type="text" id="wr-teacher" autocomplete="off" placeholder="' + T2('المعلم', 'Teacher') + '">'
+      + '</div>'
       + (KIND === 'monthly'
           ? '<input type="month" id="wr-date" class="wr-date">'
           : '<div class="wr-dates">'
@@ -1321,16 +1324,18 @@
       var el = document.getElementById(id);
       if (el) el.addEventListener('change', function () { fillDateOptions(lastDailyList, true); runFind(); });
     });
-    /* no name filters for a student; a teacher keeps the student filter on the monthly page only */
+    /* no name filters for a student; a teacher keeps only the student filter */
     if (isSelfOnly()) {
-      var hide = ['wr-teacher'];
-      if (ROLE.role === 'student') hide.push('wr-student');
-      hide.forEach(function (id) {
-        var el = document.getElementById(id);
-        if (!el) return;
-        var wrap = el.closest ? el.closest('.wasl-dd') : null;
-        (wrap || el).style.display = 'none';
-      });
+      var studentEl = document.getElementById('wr-student');
+      var teacherEl = document.getElementById('wr-teacher');
+      var namesBox = document.querySelector('#wasl-reports-card .wr-names');
+      if (ROLE.role === 'student') {
+        if (namesBox) namesBox.style.display = 'none';
+      } else if (teacherEl) {
+        var tw = teacherEl.closest ? teacherEl.closest('.wasl-dd') : null;
+        (tw || teacherEl).style.display = 'none';
+        if (namesBox) namesBox.style.gridTemplateColumns = '1fr';
+      }
     }
     var allBtn = document.getElementById('wr-all');
     var multiBtn = document.getElementById('wr-multi');
