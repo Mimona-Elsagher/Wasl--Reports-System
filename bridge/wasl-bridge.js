@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 27;
+var VERSION = 28;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -92,6 +92,7 @@ function doPost(e) {
     }
     if (action === 'delete') return json(deleteReport(body));
     if (action === 'deleteName') return json(deleteName(body));
+    if (action === 'renameName') return json(renameName(body));
     if (action === 'checkPass') { checkPass(body.pass); return json({ ok: true, version: VERSION }); }
     if (action === 'findAll') return json(findAllReports(body));
     if (action === 'findMany') return json(findManyReports(body));
@@ -145,6 +146,60 @@ function addName(body) {
   }
   sh.appendRow([name]);
   return { ok: true, kind: kind, name: name, names: readNames(kind) };
+}
+
+/* renaming a student or teacher: administration only, the same duplicate rule, and
+   the name follows through the saved reports so nothing points at a name that is gone */
+function renameName(body) {
+  var kind = body.kind === 'student' ? 'student' : (body.kind === 'teacher' ? 'teacher' : '');
+  if (!kind) throw new Error('missing kind');
+  var from = cleanName(body.from);
+  var to = cleanName(body.to);
+  if (!from || !to) throw new Error('missing name');
+  if (to.length > 120) to = to.slice(0, 120);
+  checkAdmin(body);
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = tab(kind);
+    var last = sh.getLastRow();
+    if (last < 2) throw new Error('name not found');
+    var vals = sh.getRange(2, 1, last - 1, 1).getValues();
+    var row = 0;
+    for (var i = 0; i < vals.length; i++) {
+      if (normText(vals[i][0]) === normText(from)) { row = i + 2; break; }
+    }
+    if (!row) throw new Error('name not found');
+    for (var j = 0; j < vals.length; j++) {
+      if (j + 2 === row) continue;
+      if (normText(vals[j][0]) === normText(to)) throw new Error('duplicate-name');
+    }
+    sh.getRange(row, 1).setValue(to);
+    var touched = renameInReports(kind, from, to);
+    return { ok: true, version: VERSION, kind: kind, name: to, reports: touched, names: readNames(kind) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* the المعلم or الطالب column of every saved report that carries the old name */
+function renameInReports(kind, from, to) {
+  var col = kind === 'teacher' ? 2 : 3;
+  var touched = 0;
+  ['daily', 'monthly'].forEach(function (k) {
+    var sh = reportTab(k);
+    var last = sh.getLastRow();
+    if (last < 2) return;
+    var rng = sh.getRange(2, col, last - 1, 1);
+    var vals = rng.getValues();
+    var hit = false;
+    for (var i = 0; i < vals.length; i++) {
+      if (normText(vals[i][0]) === normText(from)) { vals[i][0] = to; hit = true; touched++; }
+    }
+    if (hit) rng.setValues(vals);
+  });
+  return touched;
 }
 
 /* ---------------- saved reports ---------------- */
@@ -559,7 +614,8 @@ function deleteName(body) {
   if (!kind) throw new Error('missing kind');
   var name = cleanName(body.name);
   if (!name) throw new Error('missing name');
-  requireNameEditor(body);
+  /* removing a name from the students or teachers list is administration only */
+  checkAdmin(body);
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);

@@ -63,6 +63,20 @@
             display: flex; align-items: center; justify-content: center;
         }
         .item-top { font-size: 14px; font-weight: 800; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .item .acts { display: flex; gap: 6px; flex: 0 0 auto; margin-inline-start: auto; }
+        .item .mini {
+            border: 1px solid #e2d6bd; background: #f7f2e8; color: #3d2c1d; font-family: inherit;
+            font-size: 12px; font-weight: 700; padding: 6px 10px; border-radius: 10px; cursor: pointer;
+        }
+        .item .mini.del { color: #a3341f; border-color: #e8c9c1; background: #fdf3f1; }
+        .item .edit { display: flex; gap: 6px; flex: 1 1 100%; margin-top: 8px; }
+        .item .edit input {
+            flex: 1 1 auto; min-width: 0; padding: 8px 10px; border-radius: 10px;
+            border: 1px solid #e2d6bd; font-family: inherit; font-size: 15px;
+        }
+        html.wasl-dark .item .mini { background: #33291d; color: #e9d9b6; border-color: #54452f; }
+        html.wasl-dark .item .mini.del { background: #3a231d; color: #f0b6a8; border-color: #6b3a2c; }
+        html.wasl-dark .item .edit input { background: #2a231a; color: #f2e9d8; border-color: #54452f; }
         .msg { font-size: 13px; color: var(--dark-gold); text-align: center; padding: 26px 6px; line-height: 1.8; }
         .add-row {
             display: flex; gap: 8px; margin: 0 0 14px;
@@ -118,8 +132,10 @@
     <script>
     (function () {
         var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
-        var isStaff = role && (role.role === 'admin' || role.role === 'support');
+        var isStaff = role && (role.role === 'admin' || role.role === 'support' || role.role === 'supervision');
         if (!isStaff) { location.replace('hub.html'); return; }
+        /* editing or removing a name in these lists is administration only */
+        var isAdmin = role.role === 'admin';
 
         var qs = new URLSearchParams(location.search);
         var kind = qs.get('kind') === 'teachers' ? 'teacher' : 'student';
@@ -153,9 +169,21 @@
             var html = '';
             for (var i = 0; i < names.length; i++) {
                 html += '<div class="item"><span class="num">' + (i + 1) + '</span>'
-                    + '<span class="item-top">' + esc(names[i]) + '</span></div>';
+                    + '<span class="item-top">' + esc(names[i]) + '</span>'
+                    + (isAdmin
+                        ? '<span class="acts">'
+                          + '<button type="button" class="mini" data-edit="' + i + '">' + L('Edit', 'تعديل') + '</button>'
+                          + '<button type="button" class="mini del" data-del="' + i + '">' + L('Delete', 'حذف') + '</button>'
+                          + '</span>'
+                          + '<div class="edit" id="ed-' + i + '" style="display:none">'
+                          + '<input type="text" id="nm-' + i + '" value="' + esc(names[i]) + '" autocapitalize="words" spellcheck="false">'
+                          + '<button type="button" class="mini" data-save="' + i + '">' + L('Save', 'حفظ') + '</button>'
+                          + '</div>'
+                        : '')
+                    + '</div>';
             }
             box.innerHTML = html;
+            if (isAdmin) wire();
         }
 
         /* same source the saved-reports filters use: the sheet bridge, sheet tab as backup */
@@ -209,6 +237,77 @@
                 document.getElementById('list').innerHTML = '<p class="msg">'
                     + L('Could not load the names, try again.', 'مش قادرة أحمّل الأسماء، جرّبي تاني.') + '</p>';
             });
+
+        function postName(action, extra) {
+            var url = (window.WASL_CONFIG || {}).SCRIPT_URL;
+            var body = { action: action, kind: kind };
+            for (var k in extra) { if (Object.prototype.hasOwnProperty.call(extra, k)) body[k] = extra[k]; }
+            return fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify(body)
+            }).then(function (r) { return r.json(); });
+        }
+
+        function wire() {
+            var box = document.getElementById('list');
+            [].forEach.call(box.querySelectorAll('[data-edit]'), function (b) {
+                b.addEventListener('click', function () {
+                    var el = document.getElementById('ed-' + b.getAttribute('data-edit'));
+                    if (!el) return;
+                    el.style.display = el.style.display === 'none' ? 'flex' : 'none';
+                });
+            });
+            [].forEach.call(box.querySelectorAll('[data-save]'), function (b) {
+                b.addEventListener('click', function () {
+                    var i = b.getAttribute('data-save');
+                    var from = names[Number(i)];
+                    var to = String((document.getElementById('nm-' + i) || {}).value || '').replace(/\s+/g, ' ').trim();
+                    if (!to) { setMsg(L('Type a name first.', 'اكتبي الاسم الأول.'), false); return; }
+                    if (to === from) { render(); return; }
+                    b.disabled = true;
+                    postName('renameName', { from: from, to: to })
+                        .then(function (j) {
+                            if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                            names = clean(j.names || []);
+                            render();
+                            setMsg(L('Renamed. It changed in the saved reports too.', 'تم التعديل، واتغير في التقارير المحفوظة كمان.'), true);
+                        })
+                        .catch(function (err) {
+                            var m = err && err.message;
+                            setMsg(m === 'duplicate-name'
+                                ? L('That name already exists. Add something to tell them apart.', 'الاسم ده موجود بالفعل. ضيفي حاجة تميّزهم.')
+                                : (m === 'not-admin'
+                                    ? L('Only an administration account can rename a name.', 'الإدارة بس هي اللي تقدر تعدّل الاسم.')
+                                    : L('Could not rename, try again.', 'مش قادرة أعدّل الاسم، جرّبي تاني.')), false);
+                        })
+                        .then(function () { b.disabled = false; });
+                });
+            });
+            [].forEach.call(box.querySelectorAll('[data-del]'), function (b) {
+                b.addEventListener('click', function () {
+                    var name = names[Number(b.getAttribute('data-del'))];
+                    if (!name) return;
+                    if (!window.confirm(L('Delete "' + name + '" from the list? The reports already saved keep their text.',
+                                          'أحذف "' + name + '" من القائمة؟ التقارير المحفوظة هتفضل زي ما هي.'))) return;
+                    b.disabled = true;
+                    postName('deleteName', { name: name })
+                        .then(function (j) {
+                            if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                            names = clean(j.names || []);
+                            render();
+                            setMsg(L('Deleted.', 'تم الحذف.'), true);
+                        })
+                        .catch(function (err) {
+                            var m = err && err.message;
+                            setMsg(m === 'not-admin'
+                                ? L('Only an administration account can delete a name.', 'الإدارة بس هي اللي تقدر تحذف الاسم.')
+                                : L('Could not delete, try again.', 'مش قادرة أحذف الاسم، جرّبي تاني.'), false);
+                        })
+                        .then(function () { b.disabled = false; });
+                });
+            });
+        }
 
         /* ---------------- adding a name ---------------- */
         function setMsg(text, ok) {
