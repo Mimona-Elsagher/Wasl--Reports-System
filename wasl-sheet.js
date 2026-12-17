@@ -1426,6 +1426,9 @@
   /* the saved reports are their own page: the report form is put away while it is open */
   function openSavedView() {
     document.body.classList.add('wasl-saved-view');
+    /* the page's own language lands after boot: paint the bottom nav once it is on screen */
+    refreshSavedLabels();
+    setTimeout(refreshSavedLabels, 400);
     var shell = document.querySelector('.app-shell') || document.body;
     if (shell && shell.scrollIntoView) { try { shell.scrollIntoView({ block: 'start' }); } catch (e) {} }
     if (window.scrollTo) { try { window.scrollTo(0, 0); } catch (e) {} }
@@ -1474,10 +1477,6 @@
     savedItem = null;
     openSavedView();
     runFind();
-    if (ROLE.role === 'student') openSavedView();
-    /* the page's own language lands after boot: paint the bottom nav again once it is */
-    refreshSavedLabels();
-    setTimeout(refreshSavedLabels, 400);
     loadAll().then(function () {
       var si = document.getElementById('wr-student');
       var ti = document.getElementById('wr-teacher');
