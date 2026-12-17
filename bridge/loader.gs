@@ -1,49 +1,47 @@
 /**
  * Wasl Academy - the bridge loader.
  *
- * This is the LAST time this file has to be pasted. Everything below the loader
- * is a fallback copy of the bridge as it stood when this was deployed; the live
- * logic is fetched from the app's own site, so later changes there take effect
- * with no further paste.
+ * The last paste. Below the loader is a full copy of the bridge as it stood when
+ * this was deployed; the live logic is fetched from the app's own site, so later
+ * changes there take effect without touching this file again.
  *
- * How to update it (once):
- *   1. Open the sheet > Extensions > Apps Script.
- *   2. Select everything in the editor, delete it, paste this whole file, save.
+ * To deploy once:
+ *   1. Open the project, select everything in the editor, delete it.
+ *   2. Paste this whole file, save.
  *   3. Deploy > Manage deployments > the existing deployment > pencil >
- *      Version: New version > Deploy.
- *      That keeps the same /exec URL, so the app needs no change.
+ *      Version: New version > Deploy. The /exec URL does not change.
  */
 
-var LOADER_VERSION = 14;
+var LOADER_VERSION = 15;
 var REMOTE_URL = 'https://mimona-elsagher.github.io/Wasl--Reports-System/wasl-bridge.js';
-var CACHE_KEY = 'wasl_bridge_code_v1';
+var CACHE_KEY = 'wasl_bridge_code_v2';
 var CACHE_SECONDS = 300;
 
-function doGet(e) {
-  return run_('get', e);
-}
+function doGet(e) { return run_(false, e); }
+function doPost(e) { return run_(true, e); }
 
-function doPost(e) {
-  return run_('post', e);
-}
-
-function run_(kind, e) {
+function run_(isPost, e) {
   var handler = null;
-  try {
-    handler = remoteHandler_();
-  } catch (err) {
-    handler = null;
-  }
+  try { handler = remoteHandler_(); } catch (err) { note_('handler: ' + errText_(err)); handler = null; }
   if (handler) {
     try {
-      return kind === 'get' ? handler.doGet(e) : handler.doPost(e);
+      return isPost ? handler.doPost(e) : handler.doGet(e);
     } catch (err2) {
       /* a broken remote handler must not take a save down with it */
-      handler = null;
+      note_('call: ' + errText_(err2));
     }
   }
   var fallback = fallbackHandler_();
-  return kind === 'get' ? fallback.doGet(e) : fallback.doPost(e);
+  return isPost ? fallback.doPost(e) : fallback.doGet(e);
+}
+
+function errText_(err) {
+  if (!err) return 'unknown';
+  return String(err.message || err);
+}
+
+function note_(msg) {
+  try { PropertiesService.getScriptProperties().setProperty('wasl_loader_error', msg.slice(0, 400)); } catch (e) {}
 }
 
 /* the live code, cached for a few minutes so a busy page does not refetch it */
@@ -51,38 +49,61 @@ function remoteHandler_() {
   var cache = null;
   try { cache = CacheService.getScriptCache(); } catch (e) { cache = null; }
   var code = null;
-  if (cache) {
-    try { code = cache.get(CACHE_KEY); } catch (e) { code = null; }
-  }
+  if (cache) { try { code = cache.get(CACHE_KEY); } catch (e) { code = null; } }
   if (!code) {
-    code = fetchRemote_();
-    if (code && cache) {
-      try { cache.put(CACHE_KEY, code, CACHE_SECONDS); } catch (e) {}
-    }
+    var fetched = fetchRemote_();
+    code = fetched.code;
+    if (!code) { note_('fetch: ' + fetched.error); return null; }
+    if (cache) { try { cache.put(CACHE_KEY, code, CACHE_SECONDS); } catch (e) {} }
   }
-  if (!code) return null;
-  var factory = new Function(code + '\nreturn { doGet: doGet, doPost: doPost };');
-  var handler = factory();
-  if (!handler || typeof handler.doGet !== 'function' || typeof handler.doPost !== 'function') return null;
+  var handler = buildHandler_(code);
+  if (!handler) { note_('build: the fetched code did not produce doGet/doPost'); return null; }
+  try { PropertiesService.getScriptProperties().deleteProperty('wasl_loader_error'); } catch (e) {}
   return handler;
 }
 
-function fetchRemote_() {
-  var res;
+/* two ways of turning the fetched text into handlers: whichever Apps Script allows */
+function buildHandler_(code) {
   try {
-    res = UrlFetchApp.fetch(REMOTE_URL + '?t=' + Date.now(), {
-      muteHttpExceptions: true,
-      followRedirects: true,
-      validateHttpsCertificates: true
-    });
-  } catch (e) {
-    return null;
+    var f = new Function(code + '\nreturn { doGet: doGet, doPost: doPost };');
+    var h = f();
+    if (h && typeof h.doGet === 'function' && typeof h.doPost === 'function') return h;
+  } catch (e1) {
+    note_('new Function: ' + errText_(e1));
   }
-  var code = res && res.getResponseCode() === 200 ? res.getContentText() : '';
-  if (!code || code.length < 2000) return null;
-  if (code.indexOf('function doGet') < 0 || code.indexOf('function doPost') < 0) return null;
-  if (code.indexOf('<!DOCTYPE') > -1 || code.indexOf('<html') > -1) return null;
-  return code;
+  try {
+    var g = eval('(function(){' + code + '\nreturn { doGet: doGet, doPost: doPost };})');
+    var h2 = g();
+    if (h2 && typeof h2.doGet === 'function' && typeof h2.doPost === 'function') return h2;
+  } catch (e2) {
+    note_('eval: ' + errText_(e2));
+  }
+  return null;
+}
+
+function fetchRemote_() {
+  var urls = [REMOTE_URL + '?t=' + Date.now(), REMOTE_URL];
+  var last = 'no attempt';
+  for (var i = 0; i < urls.length; i++) {
+    var res = null;
+    try {
+      res = UrlFetchApp.fetch(urls[i], {
+        muteHttpExceptions: true,
+        followRedirects: true,
+        headers: { 'Cache-Control': 'no-cache' }
+      });
+    } catch (e) {
+      last = 'exception: ' + errText_(e);
+      continue;
+    }
+    var code = res && res.getResponseCode() === 200 ? res.getContentText() : '';
+    if (!code) { last = 'status ' + (res ? res.getResponseCode() : 'none'); continue; }
+    if (code.length < 2000) { last = 'too short (' + code.length + ')'; continue; }
+    if (code.indexOf('function doGet') < 0 || code.indexOf('function doPost') < 0) { last = 'not the bridge'; continue; }
+    if (code.indexOf('<!DOCTYPE') > -1 || code.indexOf('<html') > -1) { last = 'html page'; continue; }
+    return { code: code, error: '' };
+  }
+  return { code: null, error: last };
 }
 
 /* the copy that keeps the app alive if the site is unreachable */
@@ -92,7 +113,7 @@ function fallbackHandler_() {
   var HEADER = 'الاسم';
   var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة'];
   var ADDED_HEADER = 'وقت الإضافة';
-  var VERSION = 13;
+  var VERSION = 15;
 
   /* ---------------- three files instead of one ---------------- */
   /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -568,18 +589,33 @@ function fallbackHandler_() {
      bridge at them. The original spreadsheet is never changed or cleared. */
   function ensureSplit() {
     if (fileIds().split) return;
-    if (props().getProperty(SPLIT_AUTO_PROP) === 'off') return;
+    var p = props();
+    var attempts = Number(p.getProperty('wasl_split_attempts') || 0) || 0;
+    if (attempts >= 3) return;   /* stop retrying; the error stays on record */
     var lock = LockService.getScriptLock();
     try { lock.waitLock(20000); } catch (e) { return; }
     try {
       if (fileIds().split) return;
+      p.setProperty('wasl_split_attempts', String(attempts + 1));
       doSplit();
+      p.setProperty('wasl_split_attempts', '0');
     } catch (err) {
-      props().setProperty(SPLIT_AUTO_PROP, 'off');
-      props().setProperty('wasl_split_error', String(err && err.message ? err.message : err));
+      p.setProperty('wasl_split_error', String(err && err.message ? err.message : err));
     } finally {
       try { lock.releaseLock(); } catch (e) {}
     }
+  }
+
+  /* the two files a half-finished run already made, so a retry reuses them
+     instead of leaving more copies behind */
+  function pendingFiles() {
+    var raw = props().getProperty('wasl_split_pending');
+    if (!raw) return null;
+    try {
+      var v = JSON.parse(raw);
+      if (v && v.reports && v.settings) return v;
+    } catch (e) {}
+    return null;
   }
 
   function doSplit() {
@@ -587,8 +623,19 @@ function fallbackHandler_() {
     var stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
 
     /* the names file is the spreadsheet she already has: it keeps its ID and its link */
-    var reportsSs = SpreadsheetApp.create('Wasl - Reports (Daily & Monthly) - ' + stamp);
-    var settingsSs = SpreadsheetApp.create('Wasl - Settings - ' + stamp);
+    var pending = pendingFiles();
+    var reportsSs, settingsSs;
+    if (pending) {
+      reportsSs = SpreadsheetApp.openById(pending.reports);
+      settingsSs = SpreadsheetApp.openById(pending.settings);
+    } else {
+      reportsSs = SpreadsheetApp.create('Wasl - Reports (Daily & Monthly) - ' + stamp);
+      settingsSs = SpreadsheetApp.create('Wasl - Settings - ' + stamp);
+      props().setProperty('wasl_split_pending', JSON.stringify({
+        reports: reportsSs.getId(),
+        settings: settingsSs.getId()
+      }));
+    }
 
     var report = { names: {}, reports: {}, settings: {} };
 
@@ -604,8 +651,9 @@ function fallbackHandler_() {
 
     /* the three passwords move to the third file, values only, same cells */
     var srcSet = src.getSheetByName(SETTINGS_TAB);
-    var setSh = settingsSs.getSheetByName('Sheet1') || settingsSs.insertSheet('Sheet1');
-    setSh.setName(SETTINGS_TAB);
+    var setSh = settingsSs.getSheetByName(SETTINGS_TAB) || settingsSs.getSheetByName('Sheet1') || settingsSs.insertSheet('Sheet1');
+    if (setSh.getName() !== SETTINGS_TAB) setSh.setName(SETTINGS_TAB);
+    setSh.clear();
     if (srcSet) {
       var sv = srcSet.getRange(1, 1, Math.max(srcSet.getLastRow(), 4), 2).getValues();
       setSh.getRange(1, 1, sv.length, 2).setValues(sv);
@@ -659,11 +707,16 @@ function fallbackHandler_() {
       }
     });
 
-    var blank = reportsSs.getSheetByName('Sheet1');
-    if (blank && reportsSs.getSheets().length > 1) reportsSs.deleteSheet(blank);
+    [reportsSs, settingsSs].forEach(function (ss) {
+      var blank = ss.getSheetByName('Sheet1');
+      if (blank && ss.getSheets().length > 1) ss.deleteSheet(blank);
+    });
 
     report.ok = true;
     props().setProperty('wasl_split_report', JSON.stringify(report));
+    props().removeProperty('wasl_split_pending');
+    props().removeProperty('wasl_split_error');
+    props().setProperty('wasl_split_attempts', '0');
     return report;
   }
 
@@ -675,7 +728,11 @@ function fallbackHandler_() {
     var last = sh.getLastRow();
     var width = Math.max(cols, sh.getLastColumn());
     var vals = sh.getRange(1, 1, last, width).getValues();
-    out.getRange(1, 1, vals.length, width).setValues(vals);
+    /* text format has to be on the cells BEFORE the values land, otherwise Sheets
+       turns a date-looking string into a real date and the copy stops matching */
+    var target = out.getRange(1, 1, vals.length, width);
+    target.setNumberFormat('@');
+    target.setValues(vals);
     out.getRange('A:A').setNumberFormat('@');
     if (destName === 'Daily' || destName === 'Monthly') {
       out.getRange('E:E').setNumberFormat('yyyy-mm-dd hh:mm:ss');
@@ -692,13 +749,34 @@ function fallbackHandler_() {
     if (!b) return { tab: srcName, ok: false, rows: countRows(a), copied: 0 };
     var rowsA = countRows(a), rowsB = countRows(b);
     var ok = rowsA === rowsB;
+    var mismatch = '';
     if (ok && a.getLastRow() > 0) {
       var width = Math.max(a.getLastColumn(), 1);
       var va = a.getRange(1, 1, a.getLastRow(), width).getValues();
       var vb = b.getRange(1, 1, a.getLastRow(), width).getValues();
-      ok = JSON.stringify(va) === JSON.stringify(vb);
+      for (var i = 0; i < va.length && ok; i++) {
+        for (var j = 0; j < width; j++) {
+          if (cellText(va[i][j]) !== cellText(vb[i][j])) {
+            ok = false;
+            mismatch = 'row ' + (i + 1) + ' col ' + (j + 1);
+            break;
+          }
+        }
+      }
     }
-    return { tab: srcName, ok: ok, rows: rowsA, copied: rowsB };
+    return { tab: srcName, ok: ok, rows: rowsA, copied: rowsB, mismatch: mismatch };
+  }
+
+  /* compares what a cell says, not how it is formatted: 2026-12-17 and a date cell
+     showing 2026-12-17 are the same value here, so a format difference can never
+     block the switch again */
+  function cellText(v) {
+    if (v === null || v === undefined) return '';
+    if (Object.prototype.toString.call(v) === '[object Date]') {
+      var d = v;
+      return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+    }
+    return String(v).replace(/\s+/g, ' ').trim();
   }
 
   function countRows(sh) {
@@ -724,6 +802,10 @@ function fallbackHandler_() {
     if (raw) { try { out.splitReport = JSON.parse(raw); } catch (e) {} }
     var err = props().getProperty('wasl_split_error');
     if (err) out.splitError = err;
+    var loaderErr = props().getProperty('wasl_loader_error');
+    if (loaderErr) out.loaderError = loaderErr;
+    var pending = props().getProperty('wasl_split_pending');
+    if (pending) { try { out.pendingFiles = JSON.parse(pending); } catch (e) {} }
     try {
       var ids = fileIds();
       out.files = {

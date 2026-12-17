@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 14;
+var VERSION = 15;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -493,18 +493,33 @@ function readNames(kind) {
    bridge at them. The original spreadsheet is never changed or cleared. */
 function ensureSplit() {
   if (fileIds().split) return;
-  if (props().getProperty(SPLIT_AUTO_PROP) === 'off') return;
+  var p = props();
+  var attempts = Number(p.getProperty('wasl_split_attempts') || 0) || 0;
+  if (attempts >= 3) return;   /* stop retrying; the error stays on record */
   var lock = LockService.getScriptLock();
   try { lock.waitLock(20000); } catch (e) { return; }
   try {
     if (fileIds().split) return;
+    p.setProperty('wasl_split_attempts', String(attempts + 1));
     doSplit();
+    p.setProperty('wasl_split_attempts', '0');
   } catch (err) {
-    props().setProperty(SPLIT_AUTO_PROP, 'off');
-    props().setProperty('wasl_split_error', String(err && err.message ? err.message : err));
+    p.setProperty('wasl_split_error', String(err && err.message ? err.message : err));
   } finally {
     try { lock.releaseLock(); } catch (e) {}
   }
+}
+
+/* the two files a half-finished run already made, so a retry reuses them
+   instead of leaving more copies behind */
+function pendingFiles() {
+  var raw = props().getProperty('wasl_split_pending');
+  if (!raw) return null;
+  try {
+    var v = JSON.parse(raw);
+    if (v && v.reports && v.settings) return v;
+  } catch (e) {}
+  return null;
 }
 
 function doSplit() {
@@ -512,8 +527,19 @@ function doSplit() {
   var stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
 
   /* the names file is the spreadsheet she already has: it keeps its ID and its link */
-  var reportsSs = SpreadsheetApp.create('Wasl - Reports (Daily & Monthly) - ' + stamp);
-  var settingsSs = SpreadsheetApp.create('Wasl - Settings - ' + stamp);
+  var pending = pendingFiles();
+  var reportsSs, settingsSs;
+  if (pending) {
+    reportsSs = SpreadsheetApp.openById(pending.reports);
+    settingsSs = SpreadsheetApp.openById(pending.settings);
+  } else {
+    reportsSs = SpreadsheetApp.create('Wasl - Reports (Daily & Monthly) - ' + stamp);
+    settingsSs = SpreadsheetApp.create('Wasl - Settings - ' + stamp);
+    props().setProperty('wasl_split_pending', JSON.stringify({
+      reports: reportsSs.getId(),
+      settings: settingsSs.getId()
+    }));
+  }
 
   var report = { names: {}, reports: {}, settings: {} };
 
@@ -529,8 +555,9 @@ function doSplit() {
 
   /* the three passwords move to the third file, values only, same cells */
   var srcSet = src.getSheetByName(SETTINGS_TAB);
-  var setSh = settingsSs.getSheetByName('Sheet1') || settingsSs.insertSheet('Sheet1');
-  setSh.setName(SETTINGS_TAB);
+  var setSh = settingsSs.getSheetByName(SETTINGS_TAB) || settingsSs.getSheetByName('Sheet1') || settingsSs.insertSheet('Sheet1');
+  if (setSh.getName() !== SETTINGS_TAB) setSh.setName(SETTINGS_TAB);
+  setSh.clear();
   if (srcSet) {
     var sv = srcSet.getRange(1, 1, Math.max(srcSet.getLastRow(), 4), 2).getValues();
     setSh.getRange(1, 1, sv.length, 2).setValues(sv);
@@ -584,11 +611,16 @@ function doSplit() {
     }
   });
 
-  var blank = reportsSs.getSheetByName('Sheet1');
-  if (blank && reportsSs.getSheets().length > 1) reportsSs.deleteSheet(blank);
+  [reportsSs, settingsSs].forEach(function (ss) {
+    var blank = ss.getSheetByName('Sheet1');
+    if (blank && ss.getSheets().length > 1) ss.deleteSheet(blank);
+  });
 
   report.ok = true;
   props().setProperty('wasl_split_report', JSON.stringify(report));
+  props().removeProperty('wasl_split_pending');
+  props().removeProperty('wasl_split_error');
+  props().setProperty('wasl_split_attempts', '0');
   return report;
 }
 
@@ -600,7 +632,11 @@ function copyTab(src, srcName, destSs, destName, cols, prepare) {
   var last = sh.getLastRow();
   var width = Math.max(cols, sh.getLastColumn());
   var vals = sh.getRange(1, 1, last, width).getValues();
-  out.getRange(1, 1, vals.length, width).setValues(vals);
+  /* text format has to be on the cells BEFORE the values land, otherwise Sheets
+     turns a date-looking string into a real date and the copy stops matching */
+  var target = out.getRange(1, 1, vals.length, width);
+  target.setNumberFormat('@');
+  target.setValues(vals);
   out.getRange('A:A').setNumberFormat('@');
   if (destName === 'Daily' || destName === 'Monthly') {
     out.getRange('E:E').setNumberFormat('yyyy-mm-dd hh:mm:ss');
@@ -617,13 +653,34 @@ function verifyTab(src, srcName, destSs, destName) {
   if (!b) return { tab: srcName, ok: false, rows: countRows(a), copied: 0 };
   var rowsA = countRows(a), rowsB = countRows(b);
   var ok = rowsA === rowsB;
+  var mismatch = '';
   if (ok && a.getLastRow() > 0) {
     var width = Math.max(a.getLastColumn(), 1);
     var va = a.getRange(1, 1, a.getLastRow(), width).getValues();
     var vb = b.getRange(1, 1, a.getLastRow(), width).getValues();
-    ok = JSON.stringify(va) === JSON.stringify(vb);
+    for (var i = 0; i < va.length && ok; i++) {
+      for (var j = 0; j < width; j++) {
+        if (cellText(va[i][j]) !== cellText(vb[i][j])) {
+          ok = false;
+          mismatch = 'row ' + (i + 1) + ' col ' + (j + 1);
+          break;
+        }
+      }
+    }
   }
-  return { tab: srcName, ok: ok, rows: rowsA, copied: rowsB };
+  return { tab: srcName, ok: ok, rows: rowsA, copied: rowsB, mismatch: mismatch };
+}
+
+/* compares what a cell says, not how it is formatted: 2026-12-17 and a date cell
+   showing 2026-12-17 are the same value here, so a format difference can never
+   block the switch again */
+function cellText(v) {
+  if (v === null || v === undefined) return '';
+  if (Object.prototype.toString.call(v) === '[object Date]') {
+    var d = v;
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+  return String(v).replace(/\s+/g, ' ').trim();
 }
 
 function countRows(sh) {
@@ -649,6 +706,10 @@ function statusReport() {
   if (raw) { try { out.splitReport = JSON.parse(raw); } catch (e) {} }
   var err = props().getProperty('wasl_split_error');
   if (err) out.splitError = err;
+  var loaderErr = props().getProperty('wasl_loader_error');
+  if (loaderErr) out.loaderError = loaderErr;
+  var pending = props().getProperty('wasl_split_pending');
+  if (pending) { try { out.pendingFiles = JSON.parse(pending); } catch (e) {} }
   try {
     var ids = fileIds();
     out.files = {
