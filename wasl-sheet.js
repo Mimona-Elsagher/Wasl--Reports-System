@@ -126,23 +126,277 @@
 
   function fillFields(kind, list) {
     fields(kind).forEach(function (input) {
-      var id = 'wasl-' + kind + '-list';
-      var dl = document.getElementById(id);
-      if (!dl) {
-        dl = document.createElement('datalist');
-        dl.id = id;
-        document.body.appendChild(dl);
-      }
-      var html = '';
-      list.forEach(function (n) {
-        var safe = String(n).replace(/&/g, '&amp;').replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-        html += '<option value="' + safe + '"></option>';
-      });
-      dl.innerHTML = html;
-      input.setAttribute('list', id);
-      input.setAttribute('autocomplete', 'off');
+      var dd = ensureDropdown(kind, input);
+      dd.list = list.slice();
+      if (openDD === dd) { renderList(dd); place(dd); }
     });
+  }
+
+  /* --- a real dropdown: chevron on the field, panel right under it --- */
+  var openDD = null;
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  var CHEV_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" '
+    + 'stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+
+  function ensureDropdown(kind, input) {
+    if (input.__waslDD) return input.__waslDD;
+
+    input.removeAttribute('list');
+    input.setAttribute('autocomplete', 'off');
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-autocomplete', 'list');
+    input.setAttribute('aria-expanded', 'false');
+
+    var wrap = document.createElement('div');
+    wrap.className = 'wasl-dd';
+    if (input.parentNode) {
+      input.parentNode.insertBefore(wrap, input);
+      wrap.appendChild(input);
+    }
+
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'wasl-dd-btn';
+    btn.tabIndex = -1;
+    btn.innerHTML = CHEV_SVG;
+    btn.setAttribute('aria-label', T('افتحي القائمة', 'Open the list'));
+    wrap.appendChild(btn);
+
+    var panel = document.createElement('div');
+    panel.className = 'wasl-dd-panel';
+    panel.setAttribute('role', 'listbox');
+    document.body.appendChild(panel);
+
+    var dd = { kind: kind, input: input, wrap: wrap, btn: btn, panel: panel,
+               list: [], items: [], idx: -1 };
+    input.__waslDD = dd;
+
+    input.addEventListener('focus', function () { openFor(dd); });
+    input.addEventListener('click', function () { openFor(dd); });
+    input.addEventListener('input', function () {
+      if (openDD === dd) { renderList(dd); place(dd); } else { openFor(dd); }
+    });
+    input.addEventListener('keydown', function (e) { onKey(dd, e); });
+
+    btn.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    btn.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (openDD === dd) { closeDropdown(dd); } else { openFor(dd); input.focus(); }
+    });
+
+    panel.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      var t = e.target;
+      while (t && t !== panel && !t.getAttribute('data-name')) t = t.parentNode;
+      if (t && t !== panel) pick(dd, t.getAttribute('data-name'));
+    });
+
+    return dd;
+  }
+
+  function openFor(dd) {
+    if (openDD === dd) { renderList(dd); place(dd); return; }
+    if (openDD) closeDropdown(openDD);
+    openDD = dd;
+    renderList(dd);
+    dd.panel.classList.add('open');
+    dd.wrap.classList.add('open');
+    dd.input.setAttribute('aria-expanded', 'true');
+    place(dd);
+  }
+
+  function closeDropdown(dd) {
+    if (!dd) return;
+    dd.panel.classList.remove('open');
+    dd.wrap.classList.remove('open');
+    dd.input.setAttribute('aria-expanded', 'false');
+    dd.idx = -1;
+    if (openDD === dd) openDD = null;
+  }
+
+  function renderList(dd) {
+    var q = dd.noFilter ? '' : String(dd.input.value || '').trim().toLowerCase();
+    var list = dd.list || [];
+    var shown = q ? list.filter(function (n) {
+      return String(n).toLowerCase().indexOf(q) > -1;
+    }) : list;
+    var html = '';
+    if (!shown.length) {
+      html = '<div class="wasl-dd-empty">' + (list.length
+        ? T('مفيش اسم مطابق في القائمة. الاسم اللي كتبتيه هيتسجل زي ما هو.',
+            'No match in the list. The name you typed is used as it is.')
+        : T('مفيش أسماء في القائمة لسه. اكتبي الاسم هنا، أو ضيفيه من زرار الإعدادات.',
+            'No names on the list yet. Type the name here, or add it from the gear.')) + '</div>';
+    } else {
+      for (var i = 0; i < shown.length; i++) {
+        html += '<button type="button" class="wasl-dd-item" role="option" data-name="' + esc(shown[i]) + '">'
+          + esc(shown[i]) + '</button>';
+      }
+    }
+    dd.panel.innerHTML = html;
+    dd.items = [].slice.call(dd.panel.querySelectorAll('.wasl-dd-item'));
+    dd.idx = -1;
+  }
+
+  function place(dd) {
+    var r = dd.input.getBoundingClientRect();
+    var vh = window.innerHeight || document.documentElement.clientHeight;
+    var gap = 6;
+    var maxH = dd.maxH || 240;
+    var below = vh - r.bottom - gap - 8;
+    var above = r.top - gap - 8;
+    var up = below < 130 && above > below;
+    dd.panel.style.left = Math.round(r.left) + 'px';
+    dd.panel.style.width = Math.round(r.width) + 'px';
+    if (up) {
+      dd.panel.style.top = '';
+      dd.panel.style.bottom = Math.round(vh - r.top + gap) + 'px';
+      dd.panel.style.maxHeight = Math.min(maxH, Math.max(120, above)) + 'px';
+    } else {
+      dd.panel.style.bottom = '';
+      dd.panel.style.top = Math.round(r.bottom + gap) + 'px';
+      dd.panel.style.maxHeight = Math.min(maxH, Math.max(120, below)) + 'px';
+    }
+  }
+
+  function pick(dd, name) {
+    if (name === null || name === undefined) return;
+    dd.input.value = name;
+    try {
+      dd.input.dispatchEvent(new Event('input', { bubbles: true }));
+      dd.input.dispatchEvent(new Event('change', { bubbles: true }));
+    } catch (e) {}
+    if (dd.onPick) { try { dd.onPick(name); } catch (e) {} }
+    closeDropdown(dd);
+    dd.input.blur();
+  }
+
+  function onKey(dd, e) {
+    var k = e.key;
+    if (k === 'Escape' || k === 'Tab') { closeDropdown(dd); return; }
+    if (k === 'ArrowDown' || k === 'ArrowUp') {
+      e.preventDefault();
+      if (openDD !== dd) openFor(dd);
+      if (!dd.items.length) return;
+      dd.idx = k === 'ArrowDown'
+        ? (dd.idx + 1) % dd.items.length
+        : (dd.idx <= 0 ? dd.items.length - 1 : dd.idx - 1);
+      for (var i = 0; i < dd.items.length; i++) {
+        dd.items[i].classList.toggle('active', i === dd.idx);
+      }
+      var it = dd.items[dd.idx];
+      if (it && it.scrollIntoView) it.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    if (k === 'Enter' && openDD === dd && dd.idx >= 0 && dd.items[dd.idx]) {
+      e.preventDefault();
+      pick(dd, dd.items[dd.idx].getAttribute('data-name'));
+    }
+  }
+
+  /* ---------------- month + year dropdowns (monthly report) ---------------- */
+  var MONTHS = {
+    en: ['January', 'February', 'March', 'April', 'May', 'June',
+         'July', 'August', 'September', 'October', 'November', 'December'],
+    ar: ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+         'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
+  };
+
+  function monthNames() { return isAr() ? MONTHS.ar : MONTHS.en; }
+
+  function yearList() {
+    var now = new Date().getFullYear();
+    var out = [];
+    for (var y = now - 4; y <= now + 2; y++) out.push(String(y));
+    return out;
+  }
+
+  function attachSelect(input, list, onPick, extraClass, maxH) {
+    var dd = ensureDropdown('select', input);
+    dd.list = list.slice();
+    dd.onPick = onPick || null;
+    dd.noFilter = true;
+    dd.maxH = maxH || 240;
+    if (extraClass) dd.wrap.classList.add(extraClass);
+    return dd;
+  }
+
+  function setupMonthYear() {
+    var m = document.getElementById('report-month');
+    if (!m || m.__waslMY) return;
+    m.__waslMY = true;
+    m.setAttribute('readonly', 'readonly');
+
+    var md = attachSelect(m, monthNames(), function (name) {
+      var i = MONTHS.ar.indexOf(name);
+      if (i < 0) i = MONTHS.en.indexOf(name);
+      m.__monthIdx = i >= 0 ? i : null;
+    }, 'wasl-dd-month', 300);
+
+    var row = document.createElement('div');
+    row.className = 'wasl-my-row';
+    if (md.wrap.parentNode) {
+      md.wrap.parentNode.insertBefore(row, md.wrap);
+      row.appendChild(md.wrap);
+    }
+
+    var y = document.createElement('input');
+    y.type = 'text';
+    y.id = 'report-year';
+    y.className = 'w-full p-2 rounded-xl input-box text-sm font-medium';
+    y.setAttribute('readonly', 'readonly');
+    y.setAttribute('autocomplete', 'off');
+    row.appendChild(y);
+
+    attachSelect(y, yearList(), null, 'wasl-dd-year', 220);
+    y.value = String(new Date().getFullYear());
+    y.__waslMY = true;
+
+    syncMonthLang();
+    window.addEventListener('load', syncMonthLang);
+    setTimeout(syncMonthLang, 600);
+  }
+
+  function syncMonthLang() {
+    var m = document.getElementById('report-month');
+    if (m) {
+      if (m.__waslDD) m.__waslDD.list = monthNames();
+      if (m.__monthIdx !== null && m.__monthIdx !== undefined) {
+        m.value = monthNames()[m.__monthIdx];
+      }
+      m.setAttribute('placeholder', T('الشهر', 'Month'));
+    }
+    var y = document.getElementById('report-year');
+    if (y) y.setAttribute('placeholder', T('السنة', 'Year'));
+  }
+
+  function watchLanguage() {
+    var btn = document.getElementById('lang-btn');
+    if (!btn || btn.__waslLang) return;
+    btn.__waslLang = true;
+    btn.addEventListener('click', function () {
+      setTimeout(syncMonthLang, 0);
+      setTimeout(function () { if (openDD) { renderList(openDD); place(openDD); } }, 0);
+    });
+  }
+
+  document.addEventListener('click', function (e) {
+    if (!openDD) return;
+    var t = e.target;
+    if (openDD.wrap.contains(t) || openDD.panel.contains(t)) return;
+    closeDropdown(openDD);
+  }, true);
+  window.addEventListener('scroll', function () { if (openDD) place(openDD); }, true);
+  window.addEventListener('resize', function () { if (openDD) place(openDD); });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', function () { if (openDD) place(openDD); });
   }
 
   /* ---------------- writing ---------------- */
@@ -196,7 +450,27 @@
       + '.wasl-note{font-size:11.5px;color:#8e733f;text-align:center;margin:12px 0 0;line-height:1.7}'
       + '.wasl-note a{color:#8e733f;font-weight:700}'
       + '.wasl-close{width:100%;margin-top:10px;background:none;border:none;color:#8e733f;font-family:inherit;'
-      + 'font-size:13px;font-weight:700;cursor:pointer;padding:8px}';
+      + 'font-size:13px;font-weight:700;cursor:pointer;padding:8px}'
+      /* --- name dropdown (chevron + panel under the field) --- */
+      + '.wasl-dd{position:relative;display:block}'
+      + '.wasl-dd > input{padding-right:2.2rem !important}'
+      + '.wasl-dd-btn{position:absolute;top:50%;right:5px;transform:translateY(-50%);width:26px;height:26px;'
+      + 'display:flex;align-items:center;justify-content:center;border:none;background:none;padding:0;'
+      + 'color:#8e733f;cursor:pointer;border-radius:8px;z-index:2}'
+      + '.wasl-dd-btn svg{width:18px;height:18px;display:block;transition:transform .18s}'
+      + '.wasl-dd.open .wasl-dd-btn svg{transform:rotate(180deg)}'
+      + '.wasl-dd-panel{position:fixed;display:none;z-index:200;background:#fff;border:1px solid #e2d6bd;'
+      + 'border-radius:14px;box-shadow:0 14px 34px rgba(61,44,29,.22);padding:5px;max-height:240px;'
+      + 'overflow-y:auto;-webkit-overflow-scrolling:touch;font-family:Tajawal,Inter,sans-serif;color:#3d2c1d}'
+      + '.wasl-dd-panel.open{display:block}'
+      + '.wasl-dd-item{display:block;width:100%;text-align:start;padding:10px 12px;border:none;background:none;'
+      + 'border-radius:10px;font-family:inherit;font-size:14px;font-weight:500;color:#3d2c1d;cursor:pointer}'
+      + '.wasl-dd-item:hover,.wasl-dd-item.active{background:#f4ecdc}'
+      + '.wasl-dd-empty{padding:12px;font-size:12.5px;color:#8e733f;line-height:1.7;text-align:start}'
+      + '.wasl-dd > input[readonly]{cursor:pointer}'
+      + '.wasl-my-row{display:flex;gap:8px;align-items:stretch}'
+      + '.wasl-my-row > .wasl-dd{flex:1 1 auto;min-width:0}'
+      + '.wasl-my-row > .wasl-dd.wasl-dd-year{flex:0 0 108px}';
     var st = document.createElement('style');
     st.id = 'wasl-style';
     st.textContent = css;
@@ -362,6 +636,8 @@
   function boot() {
     injectStyle();
     buildDialog();
+    setupMonthYear();
+    watchLanguage();
     loadAll();
   }
 

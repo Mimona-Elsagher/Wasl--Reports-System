@@ -702,7 +702,7 @@
 
             const teacher = document.getElementById('teacher-name').value || "___________";
             const student = document.getElementById('student-name').value || "___________";
-            const month = document.getElementById('report-month').value || "___________";
+            const month = [document.getElementById('report-month').value, (document.getElementById('report-year') || {}).value].filter(Boolean).join(' ') || "___________";
             const target = document.getElementById('report-target').value || "___________";
             const plan = document.getElementById('report-plan').value || "___________";
             const note = document.getElementById('report-note').value || "___________";
@@ -767,7 +767,7 @@
             try {
                 const teacher = document.getElementById('teacher-name').value || "___________";
                 const student = document.getElementById('student-name').value || "___________";
-                const month = document.getElementById('report-month').value || "___________";
+                const month = [document.getElementById('report-month').value, (document.getElementById('report-year') || {}).value].filter(Boolean).join(' ') || "___________";
                 const target = (document.getElementById('report-target').value || "___________").replace(/\n/g, '<br>');
                 const plan = (document.getElementById('report-plan').value || "___________").replace(/\n/g, '<br>');
                 const note = (document.getElementById('report-note').value || "___________").replace(/\n/g, '<br>');
