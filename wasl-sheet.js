@@ -1548,7 +1548,8 @@
     var body = document.getElementById('wr-body');
     if (!body) return;
     if (!savedList.length) {
-      body.innerHTML = '<p class="wr-msg">' + T2('مفيش تقارير مطابقة. جرّبي فلتر أقل أو امسحيه.',
+      body.innerHTML = '<p class="wr-count">' + matchCount(0) + '</p>'
+        + '<p class="wr-msg">' + T2('مفيش تقارير مطابقة. جرّبي فلتر أقل أو امسحيه.',
         'No matching reports. Try fewer filters.') + '</p>';
       return;
     }
