@@ -341,6 +341,16 @@
             for (var i = 0; i < DAYS.length; i++) if (String(DAYS[i].n) === String(n)) return L(DAYS[i].en, DAYS[i].ar);
             return String(n);
         }
+        /* the day a date falls on, in the words the app is in */
+        function dayNameOf(key) {
+            var p = String(key || '').split('-');
+            if (p.length !== 3) return '';
+            var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+            if (isNaN(d.getTime())) return '';
+            for (var i = 0; i < DAYS.length; i++) if (DAYS[i].n === d.getDay()) return L(DAYS[i].en, DAYS[i].ar);
+            return '';
+        }
+
         function daysLabel(csv) {
             return String(csv || '').split(',').filter(Boolean).map(dayLabel).join(' · ');
         }
@@ -358,8 +368,16 @@
            button comes back one screen and lands on the choices, not out of the app */
         function go(m) {
             if (mode === m) { setMode(m); return; }
+            var fromMenu = (mode === 'menu');
             setMode(m);
-            try { history.pushState({ waslView: m }, '', '#' + m); } catch (e) {}
+            try {
+                /* a form always has the choices behind it, so the phone's back gesture
+                   steps one screen instead of leaving the page */
+                if (fromMenu && (m === 'single' || m === 'trial' || m === 'schedule')) {
+                    history.pushState({ waslView: 'menu' }, '', '#menu');
+                }
+                history.pushState({ waslView: m }, '', '#' + m);
+            } catch (e) {}
         }
 
         function back() {
@@ -367,6 +385,12 @@
                 if (history.state && history.state.waslView && history.state.waslView !== 'menu') { history.back(); return; }
             } catch (e) {}
             go('menu');
+        }
+
+        /* one screen back from a form is the choices, not whatever the browser history holds */
+        function toMenu() {
+            setMode('menu');
+            try { history.replaceState({ waslView: 'menu' }, '', '#menu'); } catch (e) {}
         }
 
         function setMode(m) {
@@ -387,8 +411,10 @@
             if (isOne) {
                 fillSelect('o-student', students, document.getElementById('o-student').value || '');
                 fillSelect('o-teacher', teachers, document.getElementById('o-teacher').value || '');
-                /* the date and the length open empty; the time keeps the last one she typed */
-                if (!document.getElementById('o-time').value) document.getElementById('o-time').value = '16:00';
+                /* the date, the time and the length all open empty: she fills them herself */
+                document.getElementById('o-date').value = '';
+                document.getElementById('o-time').value = '';
+                document.getElementById('o-length').value = '';
                 document.getElementById('one-title').textContent = trialMode
                     ? L('Add a trial session', 'إضافة حصة تجريبية')
                     : L('Add a single session', 'إضافة حصة');
@@ -409,6 +435,8 @@
             document.getElementById('f-back').textContent = L('⬅️ Back to the choices', '⬅️ رجوع للاختيارات');
             document.getElementById('o-back').textContent = L('⬅️ Back to the choices', '⬅️ رجوع للاختيارات');
             document.getElementById('lbl-find-student').textContent = L('Search by student', 'بحث بالطالب');
+            document.getElementById('q-student').setAttribute('data-all', L('All students', 'كل الطلاب'));
+            document.getElementById('q-teacher').setAttribute('data-all', L('All teachers', 'كل المعلمين'));
             document.getElementById('lbl-find-teacher').textContent = L('Search by teacher', 'بحث بالمعلم');
             document.getElementById('lbl-find-from').textContent = L('From date', 'من تاريخ');
             document.getElementById('lbl-find-to').textContent = L('To date', 'لتاريخ');
@@ -532,7 +560,15 @@
                     return !q || String(n).toLowerCase().indexOf(q) > -1;
                 }).slice(0, 60);
                 panel.innerHTML = '';
-                if (!list.length) { panel.innerHTML = '<div class="pick-none">' + L('Nothing matches', 'مفيش نتائج') + '</div>'; }
+                /* the search fields offer "all" first, so a blank field is a choice, not a gap */
+                if (input.getAttribute('data-all')) {
+                    var all = document.createElement('div');
+                    all.className = 'pick-item pick-all';
+                    all.setAttribute('data-name', '');
+                    all.textContent = input.getAttribute('data-all');
+                    panel.appendChild(all);
+                }
+                if (!list.length) { panel.innerHTML += '<div class="pick-none">' + L('Nothing matches', 'مفيش نتائج') + '</div>'; }
                 list.forEach(function (n) {
                     var d = document.createElement('div');
                     d.className = 'pick-item';
@@ -671,7 +707,7 @@
             if (!mine.length) return '<div class="sess"><div class="sess-none">' + L('No sessions in that range.', 'مفيش حصص في الفترة دي.') + '</div></div>';
             return '<div class="sess">' + mine.map(function (x) {
                 return '<div class="sess-one">'
-                    + kv(L('Date', 'التاريخ'), String(x.date))
+                    + kv(L('Date', 'التاريخ'), dayNameOf(x.date) + ' ' + String(x.date))
                     + kv(L('Time and length', 'الوقت والمدة'), String(x.time) + ' · ' + String(x.length) + ' ' + L('min', 'دقيقة'))
                     + kv(L('Status', 'الحالة'), x.status ? statusWord(x.status) : L('Still scheduled', 'لسه مجدولة'))
                     + '</div>';
@@ -995,7 +1031,7 @@
         document.getElementById('opt-list').addEventListener('click', function () { setMsg(''); go('list'); render(); loadForRange(); });
         document.getElementById('opt-lessons').addEventListener('click', function () { setMsg(''); go('lessons'); loadLessons(true); });
         document.getElementById('o-cancel').addEventListener('click', function () { setMsg(''); back(); });
-        document.getElementById('o-back').addEventListener('click', function () { setMsg(''); back(); });
+        document.getElementById('o-back').addEventListener('click', function () { setMsg(''); toMenu(); });
         document.getElementById('f-back').addEventListener('click', function () { setMsg(''); back(); });
         document.getElementById('f-cancel').addEventListener('click', function () { setMsg(''); clearForm(); back(); });
         document.getElementById('q-clear').addEventListener('click', function () {
@@ -1025,6 +1061,7 @@
             if (!body.student) { setMsg(L('Pick the student.', 'اختاري الطالب.'), false); return; }
             if (!body.teacher) { setMsg(L('Pick the teacher.', 'اختاري المعلم.'), false); return; }
             if (!body.date) { setMsg(L('Pick the date.', 'اختاري التاريخ.'), false); return; }
+            if (!body.time) { setMsg(L('Pick the time.', 'اختاري الوقت.'), false); return; }
             if (!body.length) { setMsg(L('Pick the length.', 'اختاري المدة.'), false); return; }
             if (trialMode) {
                 var q = L('Add a trial session for ' + body.student + ' with ' + body.teacher + ' on ' + body.date + '? It will never count for money.',
@@ -1117,7 +1154,15 @@
         try { history.replaceState({ waslView: 'menu' }, '', '#menu'); } catch (e) {}
         setMode('menu');
         window.addEventListener('popstate', function (e) {
-            var v = (e.state && e.state.waslView) || 'menu';
+            var v = (e.state && e.state.waslView) || '';
+            /* the phone's own back gesture inside a session or a trial steps to the choices,
+               never out of the page to the hub */
+            if (!v && (mode === 'single' || mode === 'trial')) {
+                toMenu();
+                try { history.pushState({ waslView: 'menu' }, '', '#menu'); } catch (err) {}
+                return;
+            }
+            v = v || 'menu';
             setMode(v);
             if (v === 'list') render();
             if (v === 'lessons') loadLessons(true);

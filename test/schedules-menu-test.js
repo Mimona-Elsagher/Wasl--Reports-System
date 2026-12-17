@@ -123,7 +123,7 @@ const server = http.createServer((req, res) => {
           kvLabels: kvLabels, kvValues: kvValues, sessions: sessions,
           emptyFields: (function () {
             var g = function (id) { var el = document.getElementById(id); return el ? el.value : 'no-field'; };
-            return { start: g('f-start'), end: g('f-end'), length: g('f-length'), odate: g('o-date'), olength: g('o-length') };
+            return { start: g('f-start'), end: g('f-end'), length: g('f-length'), odate: g('o-date'), otime: g('o-time'), olength: g('o-length') };
           })(),
           pickItems: document.querySelectorAll('.pick-panel.open .pick-item').length,
           pickPanelH: (function () { var p = document.querySelector('.pick-panel.open'); return p ? p.clientHeight : 0; })(),
@@ -173,6 +173,14 @@ const server = http.createServer((req, res) => {
           if (b) b.click();
           setTimeout(function () { probe(act); }, 500);
         }, 700);
+      }
+      if (act === 'gestureone' || act === 'gesturetrial') {
+        pick(act === 'gestureone' ? 'opt-single' : 'opt-trial');
+        setTimeout(function () {
+          /* the phone's own back gesture: a history pop, not a click on any link */
+          history.back();
+          setTimeout(function () { probe(act); }, 700);
+        }, 800);
       }
       if (act === 'names') {
         pick('opt-schedule');
@@ -402,9 +410,20 @@ function ok(label, cond, extra) {
      schedForm.emptyFields.start === '' && schedForm.emptyFields.end === '' && schedForm.emptyFields.length === '',
      JSON.stringify(schedForm && schedForm.emptyFields));
   const oneForm = await dump('/schedules.html?who=admin&act=one');
-  ok('the session form opens with the date and the length empty',
-     oneForm.emptyFields.odate === '' && oneForm.emptyFields.olength === '',
+  ok('the session form opens with the date, the time and the length empty',
+     oneForm.emptyFields.odate === '' && oneForm.emptyFields.otime === '' && oneForm.emptyFields.olength === '',
      JSON.stringify(oneForm && oneForm.emptyFields));
+  const trialForm = await dump('/schedules.html?who=admin&act=trial');
+  ok('the trial form opens with the date, the time and the length empty',
+     trialForm.emptyFields.odate === '' && trialForm.emptyFields.otime === '' && trialForm.emptyFields.olength === '',
+     JSON.stringify(trialForm && trialForm.emptyFields));
+
+  for (const act of ['gestureone', 'gesturetrial']) {
+    const g = await dump('/schedules.html?who=admin&act=' + act);
+    ok('the phone back gesture in ' + act.replace('gesture', 'the ') + ' form steps to the choices, not out of the page',
+       !!g && g.menuVisible === true && g.oneVisible === false && g.listVisible === false,
+       JSON.stringify(g && { menu: g.menuVisible, one: g.oneVisible, list: g.listVisible, name: g.name }));
+  }
 
   const names = await dump('/schedules.html?who=admin&act=names', 390);
   ok('the name list shows four suggestions and keeps the rest inside it',
