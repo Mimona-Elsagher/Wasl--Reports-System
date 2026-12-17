@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" id="html-root">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="apple-mobile-web-app-title" content="Wasl Reports">
+    <title>Recent daily reports | Wasl Academy</title>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root { --gold: #b4975a; --dark-gold: #8e733f; --cream: #fcfaf7; --brown: #3d2c1d; }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; }
+        body {
+            font-family: 'Inter', 'Tajawal', sans-serif;
+            background: linear-gradient(160deg, #fcfaf7 0%, #f3ead9 100%);
+            color: var(--brown);
+            min-height: 100dvh;
+            padding: 16px;
+            display: flex;
+            justify-content: center;
+        }
+        html[lang="ar"] body { font-family: 'Tajawal', 'Inter', sans-serif; }
+        .app-shell {
+            width: 100%;
+            max-width: 430px;
+            background: #fff;
+            border-radius: 24px;
+            box-shadow: 0 20px 45px rgba(142, 115, 63, .18);
+            border: 1px solid rgba(180, 151, 90, .25);
+            padding: 16px 16px 20px;
+        }
+        .top-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+        .pill {
+            padding: 7px 14px; border-radius: 999px; border: 1.5px solid var(--gold); background: #fff;
+            color: var(--dark-gold); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+        }
+        h1 { font-size: 18px; font-weight: 800; margin: 0 0 2px; }
+        .sub { font-size: 12.5px; color: var(--dark-gold); margin: 0 0 14px; font-weight: 600; }
+        .item {
+            border: 1px solid #efe4cf; border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; background: #fff;
+        }
+        .item-top { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 800; }
+        .item-top span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .item-date { color: var(--dark-gold); font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+        .item-sub { font-size: 12px; color: var(--dark-gold); margin-top: 4px; }
+        .item-text {
+            font-size: 12.5px; line-height: 1.7; color: #5b4a36; margin-top: 8px; white-space: pre-wrap;
+            max-height: 92px; overflow: hidden;
+        }
+        .item-more { margin-top: 6px; font-size: 12px; font-weight: 800; color: var(--dark-gold); background: none; border: none; cursor: pointer; padding: 0; font-family: inherit; }
+        .msg { font-size: 13px; color: var(--dark-gold); text-align: center; padding: 26px 6px; line-height: 1.8; }
+    </style>
+</head>
+<body>
+
+    <div class="app-shell">
+        <div class="top-row">
+            <button type="button" class="pill" id="back" data-en="← Back" data-ar="→ رجوع">← Back</button>
+            <button type="button" class="pill" id="lang-btn" data-en="العربية" data-ar="English">العربية</button>
+        </div>
+        <h1 id="title"></h1>
+        <p class="sub" id="sub"></p>
+        <div id="list"></div>
+    </div>
+
+    <script src="wasl-lang.js"></script>
+    <script src="wasl-session.js?v=1"></script>
+    <script src="wasl-config.js"></script>
+    <script>
+    (function () {
+        var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
+        var allowed = role && (role.role === 'admin' || role.role === 'support');
+        if (!allowed) { location.replace('hub.html'); return; }
+
+        function L(en, ar) { return (window.WASL_LANG && WASL_LANG.get() === 'ar') ? ar : en; }
+
+        function paintStatic() {
+            document.getElementById('title').textContent = L('Daily reports', 'التقارير اليومية');
+            document.getElementById('sub').textContent = L('Added today and yesterday', 'المضافة النهارده وإمبارح');
+        }
+        paintStatic();
+
+        document.getElementById('lang-btn').addEventListener('click', function () {
+            if (window.WASL_LANG) WASL_LANG.toggle();
+            paintStatic();
+            render();
+        });
+        document.getElementById('back').addEventListener('click', function () { location.href = 'hub.html'; });
+
+        function ymd(d) {
+            var m = String(d.getMonth() + 1), day = String(d.getDate());
+            return d.getFullYear() + '-' + (m.length < 2 ? '0' + m : m) + '-' + (day.length < 2 ? '0' + day : day);
+        }
+        var today = new Date();
+        var yest = new Date(today.getTime() - 86400000);
+        var want = {};
+        want[ymd(today)] = 1;
+        want[ymd(yest)] = 1;
+
+        var rows = [];
+
+        function esc(s) {
+            return String(s === null || s === undefined ? '' : s)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+
+        function render() {
+            var box = document.getElementById('list');
+            if (!rows.length) {
+                box.innerHTML = '<p class="msg">' + L('No daily reports added today or yesterday.', 'مفيش تقارير يومية اتضافت النهارده أو إمبارح.') + '</p>';
+                return;
+            }
+            var html = '';
+            rows.forEach(function (r, i) {
+                html += '<div class="item">'
+                    + '<div class="item-top"><span>' + esc(r.student || '—') + '</span>'
+                    + '<span class="item-date">' + esc(r.date) + '</span></div>'
+                    + '<div class="item-sub">' + esc(r.teacher) + '</div>'
+                    + '<div class="item-text" id="txt-' + i + '">' + esc(r.report) + '</div>'
+                    + '<button type="button" class="item-more" data-more="' + i + '">' + L('Show more', 'اقرأي الباقي') + '</button>'
+                    + '</div>';
+            });
+            box.innerHTML = html;
+            var btns = box.querySelectorAll('[data-more]');
+            for (var j = 0; j < btns.length; j++) {
+                btns[j].addEventListener('click', function () {
+                    var i = this.getAttribute('data-more');
+                    var t = document.getElementById('txt-' + i);
+                    var open = t.style.maxHeight === 'none';
+                    t.style.maxHeight = open ? '92px' : 'none';
+                    this.textContent = open ? L('Show more', 'اقرأي الباقي') : L('Show less', 'أقل');
+                });
+            }
+        }
+
+        var url = (window.WASL_CONFIG || {}).SCRIPT_URL;
+        if (!url) {
+            document.getElementById('list').innerHTML = '<p class="msg">' + L('The sheet bridge is not set up.', 'الربط بالشيت مش متظبط.') + '</p>';
+            return;
+        }
+        fetch(url + '?action=find&kind=daily&t=' + Math.random())
+            .then(function (r) { return r.json(); })
+            .then(function (j) {
+                var all = (j && j.reports) || [];
+                rows = all.filter(function (r) { return want[r.date]; });
+                /* newest added first */
+                rows.sort(function (a, b) { return (b.row || 0) - (a.row || 0); });
+                render();
+            })
+            .catch(function () {
+                document.getElementById('list').innerHTML = '<p class="msg">' + L('Could not load the reports, try again.', 'مش قادرة أحمّل التقارير، جرّبي تاني.') + '</p>';
+            });
+    })();
+    </script>
+</body>
+</html>
