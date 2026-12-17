@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 12;
+var VERSION = 13;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -511,22 +511,13 @@ function doSplit() {
   var src = SpreadsheetApp.openById(SHEET_ID);
   var stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
 
-  var namesSs = SpreadsheetApp.create('Wasl - Names (Students & Teachers) - ' + stamp);
+  /* the names file is the spreadsheet she already has: it keeps its ID and its link */
   var reportsSs = SpreadsheetApp.create('Wasl - Reports (Daily & Monthly) - ' + stamp);
   var settingsSs = SpreadsheetApp.create('Wasl - Settings - ' + stamp);
 
   var report = { names: {}, reports: {}, settings: {} };
 
-  /* the name lists: Teacher and Student */
-  ['Teacher', 'Student'].forEach(function (name) {
-    copyTab(src, name, namesSs, name, 1, function (sh) {
-      if (sh.getLastRow() === 0) sh.getRange(1, 1).setValue(HEADER);
-    });
-  });
-  report.names.teacher = countRows(namesSs.getSheetByName('Teacher'));
-  report.names.student = countRows(namesSs.getSheetByName('Student'));
-
-  /* the reports: Daily and Monthly, five columns including وقت الإضافة */
+  /* the report tabs move to the second file, five columns including وقت الإضافة */
   ['Daily', 'Monthly'].forEach(function (name) {
     copyTab(src, name, reportsSs, name, 5, function (sh) {
       if (sh.getLastRow() === 0) setupReportTab(sh);
@@ -536,7 +527,7 @@ function doSplit() {
   report.reports.daily = countRows(reportsSs.getSheetByName('Daily'));
   report.reports.monthly = countRows(reportsSs.getSheetByName('Monthly'));
 
-  /* the settings: the three passwords, values only, in the same cells */
+  /* the three passwords move to the third file, values only, same cells */
   var srcSet = src.getSheetByName(SETTINGS_TAB);
   var setSh = settingsSs.getSheetByName('Sheet1') || settingsSs.insertSheet('Sheet1');
   setSh.setName(SETTINGS_TAB);
@@ -552,20 +543,14 @@ function doSplit() {
   }
   report.settings.rows = countRows(setSh);
 
-  /* the copies must match the original before anything points at them */
-  var checks = [];
-  checks.push(verifyTab(src, 'Teacher', namesSs, 'Teacher'));
-  checks.push(verifyTab(src, 'Student', namesSs, 'Student'));
-  checks.push(verifyTab(src, 'Daily', reportsSs, 'Daily'));
-  checks.push(verifyTab(src, 'Monthly', reportsSs, 'Monthly'));
-  checks.push(verifyTab(src, SETTINGS_TAB, settingsSs, SETTINGS_TAB));
-
-  /* the brand-new files come with an empty "Sheet1": drop it once the real tabs exist */
-  [namesSs, reportsSs].forEach(function (ss) {
-    var blank = ss.getSheetByName('Sheet1');
-    if (blank && ss.getSheets().length > 1) ss.deleteSheet(blank);
-  });
+  /* nothing is switched or removed until every copied cell matches the original */
+  var checks = [
+    verifyTab(src, 'Daily', reportsSs, 'Daily'),
+    verifyTab(src, 'Monthly', reportsSs, 'Monthly'),
+    verifyTab(src, SETTINGS_TAB, settingsSs, SETTINGS_TAB)
+  ];
   var bad = checks.filter(function (c) { return !c.ok; });
+  report.checks = checks;
   if (bad.length) {
     report.ok = false;
     report.bad = bad;
@@ -573,14 +558,36 @@ function doSplit() {
     throw new Error('copy check failed: ' + bad.map(function (b) { return b.tab; }).join(', '));
   }
 
-  report.ok = true;
+  report.names.teacher = countRows(src.getSheetByName('Teacher'));
+  report.names.student = countRows(src.getSheetByName('Student'));
+  report.names.id = SHEET_ID;
+
+  /* the app now reads the two new files; the names stay where they are */
   props().setProperty(SPLIT_PROP, JSON.stringify({
-    names: namesSs.getId(),
+    names: SHEET_ID,
     reports: reportsSs.getId(),
     settings: settingsSs.getId(),
     split: true,
     at: nowStamp()
   }));
+
+  /* only now, with the copies verified and in use, the moved tabs leave the names file */
+  report.removed = [];
+  ['Daily', 'Monthly', SETTINGS_TAB].forEach(function (name) {
+    var sh = src.getSheetByName(name);
+    if (!sh) return;
+    try {
+      src.deleteSheet(sh);
+      report.removed.push(name);
+    } catch (e) {
+      report.removed.push(name + ': ' + String(e && e.message ? e.message : e));
+    }
+  });
+
+  var blank = reportsSs.getSheetByName('Sheet1');
+  if (blank && reportsSs.getSheets().length > 1) reportsSs.deleteSheet(blank);
+
+  report.ok = true;
   props().setProperty('wasl_split_report', JSON.stringify(report));
   return report;
 }
