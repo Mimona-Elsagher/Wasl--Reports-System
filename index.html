@@ -415,45 +415,50 @@
                     return j;
                 });
         }
-        /* ---------------- teacher names: pick from the sheet's list ---------------- */
+        /* ---------------- names: pick from the sheet's list ---------------- */
+        /* A teacher sees the teacher names as they type. A student never sees the
+           list: suggestions start only after a couple of characters, and only the
+           names matching what they typed. Either way the field must end on a name
+           from the sheet. */
         var NAMES_CACHE = 'wasl_names_v1';
-        var teacherNames = null;      /* null until loaded */
-        var namesBusy = false;
+        var namesByKind = { teacher: null, student: null };
+        var namesBusy = { teacher: false, student: false };
+        var MIN_TYPED = { teacher: 0, student: 2 };
         var pickedName = '';
 
         function normName(v) {
             return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().toLowerCase();
         }
-        function cachedTeachers() {
+        function cachedNames(kind) {
             try {
                 var c = JSON.parse(localStorage.getItem(NAMES_CACHE) || '{}') || {};
-                return (c.teacher || []).slice();
+                return (c[kind] || []).slice();
             } catch (e) { return []; }
         }
-        function loadTeacherNames() {
-            if (teacherNames && teacherNames.length) return Promise.resolve(teacherNames);
+        function loadNames(kind) {
+            if (namesByKind[kind] && namesByKind[kind].length) return Promise.resolve(namesByKind[kind]);
             var url = (window.WASL_CONFIG || {}).SCRIPT_URL;
-            if (!url) { teacherNames = cachedTeachers(); return Promise.resolve(teacherNames); }
-            if (namesBusy) return Promise.resolve(teacherNames || cachedTeachers());
-            namesBusy = true;
-            return fetch(url + (url.indexOf('?') > -1 ? '&' : '?') + 'action=list&kind=teacher&t=' + Date.now(), { cache: 'no-store' })
+            if (!url) { namesByKind[kind] = cachedNames(kind); return Promise.resolve(namesByKind[kind]); }
+            if (namesBusy[kind]) return Promise.resolve(namesByKind[kind] || cachedNames(kind));
+            namesBusy[kind] = true;
+            return fetch(url + (url.indexOf('?') > -1 ? '&' : '?') + 'action=list&kind=' + kind + '&t=' + Date.now(), { cache: 'no-store' })
                 .then(function (r) { return r.json(); })
                 .then(function (j) {
                     var list = (j && j.names) || [];
                     if (list.length) {
-                        teacherNames = list;
+                        namesByKind[kind] = list;
                         try {
                             var c = JSON.parse(localStorage.getItem(NAMES_CACHE) || '{}') || {};
-                            c.teacher = list;
+                            c[kind] = list;
                             localStorage.setItem(NAMES_CACHE, JSON.stringify(c));
                         } catch (e) {}
                     } else {
-                        teacherNames = cachedTeachers();
+                        namesByKind[kind] = cachedNames(kind);
                     }
-                    return teacherNames;
+                    return namesByKind[kind];
                 })
-                .catch(function () { teacherNames = cachedTeachers(); return teacherNames; })
-                .then(function (v) { namesBusy = false; return v; });
+                .catch(function () { namesByKind[kind] = cachedNames(kind); return namesByKind[kind]; })
+                .then(function (v) { namesBusy[kind] = false; return v; });
         }
         function suggestBox() { return document.getElementById('role-sugg'); }
         function hideSuggestions() {
@@ -462,14 +467,13 @@
             box.classList.remove('open');
             box.innerHTML = '';
         }
-        function showSuggestions(typed) {
+        function showSuggestions(kind, typed) {
             var box = suggestBox();
             if (!box) return;
-            var list = teacherNames || [];
             var q = normName(typed);
-            var matches = list.filter(function (n) {
-                return !q || normName(n).indexOf(q) > -1;
-            }).slice(0, 6);
+            if (q.length < (MIN_TYPED[kind] || 0)) { hideSuggestions(); return; }
+            var list = namesByKind[kind] || [];
+            var matches = list.filter(function (n) { return normName(n).indexOf(q) > -1; }).slice(0, 6);
             box.innerHTML = '';
             if (!matches.length) { hideSuggestions(); return; }
             matches.forEach(function (n) {
@@ -507,7 +511,7 @@
                 box.value = '';
                 box.placeholder = L('Your name', 'اسمك');
                 document.getElementById('role-msg').textContent = role === 'student'
-                    ? L('Type your name exactly as it is in the Student list.', 'اكتبي اسمك زي ما هو في قائمة الطلاب في الشيت.')
+                    ? L('Type the first letters of your name, then pick it from the list.', 'اكتبي أول حروف من اسمك وبعدين اختاريه من القائمة.')
                     : L('Type your name exactly as it is in the Teacher list.', 'اكتبي اسمك زي ما هو في قائمة المعلمين في الشيت.');
             } else {
                 box.type = 'password';
@@ -520,9 +524,9 @@
             document.getElementById('role-err').textContent = '';
             hideSuggestions();
             pickedName = '';
-            if (role === 'teacher') {
+            if (isSelf(role)) {
                 box.setAttribute('autocomplete', 'off');
-                loadTeacherNames().then(function () { if (pending === 'teacher') showSuggestions(box.value); });
+                loadNames(role).then(function () { if (pending === role) showSuggestions(role, box.value); });
             }
             document.getElementById('role-modal').classList.add('open');
             setTimeout(function () {
@@ -556,28 +560,26 @@
                     document.getElementById('role-err').textContent = L('Type your name.', 'اكتبي الاسم.');
                     return;
                 }
-                if (role === 'teacher') {
-                    var list = teacherNames || [];
-                    if (!list.length) {
-                        document.getElementById('role-err').textContent = L(
-                            'The teacher list is not loaded yet, try again in a moment.',
-                            'قائمة المعلمين لسه مش محمّلة، جرّبي تاني بعد لحظة.');
-                        loadTeacherNames().then(function () { showSuggestions(nm); });
-                        return;
-                    }
-                    var exact = null;
-                    for (var i = 0; i < list.length; i++) {
-                        if (normName(list[i]) === normName(nm)) { exact = list[i]; break; }
-                    }
-                    if (!exact) {
-                        document.getElementById('role-err').textContent = L(
-                            'Pick your name from the list.',
-                            'الاسم لازم يتختار من القائمة.');
-                        showSuggestions(nm);
-                        return;
-                    }
-                    nm = exact;
+                var list = namesByKind[role] || [];
+                if (!list.length) {
+                    document.getElementById('role-err').textContent = L(
+                        'The name list is not loaded yet, try again in a moment.',
+                        'قائمة الأسماء لسه مش محمّلة، جرّبي تاني بعد لحظة.');
+                    loadNames(role).then(function () { showSuggestions(role, nm); });
+                    return;
                 }
+                var exact = null;
+                for (var i = 0; i < list.length; i++) {
+                    if (normName(list[i]) === normName(nm)) { exact = list[i]; break; }
+                }
+                if (!exact) {
+                    document.getElementById('role-err').textContent = L(
+                        'Pick your name from the list.',
+                        'الاسم لازم يتختار من القائمة.');
+                    showSuggestions(role, nm);
+                    return;
+                }
+                nm = exact;
                 saveRole(role, '', nm);
                 closeModal();
                 location.href = 'hub.html';
@@ -604,12 +606,12 @@
                 });
         });
         document.getElementById('role-pass').addEventListener('input', function () {
-            if (pending !== 'teacher') return;
+            if (!isSelf(pending)) return;
             pickedName = '';
-            showSuggestions(this.value);
+            showSuggestions(pending, this.value);
         });
         document.getElementById('role-pass').addEventListener('focus', function () {
-            if (pending === 'teacher') keepInView();
+            if (isSelf(pending)) keepInView();
         });
         document.getElementById('role-pass').addEventListener('keydown', function (e) {
             if (e.key === 'Enter') { e.preventDefault(); document.getElementById('role-go').click(); }
