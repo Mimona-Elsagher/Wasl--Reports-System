@@ -682,6 +682,15 @@
       + 'body.wasl-student .page-container{display:none !important}'
       + '.wr-msg{font-size:13px;color:#8e733f;line-height:1.9;text-align:center;padding:18px 4px}'
       + '.wr-count{font-size:12px;font-weight:700;color:#8e733f;margin:0 0 8px;text-align:end}'
+      + '#wasl-saved-section{width:100%;max-width:42rem;margin:18px auto 6px;background:#fff;border:1px solid #f0e2c8;border-radius:22px;box-shadow:0 10px 30px rgba(142,115,63,.12);padding:16px 16px 8px;font-family:Tajawal,Inter,sans-serif;color:#3d2c1d}'
+      + '.wr-inline-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}'
+      + '.wr-inline-head h3{margin:0;font-size:16px;font-weight:800}'
+      + '.wr-filter-btn{border:1.5px solid #b4975a;background:#fff;color:#8e733f;border-radius:999px;'
+      + 'padding:7px 14px;font-family:inherit;font-size:12.5px;font-weight:800;cursor:pointer}'
+      + '.wr-filter-btn.on{background:linear-gradient(135deg,#b4975a 0%,#8e733f 100%);color:#fff;border-color:#8e733f}'
+      + '#wr-filters{display:none;padding:0 0 10px}'
+      + '#wr-filters.open{display:grid}'
+      + '#wasl-saved-section .wr-body{padding:0}'
       + '.wr-admin{display:flex;gap:8px;padding:0 16px 10px}'
       + '.wr-admin-btn{flex:1 1 0;border:1.5px solid #e2d6bd;background:#f7f2e8;color:#8e733f;border-radius:12px;'
       + 'padding:9px 8px;font-family:inherit;font-size:12.5px;font-weight:800;cursor:pointer}'
@@ -1294,13 +1303,12 @@
   }
 
   function buildSavedDialog() {
-    if (document.getElementById('wasl-reports-overlay')) return;
-    var ov = document.createElement('div');
-    ov.id = 'wasl-reports-overlay';
-    ov.innerHTML = '<div id="wasl-reports-card" role="dialog" aria-modal="true">'
-      + '<div class="wr-head"><h3 id="wr-title"></h3>'
-      + '<button type="button" class="wr-x" id="wr-close" aria-label="close">✕</button></div>'
-      + '<div class="wr-filters">'
+    if (document.getElementById('wasl-saved-section')) return;
+    var sec = document.createElement('section');
+    sec.id = 'wasl-saved-section';
+    sec.innerHTML = '<div class="wr-inline-head"><h3 id="wr-title"></h3>'
+      + '<button type="button" class="wr-filter-btn" id="wr-filter-toggle"></button></div>'
+      + '<div class="wr-filters" id="wr-filters">'
       + '<div class="wr-names">'
       + '<input type="text" id="wr-student" autocomplete="off" placeholder="' + T2('الطالب', 'Student') + '">'
       + '<input type="text" id="wr-teacher" autocomplete="off" placeholder="' + T2('المعلم', 'Teacher') + '">'
@@ -1315,10 +1323,24 @@
       + '<button type="button" class="wr-admin-btn" id="wr-all">' + T2('كل التقارير', 'All reports') + '</button>'
       + '<button type="button" class="wr-admin-btn" id="wr-multi">' + T2('أكتر من اسم', 'Several names') + '</button>'
       + '</div>'
-      + '<div class="wr-body" id="wr-body"></div></div>';
-    document.body.appendChild(ov);
-    document.getElementById('wr-close').addEventListener('click', closeSaved);
-    ov.addEventListener('click', function (e) { if (e.target === ov) closeSaved(); });
+      + '<div class="wr-body" id="wr-body"></div>';
+    document.body.appendChild(sec);
+
+    var fBtn = document.getElementById('wr-filter-toggle');
+    function paintFilter() {
+      var box = document.getElementById('wr-filters');
+      var open = box && box.classList.contains('open');
+      if (fBtn) {
+        fBtn.textContent = open ? T2('إخفاء الفلتر', 'Hide filter') : T2('فلتر', 'Filter');
+        fBtn.classList.toggle('on', !!open);
+      }
+    }
+    if (fBtn) fBtn.addEventListener('click', function () {
+      document.getElementById('wr-filters').classList.toggle('open');
+      paintFilter();
+      if (document.getElementById('wr-filters').classList.contains('open')) runFind();
+    });
+    paintFilter();
 
     var si = document.getElementById('wr-student');
     var ti = document.getElementById('wr-teacher');
@@ -1348,7 +1370,7 @@
   /* no name filters for a student; a teacher keeps only the student filter */
   function applyRoleFilters() {
     if (!isSelfOnly()) return;
-    var namesBox = document.querySelector('#wasl-reports-card .wr-names');
+    var namesBox = document.querySelector('#wasl-saved-section .wr-names');
     if (ROLE.role === 'student') {
       if (namesBox) namesBox.style.display = 'none';
       return;
@@ -1369,9 +1391,9 @@
 
   function openSaved() {
     buildSavedDialog();
-    var ov = document.getElementById('wasl-reports-overlay');
-    ov.classList.add('open');
     savedItem = null;
+    var sec = document.getElementById('wasl-saved-section');
+    if (sec && sec.scrollIntoView) { try { sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} }
     runFind();
     loadAll().then(function () {
       var si = document.getElementById('wr-student');
@@ -1383,8 +1405,8 @@
   }
 
   function closeSaved() {
-    var ov = document.getElementById('wasl-reports-overlay');
-    if (ov) ov.classList.remove('open');
+    var f = document.getElementById('wr-filters');
+    if (f) f.classList.remove('open');
     if (openDD) closeDropdown(openDD);
   }
 
@@ -1592,14 +1614,6 @@
       exactTeacher = true;
       /* a teacher narrows their own reports by student on both pages */
 
-    }
-    var hasName = !!(student || teacher);
-    var hasDate = daily ? !!(pick.year || pick.month || pick.day) : !!txt('wr-date');
-    if (!hasName && (REQUIRE_NAME || !hasDate)) {
-      savedList = [];
-      lastDailyList = [];
-      emptyPrompt(body);
-      return;
     }
     body.innerHTML = '<p class="wr-msg">' + T2('بيدوّر...', 'Searching...') + '</p>';
     bridgeFind({
@@ -1963,11 +1977,15 @@
     watchReset();
     markSpreadPages();
     if (ROLE.role === 'student') document.body.classList.add('wasl-student');
-    loadAll();
-    /* a student has nothing to write: their reports are the first screen */
-    if (ROLE.role === 'student') {
-      setTimeout(function () { try { openSaved(); } catch (e) {} }, 700);
-    }
+    /* the saved reports are part of the page: title, filter button, list */
+    runFind();
+    loadAll().then(function () {
+      var si = document.getElementById('wr-student');
+      var ti = document.getElementById('wr-teacher');
+      if (si) attachSelect(si, state.student || [], null, 'wr-dd', 200);
+      if (ti) attachSelect(ti, state.teacher || [], null, 'wr-dd', 200);
+      applyRoleFilters();
+    });
   }
 
   if (document.readyState === 'loading') {
