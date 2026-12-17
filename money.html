@@ -91,31 +91,7 @@
 
         <div class="card" id="rates-card">
             <h3 id="rates-title"></h3>
-            <div class="row">
-                <div>
-                    <label class="fld" id="lbl-rate-teacher"></label>
-                    <select id="r-teacher"></select>
-                </div>
-            </div>
-            <div class="row">
-                <div>
-                    <label class="fld" id="lbl-rate-ar"></label>
-                    <input type="text" id="r-rate-ar" inputmode="decimal" placeholder="100">
-                </div>
-                <div>
-                    <label class="fld" id="lbl-rate-en"></label>
-                    <input type="text" id="r-rate-en" inputmode="decimal" placeholder="120">
-                </div>
-            </div>
-            <div class="row">
-                <div>
-                    <label class="fld" id="lbl-rate-from"></label>
-                    <input type="date" id="r-from">
-                </div>
-            </div>
-            <div class="row">
-                <button type="button" class="btn" id="r-save"></button>
-            </div>
+            <p class="note" id="rates-where"></p>
             <div id="rates"></div>
         </div>
 
@@ -163,11 +139,9 @@
             document.getElementById('f-show').textContent = L('Show', 'اعرضي');
             document.getElementById('total-title').textContent = L('The total', 'الإجمالي');
             document.getElementById('rates-title').textContent = L('The hourly rate', 'سعر الساعة');
-            document.getElementById('lbl-rate-teacher').textContent = L('Teacher', 'المعلم');
-            document.getElementById('lbl-rate-ar').textContent = L('Rate per hour · Arabic', 'سعر الساعة · عربي');
-            document.getElementById('lbl-rate-en').textContent = L('Rate per hour · English', 'سعر الساعة · إنجليزي');
-            document.getElementById('lbl-rate-from').textContent = L('Takes effect on', 'يبدأ من');
-            document.getElementById('r-save').textContent = L('Save the rate', 'حفظ السعر');
+            document.getElementById('rates-where').textContent = L(
+                'Rates are set on the teacher\'s own record, in the teachers list. Here you only see the totals.',
+                'الأسعار بتتحدد من سجل المعلم نفسه، في قايمة المعلمين. هنا بتشوفي الإجماليات بس.');
             document.getElementById('rules').textContent = L(
                 'A done lesson counts only once its report is saved. An absence counts. An apology does not. A trial never counts.',
                 'الحصة اللي تم بتتحسب لما التقرير يتسجل. الغياب بيتحسب. الاعتذار مش بيتحسب. الحصة التجريبية مش بتتحسب خالص.');
@@ -255,43 +229,6 @@
 
         document.getElementById('f-show').addEventListener('click', loadEarnings);
 
-        if (isAdmin) {
-            document.getElementById('r-save').addEventListener('click', function () {
-                var b = this;
-                var teacher = document.getElementById('r-teacher').value;
-                var fromDate = document.getElementById('r-from').value;
-                var ar = String(document.getElementById('r-rate-ar').value || '').trim();
-                var en = String(document.getElementById('r-rate-en').value || '').trim();
-                if (!teacher) { setMsg(L('Pick the teacher.', 'اختاري المعلم.'), false); return; }
-                if (!ar && !en) { setMsg(L('Write a rate for Arabic or for English.', 'اكتبي سعر للعربي أو للإنجليزي.'), false); return; }
-                if (!fromDate) { setMsg(L('Pick the date the rate starts.', 'اختاري التاريخ اللي السعر يبدأ منه.'), false); return; }
-                b.disabled = true;
-                /* both rates go in together: each one is its own dated entry, in one save */
-                var wanted = [];
-                if (ar) wanted.push({ lang: 'ar', rate: ar });
-                if (en) wanted.push({ lang: 'en', rate: en });
-                var last = null;
-                wanted.reduce(function (chain, one) {
-                    return chain.then(function () {
-                        return post({ action: 'rateSet', teacher: teacher, rate: one.rate, lang: one.lang, from_date: fromDate })
-                            .then(function (j) {
-                                if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
-                                last = j;
-                            });
-                    });
-                }, Promise.resolve())
-                    .then(function () {
-                        renderRates(last && last.rates);
-                        document.getElementById('r-rate-ar').value = '';
-                        document.getElementById('r-rate-en').value = '';
-                        setMsg(L('Rates saved.', 'الأسعار اتحفظت.'), true);
-                        loadEarnings();
-                    })
-                    .catch(function () { setMsg(L('Could not save, try again.', 'مش قادرة أحفظ، جرّبي تاني.'), false); })
-                    .then(function () { b.disabled = false; });
-            });
-        }
-
         document.getElementById('back').addEventListener('click', function () { if (history.length > 1) history.back(); else location.href = 'hub.html'; });
         document.getElementById('back-list').addEventListener('click', function () { location.href = 'hub.html'; });
         document.getElementById('lang-btn').addEventListener('click', function () { if (window.WASL_LANG) WASL_LANG.toggle(); paintStatic(); });
@@ -300,14 +237,13 @@
         var t = new Date();
         document.getElementById('f-from').value = dayKey(new Date(t.getFullYear(), t.getMonth(), 1));
         document.getElementById('f-to').value = dayKey(new Date(t.getFullYear(), t.getMonth() + 1, 0));
-        document.getElementById('r-from').value = '';
+
 
         if (isAdmin) {
             post({ action: 'teacherPeople' })
                 .then(function (j) {
                     teachers = ((j && j.people) || []).map(function (p) { return p.name; });
                     fillTeachers(teachers, 'f-teacher', true);
-                    fillTeachers(teachers, 'r-teacher', false);
                 })
                 .catch(function () {});
             post({ action: 'rateList' })

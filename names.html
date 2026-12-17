@@ -129,6 +129,18 @@
             <input type="text" id="new-zone" list="zone-list" autocomplete="off" style="margin-top:8px"
                    placeholder="مصر / السعودية / EST / كاليفورنيا">
             <input type="number" id="new-age" min="0" max="120" inputmode="numeric" style="margin-top:8px" placeholder="العمر">
+            <div id="new-rates" style="display:none">
+                <div class="row" style="margin-top:8px">
+                    <div><label class="fld" id="lbl-new-ar"></label>
+                        <input type="text" id="new-rate-ar" inputmode="decimal" placeholder="100"></div>
+                    <div><label class="fld" id="lbl-new-en"></label>
+                        <input type="text" id="new-rate-en" inputmode="decimal" placeholder="120"></div>
+                </div>
+                <div class="row">
+                    <div><label class="fld" id="lbl-new-from"></label>
+                        <input type="date" id="new-rate-from"></div>
+                </div>
+            </div>
             <select id="new-lang" style="margin-top:8px">
                 <option value="ar">عربي</option>
                 <option value="en">إنجليزي</option>
@@ -174,6 +186,15 @@
             document.getElementById('title').textContent = isTeachers ? L('Teachers', 'المعلمون') : L('Students', 'الطلاب');
             var inp = document.getElementById('new-name');
             if (inp) inp.placeholder = isTeachers ? L('New teacher name', 'اسم معلم جديد') : L('New student name', 'اسم طالب جديد');
+            var ageBox = document.getElementById('new-age');
+            if (ageBox) ageBox.style.display = isTeachers ? 'none' : '';
+            var rateBox = document.getElementById('new-rates');
+            if (rateBox) rateBox.style.display = (isTeachers && isAdmin) ? '' : 'none';
+            if (isTeachers && isAdmin) {
+                document.getElementById('lbl-new-ar').textContent = L('Rate per hour · Arabic', 'سعر الساعة · عربي');
+                document.getElementById('lbl-new-en').textContent = L('Rate per hour · English', 'سعر الساعة · إنجليزي');
+                document.getElementById('lbl-new-from').textContent = L('Takes effect on', 'يبدأ من');
+            }
             document.getElementById('sub').textContent = L('From the sheet', 'من الشيت');
             document.getElementById('back-list').textContent = L('⬅️ Back to list', '⬅️ رجوع للقائمة');
         }
@@ -183,6 +204,11 @@
         var zones = {};   /* a person's place, by name */
         var ages = {};    /* their age, by name */
         var langs = {};   /* their language, by name */
+        var rates = {};   /* a teacher's current rate per language, by name */
+        function rateOf(name, lang) {
+            var r = rates[norm(name)];
+            return r && r[lang] !== undefined ? r[lang] : '';
+        }
         function norm(s) { return String(s || '').trim().replace(/\s+/g, ' ').toLowerCase(); }
         function ar() { return !!(window.WASL_LANG && WASL_LANG.get() === 'ar'); }
 
@@ -251,7 +277,13 @@
                     + '</span>'
                     + (isAdmin ? '<div class="zone-edit" id="ze-' + i + '" style="display:none">'
                           + '<input type="text" id="zs-' + i + '" list="zone-list" value="' + esc(zlab) + '" autocomplete="off">'
-                          + '<input type="number" id="za-' + i + '" min="0" max="120" inputmode="numeric" value="' + esc(ages[norm(names[i])] || '') + '" placeholder="' + L('Age', 'العمر') + '">'
+                          + (isTeachers ? '' : '<input type="number" id="za-' + i + '" min="0" max="120" inputmode="numeric" value="' + esc(ages[norm(names[i])] || '') + '" placeholder="' + L('Age', 'العمر') + '">')
+                          + (isTeachers ? '<div class="row"><div><label class="fld">' + L('Rate · Arabic', 'سعر الساعة · عربي') + '</label>'
+                                + '<input type="text" id="ra-' + i + '" inputmode="decimal" value="' + esc(rateOf(names[i], 'ar')) + '"></div>'
+                                + '<div><label class="fld">' + L('Rate · English', 'سعر الساعة · إنجليزي') + '</label>'
+                                + '<input type="text" id="re-' + i + '" inputmode="decimal" value="' + esc(rateOf(names[i], 'en')) + '"></div></div>'
+                                + '<div class="row"><div><label class="fld">' + L('Takes effect on', 'يبدأ من') + '</label>'
+                                + '<input type="date" id="rf-' + i + '"></div></div>' : '')
                           + '<select id="zl-' + i + '"><option value="ar"' + (langs[norm(names[i])] === 'en' ? '' : ' selected') + '>عربي</option>'
                           + '<option value="en"' + (langs[norm(names[i])] === 'en' ? ' selected' : '') + '>إنجليزي</option></select>'
                           + '<button type="button" class="mini" data-zsave="' + i + '">' + L('Save', 'حفظ') + '</button></div>' : '')
@@ -342,7 +374,8 @@
                         langs[norm(z.name)] = z.lang === 'en' ? 'en' : 'ar';
                     });
                 })
-                .catch(function () { zones = {}; });
+                .catch(function () { zones = {}; })
+                .then(function () { return loadRates(); });
         }
 
         function postName(action, extra) {
@@ -392,6 +425,7 @@
                                 if (langEl) langs[norm(name)] = langEl.value;
                                 render();
                                 setMsg(L('Saved.', 'تم الحفظ.'), true);
+                                saveRowRates(name, i);
                             })
                             .catch(function () { setMsg(L('Could not save, try again.', 'مش قادرة أحفظ، جرّبي تاني.'), false); })
                             .then(function () { b.disabled = false; });
@@ -457,6 +491,66 @@
             });
         }
 
+        /* changing an existing teacher's rate from their own record */
+        function saveRowRates(name, i) {
+            if (!isTeachers || !isAdmin) return;
+            var ar = String((document.getElementById('ra-' + i) || {}).value || '').trim();
+            var en = String((document.getElementById('re-' + i) || {}).value || '').trim();
+            var from = String((document.getElementById('rf-' + i) || {}).value || '').trim();
+            var old = rates[norm(name)] || {};
+            var changed = (ar && ar !== String(old.ar || '')) || (en && en !== String(old.en || ''));
+            if (!changed) return;
+            if (!from) { setMsg(L('Pick the date the new rate takes effect.', 'اختاري التاريخ اللي السعر الجديد يبدأ منه.'), false); return; }
+            var list = [];
+            if (ar && ar !== String(old.ar || '')) list.push({ lang: 'ar', rate: ar });
+            if (en && en !== String(old.en || '')) list.push({ lang: 'en', rate: en });
+            list.reduce(function (chain, one) {
+                return chain.then(function () { return postName('rateSet', { teacher: name, rate: one.rate, lang: one.lang, from_date: from }); });
+            }, Promise.resolve()).then(function () {
+                setMsg(L('The new rate starts on that date; lessons before it keep the old rate.', 'السعر الجديد يسري من التاريخ ده، والحصص اللي قبله بتفضل بالسعر القديم.'), true);
+                return loadRates();
+            }).catch(function () { setMsg(L('The rate did not save.', 'السعر ماتحفظش.'), false); });
+        }
+
+        /* the two rates she typed on the add form, each one a dated entry of its own */
+        function saveNewRates(name) {
+            if (!isTeachers || !isAdmin) return Promise.resolve();
+            var ar = String((document.getElementById('new-rate-ar') || {}).value || '').trim();
+            var en = String((document.getElementById('new-rate-en') || {}).value || '').trim();
+            var from = String((document.getElementById('new-rate-from') || {}).value || '').trim();
+            if (!ar && !en) return Promise.resolve();
+            if (!from) { setMsg(L('Pick the date the rate takes effect.', 'اختاري التاريخ اللي السعر يبدأ منه.'), false); return Promise.resolve(); }
+            var list = [];
+            if (ar) list.push({ lang: 'ar', rate: ar });
+            if (en) list.push({ lang: 'en', rate: en });
+            return list.reduce(function (chain, one) {
+                return chain.then(function () {
+                    return postName('rateSet', { teacher: name, rate: one.rate, lang: one.lang, from_date: from });
+                });
+            }, Promise.resolve()).then(function () {
+                document.getElementById('new-rate-ar').value = '';
+                document.getElementById('new-rate-en').value = '';
+                document.getElementById('new-rate-from').value = '';
+                return loadRates();
+            }).catch(function () {
+                setMsg(L('The name was added, but the rate did not save.', 'الاسم اتضاف بس السعر ماتحفظش.'), false);
+            });
+        }
+
+        function loadRates() {
+            if (!isTeachers || !isAdmin) return Promise.resolve();
+            return postName('rateList', {}).then(function (j) {
+                if (!j || !j.ok) return;
+                rates = {};
+                (j.rates || []).forEach(function (r) {
+                    var k = norm(r.teacher);
+                    if (!rates[k]) rates[k] = {};
+                    rates[k][r.lang === 'en' ? 'en' : 'ar'] = r.rate;
+                });
+                render();
+            }).catch(function () {});
+        }
+
         /* ---------------- adding a name ---------------- */
         function setMsg(text, ok) {
             var el = document.getElementById('add-msg');
@@ -490,6 +584,7 @@
                         if (j.age !== '' && j.age !== undefined && j.age !== null) ages[norm(name)] = j.age;
                         if (j.lang) langs[norm(name)] = j.lang;
                         render();
+                        saveNewRates(name);
                         input.value = '';
                         setMsg(j.duplicate
                             ? L('That name already exists. Add something to tell them apart.', 'الاسم ده موجود بالفعل. ضيفي حاجة تميّزهم.')
