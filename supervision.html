@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" id="html-root">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wasl Academy · الدروس</title>
+    <style>
+        :root { --gold: #b4975a; --dark-gold: #8e733f; --brown: #4a3d2a; --cream: #fbf7ef; }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: var(--cream); font-family: -apple-system, "Segoe UI", Tahoma, sans-serif; color: var(--brown); }
+        .app-shell { max-width: 720px; margin: 0 auto; padding: 18px 16px 40px; }
+        .top-row { display: flex; justify-content: space-between; margin-bottom: 14px; }
+        .pill { padding: 8px 14px; border-radius: 999px; border: 1.5px solid var(--gold); background: #fff;
+                color: var(--dark-gold); font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+        h1 { font-size: 20px; margin: 0 0 4px; }
+        .sub { font-size: 13px; color: var(--dark-gold); margin: 0 0 16px; }
+        .card { background: #fff; border: 1px solid #efe4cf; border-radius: 18px; padding: 14px; margin-bottom: 14px; }
+        .card h3 { margin: 0 0 10px; font-size: 15px; }
+        .row { display: flex; gap: 10px; margin-bottom: 10px; }
+        .row > div { flex: 1 1 0; }
+        .fld { display: block; font-size: 12.5px; font-weight: 700; color: var(--dark-gold); margin-bottom: 5px; }
+        input, select { width: 100%; padding: 10px 11px; border: 1.5px solid #e2d6bd; border-radius: 12px;
+                        font-family: inherit; font-size: 14px; background: #fff; color: var(--brown); }
+        .btn { flex: 1 1 0; padding: 12px; border-radius: 13px; border: 1.5px solid var(--gold);
+               background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%); color: #fff;
+               font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+        .btn.plain { background: #fff; color: var(--dark-gold); }
+        .msg { font-size: 12.5px; font-weight: 700; margin: 0 0 10px; min-height: 16px; }
+        .msg.ok { color: #2f7a4d; } .msg.err { color: #c0392b; }
+        .teachers { max-height: 190px; overflow: auto; border: 1px solid #efe4cf; border-radius: 12px; padding: 6px; }
+        .teachers label { display: flex; align-items: center; gap: 8px; padding: 7px 8px; font-size: 13.5px; font-weight: 600; }
+        .teachers input { width: 18px; height: 18px; }
+        .lesson { border-top: 1px solid #f2e8d6; padding: 9px 2px; font-size: 13.5px; }
+        .lesson:first-child { border-top: 0; }
+        .lesson b { font-weight: 800; }
+        .cols { display: flex; gap: 8px; font-size: 11.5px; font-weight: 800; color: var(--dark-gold); padding: 0 2px 6px; }
+        .cols span { flex: 1 1 0; }
+        .cols span:first-child { flex: 0 0 34px; }
+        .lesson { display: flex; gap: 8px; align-items: baseline; }
+        .lesson span { flex: 1 1 0; }
+        .lesson span:first-child { flex: 0 0 34px; color: #a08a5f; }
+        .empty { font-size: 13px; color: #a08a5f; padding: 12px 2px; text-align: center; }
+    </style>
+    <link rel="stylesheet" href="wasl-dark.css?v=8">
+</head>
+<body>
+    <div class="app-shell">
+        <div class="top-row">
+            <button type="button" class="pill" id="back">← رجوع</button>
+            <button type="button" class="pill" id="lang-btn">English</button>
+        </div>
+        <h1 id="title"></h1>
+        <p class="sub" id="sub"></p>
+
+        <div class="card">
+            <div class="row">
+                <div>
+                    <label class="fld" id="lbl-from"></label>
+                    <input type="date" id="f-from">
+                </div>
+                <div>
+                    <label class="fld" id="lbl-to"></label>
+                    <input type="date" id="f-to">
+                </div>
+            </div>
+            <label class="fld" id="lbl-student"></label>
+            <select id="f-student"></select>
+            <label class="fld" id="lbl-teachers" style="margin-top:10px"></label>
+            <div class="teachers" id="f-teachers"></div>
+            <div class="row" style="margin-top:12px">
+                <button type="button" class="btn" id="f-show"></button>
+            </div>
+        </div>
+
+        <p class="msg" id="msg"></p>
+
+        <div class="card">
+            <h3 id="list-title"></h3>
+            <div class="cols" id="cols"></div>
+            <div id="list"></div>
+        </div>
+
+        <button type="button" class="pill" id="back-list" style="width:100%;padding:12px">⬅️ رجوع للقائمة</button>
+    </div>
+
+    <script src="wasl-lang.js"></script>
+    <script src="wasl-nav.js?v=7"></script>
+    <script src="wasl-session.js?v=2"></script>
+    <script src="wasl-token.js?v=2"></script>
+    <script src="wasl-config.js"></script>
+    <script>
+    (function () {
+        var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
+        var OK = { supervision: 1, admin: 1, support: 1 };
+        if (!role || !OK[role.role]) { location.replace('hub.html'); return; }
+        var CFG = window.WASL_CONFIG || {};
+
+        function L(en, ar) { return (window.WASL_LANG && WASL_LANG.get() === 'ar') ? ar : en; }
+        function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+        function two(n) { return (n < 10 ? '0' : '') + n; }
+        function dayKey(d) { return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
+        function post(body) {
+            return fetch(CFG.SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+                .then(function (r) { return r.json(); });
+        }
+        function setMsg(t, ok) {
+            var el = document.getElementById('msg');
+            el.textContent = t || '';
+            el.className = 'msg' + (t ? (ok ? ' ok' : ' err') : '');
+        }
+
+        var all = [];
+        var teachers = [];
+        var picked = {};
+
+        function paintStatic() {
+            document.getElementById('title').textContent = L('The lessons', 'الدروس');
+            document.getElementById('sub').textContent = L('Every lesson on a date, with its student, its teacher and its time.',
+                                                          'كل درس في يوم، مع الطالب والمعلم والوقت.');
+            document.getElementById('lbl-from').textContent = L('From', 'من');
+            document.getElementById('lbl-to').textContent = L('To', 'إلى');
+            document.getElementById('lbl-student').textContent = L('Student', 'الطالب');
+            document.getElementById('lbl-teachers').textContent = L('Teachers', 'المعلمون');
+            document.getElementById('f-show').textContent = L('Show the lessons', 'اعرضي الدروس');
+            document.getElementById('list-title').textContent = L('The list', 'القائمة');
+            document.getElementById('back').textContent = L('← Back', '→ رجوع');
+            document.getElementById('back-list').textContent = L('⬅️ Back to the hub', '⬅️ رجوع للقائمة');
+            document.getElementById('lang-btn').textContent = L('العربية', 'English');
+            document.getElementById('cols').innerHTML = '<span>#</span><span>' + L('Student', 'الطالب') + '</span><span>'
+                + L('Teacher', 'المعلم') + '</span><span>' + L('Date', 'التاريخ') + '</span><span>' + L('Time', 'الوقت') + '</span>';
+            paintTeachers();
+        }
+
+        function paintTeachers() {
+            var box = document.getElementById('f-teachers');
+            box.innerHTML = '';
+            if (!teachers.length) {
+                box.innerHTML = '<div class="empty">' + L('No teacher yet.', 'مفيش معلمين لسه.') + '</div>';
+                return;
+            }
+            teachers.forEach(function (t) {
+                var lab = document.createElement('label');
+                var cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.checked = !!picked[t];
+                cb.addEventListener('change', function () { picked[t] = cb.checked; });
+                lab.appendChild(cb);
+                lab.appendChild(document.createTextNode(t));
+                box.appendChild(lab);
+            });
+        }
+
+        function fillStudent(list) {
+            var el = document.getElementById('f-student');
+            var keep = el.value;
+            el.innerHTML = '';
+            var first = document.createElement('option');
+            first.value = '';
+            first.textContent = L('All students', 'كل الطلاب');
+            el.appendChild(first);
+            list.forEach(function (n) {
+                var o = document.createElement('option');
+                o.value = n; o.textContent = n;
+                if (n === keep) o.selected = true;
+                el.appendChild(o);
+            });
+        }
+
+        function render() {
+            var box = document.getElementById('list');
+            var from = document.getElementById('f-from').value;
+            var to = document.getElementById('f-to').value;
+            var student = document.getElementById('f-student').value;
+            var chosen = Object.keys(picked).filter(function (k) { return picked[k]; });
+            var rows = all.filter(function (x) {
+                if (from && x.date < from) return false;
+                if (to && x.date > to) return false;
+                if (student && x.student !== student) return false;
+                if (chosen.length && chosen.indexOf(x.teacher) < 0) return false;
+                return true;
+            });
+            if (!rows.length) {
+                box.innerHTML = '<div class="empty">' + L('No lesson on that date.', 'مفيش دروس في التاريخ ده.') + '</div>';
+                return;
+            }
+            box.innerHTML = rows.map(function (x, i) {
+                return '<div class="lesson"><span>' + (i + 1) + '</span><span>' + esc(x.student) + '</span><span>'
+                    + esc(x.teacher) + '</span><span>' + esc(x.date) + '</span><span>' + esc(x.time) + '</span></div>';
+            }).join('');
+            setMsg(L(rows.length + (rows.length === 1 ? ' lesson' : ' lessons'), rows.length + ' درس'), true);
+        }
+
+        function load() {
+            var t = new Date();
+            if (!document.getElementById('f-from').value) document.getElementById('f-from').value = dayKey(t);
+            if (!document.getElementById('f-to').value) document.getElementById('f-to').value = dayKey(t);
+            post({ action: 'lessonList', from: document.getElementById('f-from').value, to: document.getElementById('f-to').value })
+                .then(function (j) {
+                    if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                    all = j.lessons || [];
+                    render();
+                })
+                .catch(function (e) { setMsg(L('Could not load, try again.', 'مش قادرة أحمّل، جرّبي تاني.'), false); });
+        }
+
+        document.getElementById('f-show').addEventListener('click', load);
+        document.getElementById('back').addEventListener('click', function () { if (history.length > 1) history.back(); else location.href = 'hub.html'; });
+        document.getElementById('back-list').addEventListener('click', function () { location.href = 'hub.html'; });
+        document.getElementById('lang-btn').addEventListener('click', function () { if (window.WASL_LANG) WASL_LANG.toggle(); paintStatic(); render(); });
+
+        paintStatic();
+        post({ action: 'teacherPeople' })
+            .then(function (j) {
+                teachers = ((j && j.people) || []).map(function (p) { return p.name; });
+                teachers.forEach(function (t) { picked[t] = true; });
+                paintTeachers();
+            })
+            .catch(function () { teachers = []; paintTeachers(); });
+        fetch(CFG.SCRIPT_URL + (CFG.SCRIPT_URL.indexOf('?') > -1 ? '&' : '?') + 'action=list&kind=student&t=' + Date.now(), { cache: 'no-store' })
+            .then(function (r) { return r.json(); })
+            .then(function (j) { fillStudent((j && j.names) || []); })
+            .catch(function () { fillStudent([]); });
+        load();
+    })();
+    </script>
+</body>
+</html>

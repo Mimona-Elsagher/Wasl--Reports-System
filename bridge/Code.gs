@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 32;
+var VERSION = 33;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -101,6 +101,9 @@ function doPost(e) {
     if (action === 'staffSave') return json(staffSave(body));
     if (action === 'lessonList') return json(lessonList(body));
     if (action === 'lessonAdd') return json(lessonAdd(body));
+    if (action === 'rateSet') return json(rateSet(body));
+    if (action === 'rateList') return json(rateList(body));
+    if (action === 'earnings') return json(earnings(body));
     if (action === 'lessonMark') return json(lessonMark(body));
     if (action === 'lessonEdit') return json(lessonEdit(body));
     if (action === 'lessonDelete') return json(lessonDelete(body));
@@ -1091,6 +1094,16 @@ function lessonList(body) {
   } catch (e2) {}
   out = out.slice(0, 3000).map(function (x) {
     x.has_report = !!withReport[x.lesson_id];
+    /* supervision and a student see the lesson, never how it went:
+       the status and the report are not sent to them at all */
+    if (role === 'supervision' || role === 'student') {
+      delete x.status;
+      delete x.marked_at;
+      delete x.marked_by;
+      delete x.edited_at;
+      delete x.edited_by;
+      delete x.has_report;
+    }
     var sch = bySchedule[x.schedule_id];
     if (sch) {
       var fits = false;
@@ -1143,6 +1156,173 @@ function lessonAdd(body) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/* ---------- money: each teacher's hourly rate, and when it took effect ---------- */
+var RATE_TAB = 'Rates';
+var RATE_HEADERS = ['teacher', 'rate', 'from_date', 'created_at', 'created_by'];
+
+function rateTab() {
+  var ss = openSettings();
+  var sh = ss.getSheetByName(RATE_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(RATE_TAB);
+    sh.getRange(1, 1, 1, RATE_HEADERS.length).setValues([RATE_HEADERS]);
+    sh.getRange(1, 1, 1, RATE_HEADERS.length).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setFrozenRows(1);
+    sh.getRange('C:C').setNumberFormat('@');
+  }
+  return sh;
+}
+
+function readRates() {
+  var sh = rateTab();
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var v = sh.getRange(2, 1, last - 1, RATE_HEADERS.length).getDisplayValues();
+  var out = [];
+  for (var i = 0; i < v.length; i++) {
+    var teacher = cleanName(v[i][0]);
+    var rate = Number(String(v[i][1] || '').replace(',', '.')) || 0;
+    var from = String(v[i][2] || '').trim();
+    if (!teacher || !/^\d{4}-\d{2}-\d{2}$/.test(from)) continue;
+    out.push({ row: i + 2, teacher: teacher, rate: rate, from_date: from,
+               created_at: String(v[i][3] || '').trim(), created_by: cleanName(v[i][4]) });
+  }
+  return out;
+}
+
+/* the rate that was in force on a lesson's date: the latest one that started on or before it */
+function rateOn(rates, teacher, date) {
+  var best = null;
+  for (var i = 0; i < rates.length; i++) {
+    var r = rates[i];
+    if (normText(r.teacher) !== normText(teacher)) continue;
+    if (r.from_date > date) continue;
+    if (!best || r.from_date > best.from_date) best = r;
+  }
+  return best;
+}
+
+/* administration sets a rate, and the date it takes effect, so an old month keeps its own rate */
+function rateSet(body) {
+  checkAdmin(body);
+  var teacher = cleanName(body.teacher);
+  var rate = Number(String(body.rate === undefined || body.rate === null ? '' : body.rate).replace(',', '.'));
+  var from = normDate(body.from_date);
+  if (!teacher) throw new Error('missing teacher');
+  if (!(rate >= 0)) throw new Error('bad rate');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) throw new Error('missing from date');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = rateTab();
+    var rows = readRates();
+    var target = null;
+    for (var i = 0; i < rows.length; i++) {
+      if (normText(rows[i].teacher) === normText(teacher) && rows[i].from_date === from) target = rows[i];
+    }
+    if (target) {
+      sh.getRange(target.row, 2, 1, 1).setValues([[rate]]);
+    } else {
+      var last = sh.getLastRow();
+      var row = [teacher, rate, from, nowStamp(), cleanName(body.__staff) || cleanName(body.actor)];
+      if (last < 2) sh.getRange(2, 1, 1, RATE_HEADERS.length).setValues([row]);
+      else sh.getRange(last + 1, 1, 1, RATE_HEADERS.length).setValues([row]);
+    }
+    return { ok: true, version: VERSION, rates: readRates() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function rateList(body) {
+  var role = String((body && body.__role) || '');
+  var me = cleanName(body && body.name) || cleanName(body && body.__staff);
+  var all = readRates();
+  if (role === 'admin' || role === 'support') return { ok: true, version: VERSION, rates: all };
+  if (role === 'teacher') {
+    return { ok: true, version: VERSION,
+             rates: all.filter(function (r) { return normText(r.teacher) === normText(me); }) };
+  }
+  throw new Error('not-admin');
+}
+
+/* what a set of lessons is worth: a done lesson pays only with its report, an absence pays,
+   an apology does not, and a trial never pays. Each lesson uses the rate of its own date. */
+function earningsOf(lessons, rates, teacher) {
+  var withReport = {};
+  try {
+    var d = findReports('daily', {});
+    for (var i = 0; i < d.length; i++) if (d[i].lesson_id) withReport[d[i].lesson_id] = 1;
+  } catch (e) {}
+  var out = { teacher: teacher, paid: 0, paid_minutes: 0, amount: 0, absent: 0, done: 0, apologized: 0,
+              waiting: 0, trial: 0, unpaid_done: 0, no_rate: 0 };
+  for (var j = 0; j < lessons.length; j++) {
+    var l = lessons[j];
+    if (l.trial) { out.trial++; continue; }
+    if (!l.status) { out.waiting++; continue; }
+    var pays = false;
+    if (l.status === 'done') {
+      out.done++;
+      if (withReport[l.lesson_id]) pays = true;
+      else { out.unpaid_done++; continue; }
+    } else if (l.status === 'absent') {
+      out.absent++;
+      pays = true;
+    } else {
+      out.apologized++;
+      continue;
+    }
+    if (!pays) continue;
+    var r = rateOn(rates, l.teacher || teacher, l.date);
+    if (!r) { out.no_rate++; continue; }
+    out.paid++;
+    out.paid_minutes += l.length;
+    out.amount += (l.length / 60) * r.rate;
+  }
+  out.amount = Math.round(out.amount * 100) / 100;
+  return out;
+}
+
+/* a teacher sees his own earnings for a range; administration sees every teacher and the total */
+function earnings(body) {
+  var role = String((body && body.__role) || '');
+  var me = cleanName(body && body.name) || cleanName(body && body.__staff);
+  var from = normDate(body.from);
+  var to = normDate(body.to);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw new Error('missing range');
+  if (to < from) { var t = from; from = to; to = t; }
+  var want = cleanName(body.teacher);
+  var rates = readRates();
+  var lessons = readLessons().filter(function (x) { return x.date >= from && x.date <= to; });
+  if (role === 'teacher') {
+    lessons = lessons.filter(function (x) { return normText(x.teacher) === normText(me); });
+    var mine = earningsOf(lessons, rates, me);
+    return { ok: true, version: VERSION, from: from, to: to, teachers: [mine],
+             total: { paid: mine.paid, paid_minutes: mine.paid_minutes, amount: mine.amount } };
+  }
+  if (role !== 'admin' && role !== 'support') throw new Error('not-admin');
+  if (want) lessons = lessons.filter(function (x) { return normText(x.teacher) === normText(want); });
+  var names = [];
+  var seen = {};
+  for (var i = 0; i < lessons.length; i++) {
+    var k = normText(lessons[i].teacher);
+    if (!seen[k]) { seen[k] = 1; names.push(lessons[i].teacher); }
+  }
+  names.sort(function (a, b) { return a.localeCompare(b, 'ar'); });
+  var rows = [];
+  var total = { paid: 0, paid_minutes: 0, amount: 0 };
+  for (var n = 0; n < names.length; n++) {
+    var mineLessons = lessons.filter(function (x) { return normText(x.teacher) === normText(names[n]); });
+    var e = earningsOf(mineLessons, rates, names[n]);
+    rows.push(e);
+    total.paid += e.paid;
+    total.paid_minutes += e.paid_minutes;
+    total.amount += e.amount;
+  }
+  total.amount = Math.round(total.amount * 100) / 100;
+  return { ok: true, version: VERSION, from: from, to: to, teachers: rows, total: total, rates: rates };
 }
 
 function lessonMark(body) {
@@ -1239,6 +1419,7 @@ function lessonDelete(body) {
 
 function lessonSummary(body) {
   var role = String((body && body.__role) || '');
+  if (role === 'supervision') throw new Error('not-admin');
   var me = cleanName(body && body.name) || cleanName(body && body.__staff);
   var all = readLessons();
   if (role === 'teacher') all = all.filter(function (x) { return normText(x.teacher) === normText(me); });

@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" id="html-root">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wasl Academy · الفلوس</title>
+    <style>
+        :root { --gold: #b4975a; --dark-gold: #8e733f; --brown: #4a3d2a; --cream: #fbf7ef; }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: var(--cream); font-family: -apple-system, "Segoe UI", Tahoma, sans-serif; color: var(--brown); }
+        .app-shell { max-width: 720px; margin: 0 auto; padding: 18px 16px 40px; }
+        .top-row { display: flex; justify-content: space-between; margin-bottom: 14px; }
+        .pill { padding: 8px 14px; border-radius: 999px; border: 1.5px solid var(--gold); background: #fff;
+                color: var(--dark-gold); font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+        h1 { font-size: 20px; margin: 0 0 4px; }
+        .sub { font-size: 13px; color: var(--dark-gold); margin: 0 0 16px; }
+        .card { background: #fff; border: 1px solid #efe4cf; border-radius: 18px; padding: 14px; margin-bottom: 14px; }
+        .card h3 { margin: 0 0 10px; font-size: 15px; }
+        .row { display: flex; gap: 10px; margin-bottom: 10px; }
+        .row > div { flex: 1 1 0; }
+        .fld { display: block; font-size: 12.5px; font-weight: 700; color: var(--dark-gold); margin-bottom: 5px; }
+        input, select { width: 100%; padding: 10px 11px; border: 1.5px solid #e2d6bd; border-radius: 12px;
+                        font-family: inherit; font-size: 14px; background: #fff; color: var(--brown); }
+        .btn { flex: 1 1 0; padding: 12px; border-radius: 13px; border: 1.5px solid var(--gold);
+               background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%); color: #fff;
+               font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+        .btn.plain { background: #fff; color: var(--dark-gold); }
+        .msg { font-size: 12.5px; font-weight: 700; margin: 0 0 10px; min-height: 16px; }
+        .msg.ok { color: #2f7a4d; } .msg.err { color: #c0392b; }
+        .total { display: flex; align-items: baseline; justify-content: space-between; padding: 10px 2px; }
+        .total b { font-size: 24px; }
+        .total span { font-size: 12.5px; color: var(--dark-gold); font-weight: 700; }
+        .line { display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid #f2e8d6; padding: 10px 2px; font-size: 13.5px; }
+        .line:first-child { border-top: 0; }
+        .line .who { font-weight: 800; }
+        .line .num { font-weight: 800; color: var(--dark-gold); white-space: nowrap; }
+        .line .small { font-size: 11.5px; color: #a08a5f; font-weight: 600; }
+        .rate { display: flex; justify-content: space-between; border-top: 1px solid #f2e8d6; padding: 8px 2px; font-size: 13px; }
+        .rate:first-child { border-top: 0; }
+        .empty { font-size: 13px; color: #a08a5f; padding: 12px 2px; text-align: center; }
+        .note { font-size: 11.5px; color: #a08a5f; margin: 8px 2px 0; line-height: 1.5; }
+    </style>
+    <link rel="stylesheet" href="wasl-dark.css?v=8">
+</head>
+<body>
+    <div class="app-shell">
+        <div class="top-row">
+            <button type="button" class="pill" id="back">← رجوع</button>
+            <button type="button" class="pill" id="lang-btn">English</button>
+        </div>
+        <h1 id="title"></h1>
+        <p class="sub" id="sub"></p>
+
+        <div class="card" id="range-card">
+            <div class="row">
+                <div>
+                    <label class="fld" id="lbl-from"></label>
+                    <input type="date" id="f-from">
+                </div>
+                <div>
+                    <label class="fld" id="lbl-to"></label>
+                    <input type="date" id="f-to">
+                </div>
+            </div>
+            <div class="row" id="teacher-row">
+                <div>
+                    <label class="fld" id="lbl-teacher"></label>
+                    <select id="f-teacher"></select>
+                </div>
+            </div>
+            <div class="row">
+                <button type="button" class="btn" id="f-show"></button>
+            </div>
+        </div>
+
+        <p class="msg" id="msg"></p>
+
+        <div class="card">
+            <h3 id="total-title"></h3>
+            <div class="total"><b id="total-amount">0</b><span id="total-sub"></span></div>
+            <div id="lines"></div>
+            <p class="note" id="rules"></p>
+        </div>
+
+        <div class="card" id="rates-card">
+            <h3 id="rates-title"></h3>
+            <div class="row">
+                <div>
+                    <label class="fld" id="lbl-rate-teacher"></label>
+                    <select id="r-teacher"></select>
+                </div>
+            </div>
+            <div class="row">
+                <div>
+                    <label class="fld" id="lbl-rate"></label>
+                    <input type="text" id="r-rate" inputmode="decimal" placeholder="100">
+                </div>
+                <div>
+                    <label class="fld" id="lbl-rate-from"></label>
+                    <input type="date" id="r-from">
+                </div>
+            </div>
+            <div class="row">
+                <button type="button" class="btn" id="r-save"></button>
+            </div>
+            <div id="rates"></div>
+        </div>
+
+        <button type="button" class="pill" id="back-list" style="width:100%;padding:12px">⬅️ رجوع للقائمة</button>
+    </div>
+
+    <script src="wasl-lang.js"></script>
+    <script src="wasl-nav.js?v=7"></script>
+    <script src="wasl-session.js?v=2"></script>
+    <script src="wasl-token.js?v=2"></script>
+    <script src="wasl-config.js"></script>
+    <script>
+    (function () {
+        var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
+        var OK = { admin: 1, support: 1, teacher: 1 };
+        if (!role || !OK[role.role]) { location.replace('hub.html'); return; }
+        var CFG = window.WASL_CONFIG || {};
+        var isAdmin = role.role === 'admin' || role.role === 'support';
+
+        function L(en, ar) { return (window.WASL_LANG && WASL_LANG.get() === 'ar') ? ar : en; }
+        function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+        function two(n) { return (n < 10 ? '0' : '') + n; }
+        function dayKey(d) { return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
+        function money(n) { return (Math.round(Number(n || 0) * 100) / 100).toFixed(2); }
+        function post(body) {
+            return fetch(CFG.SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+                .then(function (r) { return r.json(); });
+        }
+        function setMsg(t, ok) {
+            var el = document.getElementById('msg');
+            el.textContent = t || '';
+            el.className = 'msg' + (t ? (ok ? ' ok' : ' err') : '');
+        }
+
+        var teachers = [];
+
+        function paintStatic() {
+            document.getElementById('title').textContent = L('Money', 'الفلوس');
+            document.getElementById('sub').textContent = isAdmin
+                ? L('What each teacher earned, and the rate behind it.', 'كل معلم كسب كام، والسعر اللي اتحسب بيه.')
+                : L('What I earned in a period.', 'أنا كسبت كام في فترة.');
+            document.getElementById('lbl-from').textContent = L('From', 'من');
+            document.getElementById('lbl-to').textContent = L('To', 'إلى');
+            document.getElementById('lbl-teacher').textContent = L('Teacher', 'المعلم');
+            document.getElementById('f-show').textContent = L('Show', 'اعرضي');
+            document.getElementById('total-title').textContent = L('The total', 'الإجمالي');
+            document.getElementById('rates-title').textContent = L('The hourly rate', 'سعر الساعة');
+            document.getElementById('lbl-rate-teacher').textContent = L('Teacher', 'المعلم');
+            document.getElementById('lbl-rate').textContent = L('Rate per hour', 'سعر الساعة');
+            document.getElementById('lbl-rate-from').textContent = L('Takes effect on', 'يبدأ من');
+            document.getElementById('r-save').textContent = L('Save the rate', 'حفظ السعر');
+            document.getElementById('rules').textContent = L(
+                'A done lesson counts only once its report is saved. An absence counts. An apology does not. A trial never counts.',
+                'الحصة اللي تم بتتحسب لما التقرير يتسجل. الغياب بيتحسب. الاعتذار مش بيتحسب. الحصة التجريبية مش بتتحسب خالص.');
+            document.getElementById('back').textContent = L('← Back', '→ رجوع');
+            document.getElementById('back-list').textContent = L('⬅️ Back to the hub', '⬅️ رجوع للقائمة');
+            document.getElementById('lang-btn').textContent = L('العربية', 'English');
+            if (!isAdmin) {
+                document.getElementById('teacher-row').style.display = 'none';
+                document.getElementById('rates-card').style.display = 'none';
+            }
+        }
+
+        function fillTeachers(list, selectId, withAll) {
+            var el = document.getElementById(selectId);
+            if (!el) return;
+            var keep = el.value;
+            el.innerHTML = '';
+            if (withAll) {
+                var a = document.createElement('option');
+                a.value = '';
+                a.textContent = L('All teachers', 'كل المعلمين');
+                el.appendChild(a);
+            }
+            list.forEach(function (n) {
+                var o = document.createElement('option');
+                o.value = n; o.textContent = n;
+                if (n === keep) o.selected = true;
+                el.appendChild(o);
+            });
+        }
+
+        function renderEarnings(j) {
+            document.getElementById('total-amount').textContent = money(j.total.amount);
+            document.getElementById('total-sub').textContent = L(
+                j.total.paid + ' paid lessons · ' + j.total.paid_minutes + ' minutes',
+                j.total.paid + ' حصة مدفوعة · ' + j.total.paid_minutes + ' دقيقة');
+            var lines = (j.teachers || []).map(function (t) {
+                var bits = [];
+                if (t.done) bits.push(L('done ' + t.done, 'تم ' + t.done));
+                if (t.absent) bits.push(L('absent ' + t.absent, 'غياب ' + t.absent));
+                if (t.apologized) bits.push(L('apologized ' + t.apologized, 'اعتذر ' + t.apologized));
+                if (t.waiting) bits.push(L('not recorded ' + t.waiting, 'لم يُسجَّل ' + t.waiting));
+                if (t.unpaid_done) bits.push(L('done without a report ' + t.unpaid_done, 'تم بدون تقرير ' + t.unpaid_done));
+                if (t.trial) bits.push(L('trials ' + t.trial, 'تجريبية ' + t.trial));
+                if (t.no_rate) bits.push(L('no rate set ' + t.no_rate, 'مفيش سعر ' + t.no_rate));
+                return '<div class="line"><div><div class="who">' + esc(t.teacher) + '</div><div class="small">'
+                    + esc(bits.join(' · ')) + '</div></div><div class="num">' + money(t.amount) + '</div></div>';
+            }).join('');
+            document.getElementById('lines').innerHTML = lines || '<div class="empty">' + L('Nothing in that period.', 'مفيش حاجة في الفترة دي.') + '</div>';
+        }
+
+        function renderRates(rates) {
+            var box = document.getElementById('rates');
+            if (!rates || !rates.length) {
+                box.innerHTML = '<div class="empty">' + L('No rate set yet.', 'مفيش أسعار لسه.') + '</div>';
+                return;
+            }
+            box.innerHTML = rates.slice().sort(function (a, b) { return String(b.from_date).localeCompare(String(a.from_date)); })
+                .map(function (r) {
+                    return '<div class="rate"><span>' + esc(r.teacher) + ' · ' + esc(r.from_date) + '</span><b>' + money(r.rate) + '</b></div>';
+                }).join('');
+        }
+
+        function loadEarnings() {
+            var from = document.getElementById('f-from').value;
+            var to = document.getElementById('f-to').value;
+            var body = { action: 'earnings', from: from, to: to };
+            if (isAdmin) body.teacher = document.getElementById('f-teacher').value;
+            post(body)
+                .then(function (j) {
+                    if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                    renderEarnings(j);
+                    if (isAdmin && j.rates) renderRates(j.rates);
+                    setMsg(L('From ' + j.from + ' to ' + j.to, 'من ' + j.from + ' لإلى ' + j.to), true);
+                })
+                .catch(function () { setMsg(L('Could not load, try again.', 'مش قادرة أحمّل، جرّبي تاني.'), false); });
+        }
+
+        document.getElementById('f-show').addEventListener('click', loadEarnings);
+
+        if (isAdmin) {
+            document.getElementById('r-save').addEventListener('click', function () {
+                var b = this;
+                var body = {
+                    action: 'rateSet',
+                    teacher: document.getElementById('r-teacher').value,
+                    rate: document.getElementById('r-rate').value,
+                    from_date: document.getElementById('r-from').value
+                };
+                if (!body.teacher) { setMsg(L('Pick the teacher.', 'اختاري المعلم.'), false); return; }
+                if (!body.from_date) { setMsg(L('Pick the date the rate starts.', 'اختاري التاريخ اللي السعر يبدأ منه.'), false); return; }
+                b.disabled = true;
+                post(body)
+                    .then(function (j) {
+                        if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                        renderRates(j.rates);
+                        setMsg(L('Rate saved.', 'السعر اتحفظ.'), true);
+                        loadEarnings();
+                    })
+                    .catch(function () { setMsg(L('Could not save, try again.', 'مش قادرة أحفظ، جرّبي تاني.'), false); })
+                    .then(function () { b.disabled = false; });
+            });
+        }
+
+        document.getElementById('back').addEventListener('click', function () { if (history.length > 1) history.back(); else location.href = 'hub.html'; });
+        document.getElementById('back-list').addEventListener('click', function () { location.href = 'hub.html'; });
+        document.getElementById('lang-btn').addEventListener('click', function () { if (window.WASL_LANG) WASL_LANG.toggle(); paintStatic(); });
+
+        paintStatic();
+        var t = new Date();
+        document.getElementById('f-from').value = dayKey(new Date(t.getFullYear(), t.getMonth(), 1));
+        document.getElementById('f-to').value = dayKey(new Date(t.getFullYear(), t.getMonth() + 1, 0));
+        document.getElementById('r-from').value = dayKey(t);
+
+        if (isAdmin) {
+            post({ action: 'teacherPeople' })
+                .then(function (j) {
+                    teachers = ((j && j.people) || []).map(function (p) { return p.name; });
+                    fillTeachers(teachers, 'f-teacher', true);
+                    fillTeachers(teachers, 'r-teacher', false);
+                })
+                .catch(function () {});
+            post({ action: 'rateList' })
+                .then(function (j) { if (j && j.ok) renderRates(j.rates); })
+                .catch(function () {});
+        }
+        loadEarnings();
+    })();
+    </script>
+</body>
+</html>

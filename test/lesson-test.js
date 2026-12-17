@@ -328,6 +328,58 @@ function fixture() {
     ok('an absent trial adds nothing to the money', afterAbsent.paid === 1 && afterAbsent.paid_minutes === 60, JSON.stringify(afterAbsent));
   }
 
+  /* money: rates that take effect on a date, and who may see what */
+  {
+    const { ctx: ctx6 } = fixture();
+    const A = { __role: 'admin' };
+    const T = { __role: 'teacher', name: 'Menna Nour' };
+
+    ctx6.rateSet(Object.assign({ __role: 'admin' }, { teacher: 'Menna Nour', rate: 100, from_date: '2026-01-01' }));
+    ctx6.rateSet(Object.assign({ __role: 'admin' }, { teacher: 'Menna Nour', rate: 150, from_date: '2026-12-01' }));
+    ok('support cannot set a rate', err(() => ctx6.rateSet({ __role: 'support', teacher: 'Menna Nour', rate: 1, from_date: '2026-12-01' })) === 'not-admin');
+    ok('a teacher cannot set a rate', err(() => ctx6.rateSet(Object.assign({}, T, { rate: 1, from_date: '2026-12-01' }))) === 'not-admin');
+    ok('setting the same date again replaces the rate',
+       ctx6.rateList(A).rates.filter(r => r.from_date === '2026-12-01').length === 1);
+
+    const add = (date, time, status, trial, withReport) => {
+      const r = ctx6.lessonAdd(Object.assign({ __role: 'admin' }, { date: date, time: time, length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh', trial: !!trial }));
+      if (status) ctx6.lessonMark(Object.assign({}, T, { lesson_id: r.lesson_id, status: status }));
+      if (withReport) ctx6.saveReport(Object.assign({}, T, { kind: 'daily', date: date, teacher: 'Menna Nour', student: 'Haroun Alqirsh', report: 'a real report', lesson_id: r.lesson_id }));
+      return r;
+    };
+    add('2026-11-10', '10:00', 'absent', false, false);          /* 100/h, absence pays */
+    add('2026-11-11', '10:00', 'done', false, false);            /* 100/h, no report, pays nothing */
+    add('2026-12-02', '10:00', 'done', false, true);             /* 150/h, done with a report */
+    add('2026-12-03', '10:00', 'apologized', false, false);      /* never pays */
+    add('2026-12-04', '10:00', '', false, false);                /* not recorded */
+    add('2026-12-05', '10:00', 'done', true, true);              /* a trial never pays */
+
+    const nov = ctx6.earnings(Object.assign({ __role: 'admin' }, { from: '2026-11-01', to: '2026-11-30' }));
+    ok('the November rate is the one in force then', nov.total.amount === 100 && nov.total.paid === 1, JSON.stringify(nov.total));
+    const dec = ctx6.earnings(Object.assign({ __role: 'admin' }, { from: '2026-12-01', to: '2026-12-31' }));
+    ok('the December rate is the new one', dec.total.amount === 150 && dec.total.paid === 1, JSON.stringify(dec.total));
+    const both = ctx6.earnings(Object.assign({ __role: 'admin' }, { from: '2026-11-01', to: '2026-12-31' }));
+    ok('an old month keeps the rate it had', both.total.amount === 250, JSON.stringify(both.total));
+    ok('an apology, a trial and an unrecorded lesson pay nothing',
+       both.teachers[0].apologized === 1 && both.teachers[0].trial === 1 && both.teachers[0].waiting === 1, JSON.stringify(both.teachers[0]));
+    ok('a done lesson without a report pays nothing', both.teachers[0].unpaid_done === 1);
+
+    const mine = ctx6.earnings(Object.assign({}, T, { from: '2026-11-01', to: '2026-12-31' }));
+    ok('a teacher sees his own earnings only', mine.teachers.length === 1 && mine.total.amount === 250);
+    ok('supervision cannot see the money',
+       err(() => ctx6.earnings({ __role: 'supervision', from: '2026-11-01', to: '2026-12-31' })) === 'not-admin');
+
+    /* supervision sees the lesson, never the status */
+    const sup = ctx6.lessonList({ __role: 'supervision' }).lessons;
+    ok('supervision gets the lessons', sup.length > 0);
+    ok('supervision never gets a status', sup.every(l => l.status === undefined && l.has_report === undefined && l.marked_by === undefined));
+    ok('supervision cannot ask for the money total',
+       err(() => ctx6.lessonSummary({ __role: 'supervision' })) === 'not-admin');
+    const stud = ctx6.lessonList({ __role: 'student', name: 'Haroun Alqirsh' }).lessons;
+    ok('a student gets his lessons without a status', stud.length > 0 && stud.every(l => l.status === undefined));
+    ok('a teacher still gets the status of his own', ctx6.lessonList(T).lessons.every(l => 'status' in l));
+  }
+
   /* stopping a schedule stops new lessons */
   const before = ctx.generateLessons(admin).created;
   ctx.scheduleStop({ __role: 'admin', schedule_id: sch.schedule_id });

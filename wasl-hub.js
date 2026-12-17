@@ -103,6 +103,31 @@
             menu.appendChild(sch);
         }
 
+        /* the lessons list for supervision, and the money screen for the office */
+        if (role.role === 'supervision' || role.role === 'admin' || role.role === 'support') {
+            var les = document.createElement('a');
+            les.className = 'menu-btn';
+            les.href = 'supervision.html';
+            les.textContent = L('The lessons', 'الدروس');
+            menu.appendChild(les);
+        }
+        if (role.role === 'admin' || role.role === 'support' || role.role === 'teacher') {
+            var cash = document.createElement('a');
+            cash.className = 'menu-btn';
+            cash.href = 'money.html';
+            cash.textContent = L('Money', 'الفلوس');
+            menu.appendChild(cash);
+        }
+
+        /* a teacher's own log of every lesson and how it went */
+        if (role.role === 'teacher') {
+            var log = document.createElement('a');
+            log.className = 'menu-btn';
+            log.href = 'teacher-log.html';
+            log.textContent = L('My lessons', 'سجلي');
+            menu.appendChild(log);
+        }
+
         /* the settings page sits with the administration entries, and only an
            administration session ever sees it */
         if (role.role === 'admin') {
@@ -177,7 +202,7 @@
             when.textContent = prettyTime(les.time) + ' · ' + les.length + ' ' + L('min', 'دقيقة');
             card.appendChild(when);
 
-            if (les.trial) {
+            if (les.trial && role.role !== 'student') {
                 var tag = document.createElement('div');
                 tag.className = 'trial-tag';
                 tag.textContent = L('Trial lesson, not paid', 'حصة تجريبية، مش بتتحسب');
@@ -189,10 +214,13 @@
             who2.textContent = role.role === 'student' ? les.teacher : les.student;
             card.appendChild(who2);
 
-            var st = document.createElement('div');
-            st.className = 'state ' + (les.status || '');
-            st.textContent = statusWord(les.status);
-            card.appendChild(st);
+            /* a student sees the lesson, never how it went */
+            if (role.role !== 'student') {
+                var st = document.createElement('div');
+                st.className = 'state ' + (les.status || '');
+                st.textContent = statusWord(les.status);
+                card.appendChild(st);
+            }
 
             if (role.role === 'teacher' && !les.status) {
                 var acts = document.createElement('div');
@@ -219,6 +247,40 @@
         });
     }
 
+    /* a student's schedule: the lessons ahead of him, with their times, nothing else */
+    function paintSchedule() {
+        if (role.role !== 'student' || !todayBox || !todayLessons) return;
+        var today = dayKey(new Date());
+        var ahead = todayLessons.filter(function (x) { return x.date > today; }).slice(0, 20);
+        var box = document.createElement('div');
+        box.className = 'today';
+        var h = document.createElement('h2');
+        h.textContent = L('My schedule', 'جدولي');
+        box.appendChild(h);
+        if (!ahead.length) {
+            var e = document.createElement('div');
+            e.className = 'empty';
+            e.textContent = L('Nothing booked yet.', 'مفيش مواعيد لسه.');
+            box.appendChild(e);
+        } else {
+            ahead.forEach(function (x) {
+                var row = document.createElement('div');
+                row.className = 'lesson-card';
+                var when = document.createElement('div');
+                when.className = 'when';
+                when.textContent = prettyDate(x.date) + ' · ' + prettyTime(x.time) + ' · ' + x.length + ' ' + L('min', 'دقيقة');
+                row.appendChild(when);
+                var who2 = document.createElement('div');
+                who2.className = 'who2';
+                who2.textContent = x.teacher;
+                row.appendChild(who2);
+                box.appendChild(row);
+            });
+        }
+        var menu = document.getElementById('hub-menu');
+        if (menu && menu.parentNode) menu.parentNode.insertBefore(box, menu.nextSibling);
+    }
+
     function mark(les, status) {
         var word = statusWord(status);
         var q = L('Mark the lesson with ' + les.student + ' at ' + prettyTime(les.time) + ' as "' + word + '"? This cannot be changed.',
@@ -235,11 +297,12 @@
         if (!todayBox || isStaffRole) return;
         var t = new Date();
         var from = dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() - 1));
-        var to = dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() + 14));
+        var to = dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() + (role.role === 'student' ? 60 : 14)));
         post({ action: 'lessonList', from: from, to: to }).then(function (j) {
             if (!j || !j.ok) return;
             todayLessons = j.lessons || [];
             paintToday();
+            paintSchedule();
         })['catch'](function () {});
     }
 
