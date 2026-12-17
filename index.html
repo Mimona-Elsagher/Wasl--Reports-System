@@ -213,7 +213,7 @@
             border: 1px solid #e2d6bd;
             border-radius: 12px;
             background: #fffdf8;
-            max-height: 180px;   /* about four rows, then it scrolls inside */
+            max-height: 220px;   /* about five rows, then it scrolls inside */
             overflow-y: auto;
             -webkit-overflow-scrolling: touch;
             overscroll-behavior: contain;
@@ -564,7 +564,24 @@
                 box.appendChild(b);
             });
             box.classList.add('open');
+            box.scrollTop = 0;
+            fitList();
         }
+        /* the open list never runs under the phone keyboard and never grows the dialog */
+        function fitList() {
+            var box = suggestBox();
+            if (!box || box.className.indexOf('open') < 0) return;
+            var view = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
+            var top = box.getBoundingClientRect().top;
+            var room = view - top - 16;
+            var cap = Math.min(220, Math.max(88, room));
+            box.style.maxHeight = Math.round(cap) + 'px';
+        }
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', fitList);
+            window.visualViewport.addEventListener('scroll', fitList);
+        }
+        window.addEventListener('resize', fitList);
         /* keeps the field and the list above the phone keyboard */
         function keepInView() {
             setTimeout(function () {
