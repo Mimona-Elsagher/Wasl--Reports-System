@@ -1842,6 +1842,16 @@
       body.innerHTML = '<p class="wr-msg">' + msg + '</p>';
       return;
     }
+    /* newest first, everywhere: newest date on top, then the newest saved of that date */
+    savedList.sort(function (a, b) {
+      var da = String(a.date || ''), db = String(b.date || '');
+      if (da !== db) {
+        if (!da) return 1;
+        if (!db) return -1;
+        return da < db ? 1 : -1;
+      }
+      return (b.row || 0) - (a.row || 0);
+    });
     var html = '<p class="wr-count">' + matchCount(savedList.length) + '</p>';
     for (var i = 0; i < savedList.length; i++) {
       var it = savedList[i];

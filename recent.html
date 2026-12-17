@@ -140,7 +140,11 @@
         /* keep the two days only, newest added first */
         function apply(list) {
             rows = (list || []).filter(function (r) { return want[r.date]; });
-            rows.sort(function (a, b) { return (b.row || 0) - (a.row || 0); });
+            rows.sort(function (a, b) {
+                var da = String(a.date || ''), db = String(b.date || '');
+                if (da !== db) return da < db ? 1 : -1;
+                return (b.row || 0) - (a.row || 0);
+            });
             render();
         }
 
