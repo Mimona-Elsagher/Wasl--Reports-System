@@ -56,25 +56,41 @@
             r.textContent = L('Recent reports', 'التقارير الأخيرة');
             menu.appendChild(r);
 
-            var s1 = document.createElement('a');
-            s1.className = 'menu-btn';
-            s1.href = 'names.html?kind=students';
-            s1.textContent = L('Students', 'الطلاب');
-            menu.appendChild(s1);
+            /* one door to every list of people */
+            var users = document.createElement('button');
+            users.type = 'button';
+            users.className = 'menu-btn hub-users';
+            users.id = 'hub-users';
+            users.innerHTML = '<span>' + L('Users', 'المستخدمين') + '</span><span class="hub-users-caret">\u25BE</span>';
+            menu.appendChild(users);
 
-            var t1 = document.createElement('a');
-            t1.className = 'menu-btn';
-            t1.href = 'names.html?kind=teachers';
-            t1.textContent = L('Teachers', 'المعلمون');
-            menu.appendChild(t1);
-        }
-        /* administration only: who can sign in */
-        if (role.role === 'admin') {
-            var tm = document.createElement('a');
-            tm.className = 'menu-btn';
-            tm.href = 'team.html';
-            tm.textContent = L('Team', 'الفريق');
-            menu.appendChild(tm);
+            var sub = document.createElement('div');
+            sub.id = 'hub-users-sub';
+            sub.className = 'hub-users-sub';
+            var items = [
+                { en: 'Students', ar: 'الطلاب', href: 'names.html?kind=students' },
+                { en: 'Teachers', ar: 'المعلمون', href: 'names.html?kind=teachers' },
+                { en: 'Technical Support', ar: 'الدعم الفني', href: 'team.html?role=support' },
+                { en: 'Supervision', ar: 'الإشراف', href: 'team.html?role=supervision' }
+            ];
+            /* the administration list belongs to administration alone */
+            if (role.role === 'admin') {
+                items.push({ en: 'Administration', ar: 'الإدارة', href: 'team.html?role=admin' });
+            }
+            items.forEach(function (it) {
+                var a = document.createElement('a');
+                a.className = 'hub-sub-btn';
+                a.href = it.href;
+                a.textContent = L(it.en, it.ar);
+                sub.appendChild(a);
+            });
+            menu.appendChild(sub);
+            users.addEventListener('click', function () {
+                var open = sub.classList.toggle('open');
+                users.classList.toggle('open', open);
+                var c = users.querySelector('.hub-users-caret');
+                if (c) c.textContent = open ? '\u25B4' : '\u25BE';
+            });
         }
     }
 

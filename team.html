@@ -132,7 +132,13 @@
     <script>
     (function () {
         var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
-        if (!role || role.role !== 'admin') { location.replace('hub.html'); return; }
+        var STAFF = { admin: 1, support: 1, supervision: 1 };
+        if (!role || !STAFF[role.role]) { location.replace('hub.html'); return; }
+        var isAdmin = role.role === 'admin';
+        /* the list can open on one role: team.html?role=support */
+        var qs = new URLSearchParams(location.search);
+        var onlyRole = String(qs.get('role') || '').toLowerCase();
+        if (!STAFF[onlyRole] || (!isAdmin && onlyRole === 'admin')) onlyRole = '';
         var CFG = window.WASL_CONFIG || {};
 
         function L(en, ar) { return (window.WASL_LANG && WASL_LANG.get() === 'ar') ? ar : en; }
@@ -151,7 +157,7 @@
             document.getElementById('add-title').textContent = L('Add a person', 'إضافة شخص');
             document.getElementById('new-name').placeholder = L('Name', 'الاسم');
             var hint = document.getElementById('pass-hint');
-            if (hint) hint.textContent = L('Passwords do not change here: everyone in a role still signs in with that role's one password, and picks their name.', 'كلمات السر مش بتتغير من هنا: كل واحد في الدور بيدخل بكلمة سر الدور الواحدة، وبيختار اسمه.');
+            if (hint) hint.textContent = L('Passwords do not change here: everyone in a role signs in with the one password for that role, and picks their name.', 'كلمات السر مش بتتغير من هنا: كل واحد في الدور بيدخل بكلمة سر الدور الواحدة، وبيختار اسمه.');
             document.getElementById('back-list').textContent = L('⬅️ Back to list', '⬅️ رجوع للقائمة');
             var sel = document.getElementById('new-role');
             for (var i = 0; i < sel.options.length; i++) {
@@ -160,6 +166,16 @@
             }
         }
         paintStatic();
+        if (!isAdmin) {
+            var card = document.getElementById('add-title');
+            if (card && card.parentNode) card.parentNode.style.display = 'none';
+        }
+        if (onlyRole) {
+            document.getElementById('title').textContent = roleLabel(onlyRole);
+            document.getElementById('sub').textContent = isAdmin
+                ? L('Who can sign in, and with what.', 'مين يقدر يدخل، وبأي كلمة سر.')
+                : L('The names in this role.', 'الأسماء في الدور ده.');
+        }
 
         function setMsg(text, ok) {
             var el = document.getElementById('msg');
@@ -195,7 +211,9 @@
                 return;
             }
             var html = '';
-            ['admin', 'support', 'supervision'].forEach(function (r) {
+            var groups = onlyRole ? [onlyRole] : ['admin', 'support', 'supervision'];
+            if (!isAdmin) groups = groups.filter(function (r) { return r !== 'admin'; });
+            groups.forEach(function (r) {
                 var rows = staff.filter(function (x) { return x.role === r; });
                 if (!rows.length) return;
                 html += '<div class="card"><h3>' + esc(roleLabel(r)) + '</h3>';
@@ -203,13 +221,17 @@
                     html += '<div class="member' + (x.active ? '' : ' off') + '">'
                         + '<div class="who"><div class="nm">' + esc(x.name) + '</div>'
                         + '<div class="st">' + (x.active ? L('active', 'مفعّل') : L('switched off', 'موقوف')) + '</div></div>'
-                        + '<button type="button" class="mini" data-edit="' + x.row + '">' + L('Edit', 'تعديل') + '</button>'
-                        + '<button type="button" class="mini" data-toggle="' + x.row + '">' + (x.active ? L('Off', 'إيقاف') : L('On', 'تشغيل')) + '</button>'
+                        + (isAdmin
+                            ? '<button type="button" class="mini" data-edit="' + x.row + '">' + L('Edit', 'تعديل') + '</button>'
+                              + '<button type="button" class="mini" data-toggle="' + x.row + '">' + (x.active ? L('Off', 'إيقاف') : L('On', 'تشغيل')) + '</button>'
+                            : '')
                         + '</div>'
-                        + '<div class="edit" id="edit-' + x.row + '" style="display:none">'
-                        + '<div class="row"><input type="text" id="nm-' + x.row + '" value="' + esc(x.name) + '"></div>'
-                        + '<div class="row"><button type="button" class="btn" data-save="' + x.row + '">' + L('Save', 'حفظ') + '</button></div>'
-                        + '</div>';
+                        + (isAdmin
+                            ? '<div class="edit" id="edit-' + x.row + '" style="display:none">'
+                              + '<div class="row"><input type="text" id="nm-' + x.row + '" value="' + esc(x.name) + '"></div>'
+                              + '<div class="row"><button type="button" class="btn" data-save="' + x.row + '">' + L('Save', 'حفظ') + '</button></div>'
+                              + '</div>'
+                            : '');
                 });
                 html += '</div>';
             });

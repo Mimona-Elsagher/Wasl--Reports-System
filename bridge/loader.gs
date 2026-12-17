@@ -12,9 +12,9 @@
  *      Version: New version > Deploy. The /exec URL does not change.
  */
 
-var LOADER_VERSION = 22;
+var LOADER_VERSION = 23;
 var REMOTE_URL = 'https://mimona-elsagher.github.io/Wasl--Reports-System/wasl-bridge.js';
-var CACHE_KEY = 'wasl_bridge_code_v9';
+var CACHE_KEY = 'wasl_bridge_code_v10';
 var CACHE_SECONDS = 300;
 
 function doGet(e) { return run_(false, e); }
@@ -139,7 +139,7 @@ function fallbackHandler_() {
   var HEADER = 'الاسم';
   var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة'];
   var ADDED_HEADER = 'وقت الإضافة';
-  var VERSION = 22;
+  var VERSION = 23;
 
   /* ---------------- three files instead of one ---------------- */
   /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -220,7 +220,14 @@ function fallbackHandler_() {
       if (action === 'recent') return json(recentAdditions(body));
       if (action === 'staffLogin') return json(staffLogin(body));
       if (action === 'staffSave') return json(staffSave(body));
-      if (action === 'staffList') { checkAdmin(body); return json({ ok: true, version: VERSION, staff: publicStaff() }); }
+      if (action === 'staffList') {
+        /* administration sees everybody; support and supervision see everyone but the
+           administration list, and can change nothing */
+        if (body.__role !== 'admin' && body.__role !== 'support' && body.__role !== 'supervision') checkAdmin(body);
+        var all = publicStaff();
+        if (body.__role !== 'admin') all = all.filter(function (x) { return x.role !== 'admin'; });
+        return json({ ok: true, version: VERSION, staff: all });
+      }
       if (action === 'add' || action === 'addName') return json(addName(body));
       return json({ ok: false, error: 'unknown action' });
     } catch (err) {

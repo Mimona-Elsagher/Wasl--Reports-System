@@ -162,6 +162,16 @@
             text-decoration: none;
             cursor: pointer;
         }
+        .hub-users { display: flex !important; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; }
+        .hub-users-caret { font-size: 13px; opacity: .8; }
+        .hub-users-sub { display: none; margin: -8px 0 12px; padding: 6px; border: 1px solid #efe4cf; border-radius: 16px; background: #fffdf8; }
+        .hub-users-sub.open { display: block; }
+        .hub-sub-btn { display: block; width: 100%; box-sizing: border-box; padding: 13px 14px; border-radius: 12px; text-align: center;
+            font-family: inherit; font-size: 14.5px; font-weight: 700; color: var(--dark-gold); text-decoration: none; border-bottom: 1px solid #f2e8d6; }
+        .hub-sub-btn:last-child { border-bottom: 0; }
+        .hub-sub-btn:active { background: #f7f2e8; }
+        html.wasl-dark .hub-users-sub { background: #241d15; border-color: #4a3d2a; }
+        html.wasl-dark .hub-sub-btn { color: #e9d9b6; border-bottom-color: #3a2f22; }
         .menu-btn:first-child {
             background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%);
             color: #fff;
@@ -195,7 +205,7 @@
     <script src="wasl-session.js?v=2"></script>
     <script src="wasl-token.js?v=1"></script>
     <script src="wasl-config.js"></script>
-    <script src="wasl-hub.js?v=4"></script>
+    <script src="wasl-hub.js?v=5"></script>
     <script src="wasl-bell.js?v=5"></script>
 </body>
 </html>
