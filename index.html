@@ -826,13 +826,15 @@
             if (pending === 'teacher') showSuggestions('teacher', f.value);
             else hideSuggestions();
         });
-        /* tapping anywhere else puts the list away */
-        document.addEventListener('click', function (e) {
+        /* tapping anywhere else puts the list away. It listens for the press, not
+           the click, so it always runs before the tap that opens the list. */
+        document.addEventListener('pointerdown', function (e) {
             var wrap = document.getElementById('role-pass-wrap');
             var box = suggestBox();
-            if (wrap && wrap.contains(e.target)) return;
-            if (box && box.contains(e.target)) return;
-            if (caret && caret.contains(e.target)) return;
+            var t = e.target;
+            if (wrap && wrap.contains(t)) return;
+            if (box && box.contains(t)) return;
+            if (caret && caret.contains(t)) return;
             hideSuggestions();
         }, true);
         document.getElementById('role-pass').addEventListener('keydown', function (e) {
