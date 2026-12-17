@@ -179,10 +179,10 @@
         function paintMode() {
             var sel = document.getElementById('new-role');
             if (sel) sel.value = mode;
-            /* a names page holds one role: there is nothing to pick, so the picker
-               is not drawn at all, for an admin session too */
+            /* every page here is one role's own list, so there is nothing to pick:
+               the role picker is not drawn at all, an admin session included */
             var selRow = sel && sel.parentNode;
-            if (selRow && selRow.className.indexOf('row') > -1) selRow.style.display = isNames(mode) ? 'none' : '';
+            if (selRow && selRow.className.indexOf('row') > -1) selRow.style.display = 'none';
             document.getElementById('title').textContent = roleLabel(mode);
             document.getElementById('sub').textContent = isNames(mode)
                 ? L('The names in this list.', 'الأسماء في القائمة دي.')
