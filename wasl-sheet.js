@@ -672,6 +672,7 @@
       + '.wr-item-top span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
       + '.wr-item-top .wr-date{font-weight:700;color:#8e733f;font-size:12.5px;white-space:nowrap}'
       + '.wr-item-sub{font-size:12px;color:#8e733f;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
+      + 'body.wasl-student .page-container{display:none !important}'
       + '.wr-msg{font-size:13px;color:#8e733f;line-height:1.9;text-align:center;padding:18px 4px}'
       + '.wr-count{font-size:12px;font-weight:700;color:#8e733f;margin:0 0 8px;text-align:end}'
       + '.wr-admin{display:flex;gap:8px;padding:0 16px 10px}'
@@ -1197,7 +1198,8 @@
   function bridgeFind(q) {
     if (!CFG.SCRIPT_URL) return Promise.reject(new Error('no-script'));
     return fetch(bridgeUrl('find', { kind: KIND, student: q.student, teacher: q.teacher, date: q.date,
-                                     exact: q.exact ? 'true' : '' }),
+                                     exactStudent: q.exactStudent ? 'true' : '',
+                                     exactTeacher: q.exactTeacher ? 'true' : '' }),
       { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('script ' + r.status); return r.json(); })
       .then(function (j) {
@@ -1319,8 +1321,12 @@
       var el = document.getElementById(id);
       if (el) el.addEventListener('change', function () { fillDateOptions(lastDailyList, true); runFind(); });
     });
+    /* no name filters for a student; a teacher keeps the student filter on the monthly page only */
     if (isSelfOnly()) {
-      ['wr-student', 'wr-teacher'].forEach(function (id) {
+      var hide = ['wr-teacher'];
+      if (ROLE.role === 'student') hide.push('wr-student');
+      else if (KIND !== 'monthly') hide.push('wr-student');
+      hide.forEach(function (id) {
         var el = document.getElementById(id);
         if (!el) return;
         var wrap = el.closest ? el.closest('.wasl-dd') : null;
@@ -1553,9 +1559,17 @@
     var pick = daily ? dailyPick() : null;
     var student = txt('wr-student');
     var teacher = txt('wr-teacher');
-    var exact = false;
-    if (ROLE.role === 'student') { student = roleName(); teacher = ''; exact = true; }
-    else if (ROLE.role === 'teacher') { teacher = roleName(); student = ''; exact = true; }
+    var exactStudent = false, exactTeacher = false;
+    if (ROLE.role === 'student') {
+      student = roleName();
+      teacher = '';
+      exactStudent = true;
+    } else if (ROLE.role === 'teacher') {
+      teacher = roleName();
+      exactTeacher = true;
+      /* the monthly page lets a teacher narrow by student; the daily page does not */
+      if (KIND !== 'monthly') student = '';
+    }
     var hasName = !!(student || teacher);
     var hasDate = daily ? !!(pick.year || pick.month || pick.day) : !!txt('wr-date');
     if (!hasName && (REQUIRE_NAME || !hasDate)) {
@@ -1568,7 +1582,8 @@
     bridgeFind({
       student: student,
       teacher: teacher,
-      exact: exact,
+      exactStudent: exactStudent,
+      exactTeacher: exactTeacher,
       date: daily ? (pick.year || '') : txt('wr-date')
     })
       .then(function (list) {
@@ -1924,6 +1939,7 @@
     watchSavedLanguage();
     watchReset();
     markSpreadPages();
+    if (ROLE.role === 'student') document.body.classList.add('wasl-student');
     loadAll();
     /* a student has nothing to write: their reports are the first screen */
     if (ROLE.role === 'student') {
