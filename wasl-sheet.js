@@ -1324,19 +1324,7 @@
       var el = document.getElementById(id);
       if (el) el.addEventListener('change', function () { fillDateOptions(lastDailyList, true); runFind(); });
     });
-    /* no name filters for a student; a teacher keeps only the student filter */
-    if (isSelfOnly()) {
-      var studentEl = document.getElementById('wr-student');
-      var teacherEl = document.getElementById('wr-teacher');
-      var namesBox = document.querySelector('#wasl-reports-card .wr-names');
-      if (ROLE.role === 'student') {
-        if (namesBox) namesBox.style.display = 'none';
-      } else if (teacherEl) {
-        var tw = teacherEl.closest ? teacherEl.closest('.wasl-dd') : null;
-        (tw || teacherEl).style.display = 'none';
-        if (namesBox) namesBox.style.gridTemplateColumns = '1fr';
-      }
-    }
+    applyRoleFilters();
     var allBtn = document.getElementById('wr-all');
     var multiBtn = document.getElementById('wr-multi');
     if (!canUseAdminViews()) {
@@ -1350,6 +1338,22 @@
     refreshSavedLabels();
   }
 
+  /* no name filters for a student; a teacher keeps only the student filter */
+  function applyRoleFilters() {
+    if (!isSelfOnly()) return;
+    var namesBox = document.querySelector('#wasl-reports-card .wr-names');
+    if (ROLE.role === 'student') {
+      if (namesBox) namesBox.style.display = 'none';
+      return;
+    }
+    var teacherEl = document.getElementById('wr-teacher');
+    if (teacherEl) {
+      var tw = teacherEl.closest ? teacherEl.closest('.wasl-dd') : null;
+      (tw || teacherEl).style.display = 'none';
+    }
+    if (namesBox) namesBox.style.gridTemplateColumns = '1fr';
+  }
+
   function openSaved() {
     buildSavedDialog();
     var ov = document.getElementById('wasl-reports-overlay');
@@ -1361,6 +1365,7 @@
       var ti = document.getElementById('wr-teacher');
       if (si) attachSelect(si, state.student || [], null, 'wr-dd', 200);
       if (ti) attachSelect(ti, state.teacher || [], null, 'wr-dd', 200);
+      applyRoleFilters();
     });
   }
 
@@ -1559,6 +1564,7 @@
     if (!body) return;
     multiActive = false;
     countPrefix = null;
+    applyRoleFilters();
     var daily = KIND === 'daily';
     var pick = daily ? dailyPick() : null;
     var student = txt('wr-student');
