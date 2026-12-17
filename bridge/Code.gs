@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 24;
+var VERSION = 25;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -127,7 +127,7 @@ function addName(body) {
   if (!kind) throw new Error('missing kind');
   var name = cleanName(body.name);
   if (!name) throw new Error('missing name');
-  checkStaff(body);
+  requireNameEditor(body);
   if (name.length > 120) name = name.slice(0, 120);
 
   var sh = tab(kind);
@@ -396,6 +396,15 @@ function requireToken(body, p) {
   return who;
 }
 
+/* adding or removing a student or teacher name is a staff job */
+function requireNameEditor(body) {
+  var r = String((body && body.__role) || '');
+  if (r === 'admin' || r === 'support' || r === 'supervision') return r;
+  var who = staffByPass(body && body.pass);
+  if (!who) throw new Error('not-admin');
+  return who.role;
+}
+
 /* the shared password still works for a role that has no named staff yet, so
    nothing locks anybody out during the switch */
 function checkStaff(body) {
@@ -537,7 +546,7 @@ function deleteName(body) {
   if (!kind) throw new Error('missing kind');
   var name = cleanName(body.name);
   if (!name) throw new Error('missing name');
-  checkStaff(body);
+  requireNameEditor(body);
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
