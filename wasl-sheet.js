@@ -802,8 +802,11 @@
       if (!host) return;
       var n = (state[kind] || []).length;
       var label = kind === 'student' ? T('قائمة الطلاب', 'Students list') : T('قائمة المعلمين', 'Teachers list');
+      var counted = isAr()
+        ? (n === 1 ? 'اسم واحد' : n + ' أسماء')
+        : (n + (n === 1 ? ' name' : ' names'));
       host.innerHTML = '<p class="wasl-note">' + (n
-        ? label + ': ' + n + T(' اسم', n === 1 ? ' name' : ' names')
+        ? label + ': ' + counted
         : T('مفيش أسماء في القائمة لسه.', 'No names on the list yet.')) + '</p>';
     });
   }
