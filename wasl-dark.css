@@ -216,3 +216,15 @@ html.wasl-dark .wasl-dd-panel { background: #262119 !important; border-color: #4
 
 /* the dark-mode icon stays on the left side of the header in Arabic too */
 html[dir="rtl"] .top-row { flex-direction: row-reverse; }
+
+/* names pages: the bottom back button and the number chips */
+html.wasl-dark .back-list {
+    background: #2a241c !important;
+    border-color: #4a3d2a !important;
+    color: #f2e9d8 !important;
+}
+html.wasl-dark .item .num {
+    background: #2a241c !important;
+    border-color: #4a3d2a !important;
+    color: #e7d8bd !important;
+}
