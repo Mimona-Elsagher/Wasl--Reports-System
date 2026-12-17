@@ -302,18 +302,34 @@
       T('هيتشال "' + name + '" من ' + listName + ' في الشيت. التقارير المحفوظة مش هتتأثر.',
         '"' + name + '" will be removed from the ' + who + ' list in the sheet. Saved reports are not touched.'),
       T('حذف', 'Delete'), T('إلغاء', 'Cancel'),
+      function () {
+        if (isAdmin()) { doDeleteName(kind, name, rolePass()); return; }
+        askNameDeletePassword(kind, name);
+      }, { password: false });
+  }
+
+  /* staff keep the trash on a name, but it opens only with the separate delete password */
+  function askNameDeletePassword(kind, name) {
+    confirmSheet(T('كلمة سر حذف الأسماء', 'Delete password'),
+      T('حذف اسم من القائمة محتاج كلمة سر الحذف المنفصلة.', 'Deleting a name from the list needs the separate delete password.'),
+      T('حذف', 'Delete'), T('إلغاء', 'Cancel'),
       function (pass) {
-        bridgeDeleteName(kind, name, canManageNames() ? rolePass() : pass)
-          .then(function () {
-            toast(T('اتشال الاسم ✅', 'Name deleted ✅'));
-            closeDropdownIfOpen();
-            loadAll();
-            renderCard();
-          })
-          .catch(function (err) {
-            deleteError(err, T('ماتشالش، الاسم لسه موجود', 'Did not delete, the name is still there'));
-          });
-      }, { password: !canManageNames() });
+        if (!pass) { toast(T('محتاجة كلمة السر', 'The password is needed')); return; }
+        doDeleteName(kind, name, pass);
+      }, { password: true });
+  }
+
+  function doDeleteName(kind, name, pass) {
+    bridgeDeleteName(kind, name, pass)
+      .then(function () {
+        toast(T('اتشال الاسم ✅', 'Name deleted ✅'));
+        closeDropdownIfOpen();
+        loadAll();
+        renderCard();
+      })
+      .catch(function (err) {
+        deleteError(err, T('ماتشالش، الاسم لسه موجود', 'Did not delete, the name is still there'));
+      });
   }
 
   function closeDropdownIfOpen() {

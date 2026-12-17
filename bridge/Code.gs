@@ -16,7 +16,7 @@ var SHEET_ID = '1IzDsDzX43tLz3dqsP8jl1cmuNWedZ6juCsKnWTZcUoU';
 var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'Monthly' };
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير'];
-var VERSION = 8;
+var VERSION = 9;
 
 function doGet(e) {
   var p = (e && e.parameter) || {};
@@ -202,7 +202,7 @@ function deleteName(body) {
   if (!kind) throw new Error('missing kind');
   var name = cleanName(body.name);
   if (!name) throw new Error('missing name');
-  checkStaff(body);
+  checkDelete(body);
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
