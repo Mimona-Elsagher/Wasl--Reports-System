@@ -12,6 +12,18 @@
     var row = document.querySelector('.top-row');
     if (!row) return;
 
+    /* when this role last opened the bell; the red count is what came after it */
+    var SEEN_KEY = 'wasl_bell_seen_' + String(role.role);
+    var LIST_LIMIT = 50;
+
+    function seenStamp() {
+        try { return localStorage.getItem(SEEN_KEY) || ''; } catch (e) { return ''; }
+    }
+    function markSeen(stamp) {
+        if (!stamp) return;
+        try { localStorage.setItem(SEEN_KEY, stamp); } catch (e) {}
+    }
+
     function isAr() {
         return (window.WASL_LANG ? WASL_LANG.get() : 'en') === 'ar';
     }
@@ -22,7 +34,7 @@
     btn.type = 'button';
     btn.className = 'bell-pill';
     btn.id = 'hub-bell';
-    btn.innerHTML = '<span class="bell-ico">🔔</span><span class="bell-dot" hidden></span>';
+    btn.innerHTML = '<span class="bell-ico">🔔</span><span class="bell-count" id="bell-count" hidden></span>';
     btn.setAttribute('aria-label', L('Notifications', 'التنبيهات'));
     row.insertBefore(btn, row.firstChild);
 
@@ -96,6 +108,30 @@
             body: JSON.stringify(body)
         }).then(function (r) { return r.json(); });
     }
+
+    /* how many were added after the last time this role opened the bell */
+    var countEl = document.getElementById('bell-count');
+    function newestStamp(items) {
+        var best = '';
+        items.forEach(function (i) {
+            if (i.addedAt && i.addedAt > best) best = i.addedAt;
+        });
+        return best;
+    }
+    function paintCount(items) {
+        var seen = seenStamp();
+        var n = 0;
+        items.forEach(function (i) {
+            if (!i.addedAt) return;
+            if (!seen || i.addedAt > seen) n++;
+        });
+        if (!n) { countEl.hidden = true; countEl.textContent = ''; return; }
+        countEl.hidden = false;
+        countEl.textContent = n > 50 ? '50+' : String(n);
+    }
+    function refreshCount() {
+        load().then(function (data) { paintCount(data.items || []); }).catch(function () {});
+    }
     function getJSON(q) {
         var url = CFG.SCRIPT_URL + (CFG.SCRIPT_URL.indexOf('?') > -1 ? '&' : '?') + q + '&t=' + Date.now();
         return fetch(url, { cache: 'no-store' }).then(function (r) { return r.json(); });
@@ -123,12 +159,12 @@
                 if (a.date !== b.date) return a.date < b.date ? 1 : -1;
                 return b.row - a.row;
             });
-            return { items: items.slice(0, 30), timesKnown: false };
+            return { items: items.slice(0, LIST_LIMIT), timesKnown: false };
         });
     }
 
     function load() {
-        return post({ action: 'recent', pass: String(role.pass || ''), limit: 30 })
+        return post({ action: 'recent', pass: String(role.pass || ''), limit: LIST_LIMIT })
             .then(function (r) {
                 if (r && r.ok && r.items) {
                     return {
@@ -190,7 +226,13 @@
         document.body.classList.add('bell-open');
         listEl.innerHTML = '<p class="bell-empty">' + L('Loading…', 'بيتم التحميل…') + '</p>';
         footEl.hidden = true;
-        load().then(render).catch(function () {
+        load().then(function (data) {
+            render(data);
+            /* opening clears the count; the entries themselves stay in the list */
+            markSeen(newestStamp(data.items || []));
+            countEl.hidden = true;
+            countEl.textContent = '';
+        }).catch(function () {
             listEl.innerHTML = '<p class="bell-empty">' + L('Could not load the list.', 'مش قادر أجيب القائمة.') + '</p>';
         });
     }
@@ -205,6 +247,8 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !wrap.hidden) close(); });
 
     if (window.WASL_LANG) {
-        WASL_LANG.onChange(function () { paintLabels(); if (!wrap.hidden) open(); });
+        WASL_LANG.onChange(function () { paintLabels(); if (!wrap.hidden) open(); else refreshCount(); });
     }
+
+    refreshCount();
 })();
