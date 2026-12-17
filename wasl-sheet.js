@@ -519,7 +519,7 @@
       + '.app-shell{min-height:calc(100dvh - 24px)}'
       + '.app-inner{flex:1 1 auto}'
       + '#page-1,#page-2,#page-3,#page-4{flex:1 1 auto}'
-      + '.page-container.active{flex:1 1 auto}'
+      + '.page-container.active{flex:1 1 auto;display:flex;flex-direction:column}'
       + '#page-1 > *:last-child,#page-2 > *:last-child,#page-3 > *:last-child,#page-4 > *:last-child{margin-top:auto}'
       + '.page-scroll{flex:1 1 auto;display:flex;flex-direction:column}'
       + '.page-scroll > *:last-child{margin-top:auto}'
