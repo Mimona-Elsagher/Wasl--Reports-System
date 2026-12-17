@@ -249,9 +249,11 @@
 
   var lastAdjustAt = 0;
 
-  /* The panel always drops down from the field itself. When the field sits too
-     close to the bottom of what she can see (keyboard up), the page moves the
-     field up so the list still opens below it. It never flips above the field. */
+  /* The panel ALWAYS opens below the field. There is no flip and no above-case
+     anywhere in this file: `top` is the only position ever set, so nothing can
+     decide to place the list over the field. When the field sits too close to
+     the bottom of what she can see (keyboard up), the page scrolls the field up
+     so the list below it is on screen. */
   function place(dd) {
     var gap = 6;
     var maxH = dd.maxH || 240;
@@ -277,7 +279,6 @@
 
     dd.panel.style.left = Math.round(r.left) + 'px';
     dd.panel.style.width = Math.round(r.width) + 'px';
-    dd.panel.style.bottom = '';
     dd.panel.style.top = Math.round(r.bottom + gap) + 'px';
     dd.panel.style.maxHeight = Math.min(maxH, Math.max(96, room)) + 'px';
   }
