@@ -252,17 +252,18 @@
                         + '<div class="st">' + (x.active ? L('active', 'مفعّل') : L('switched off', 'موقوف'))
                         + (x.duplicate ? ' · ' + L('duplicate name, not offered at sign-in', 'اسم مكرر، مش بيتعرض في الدخول') : '')
                         + '</div></div>'
+                        /* a name can be edited by anyone who may see the row; switching a
+                           name on or off is administration only, and is not drawn at all
+                           for support or supervision */
+                        + '<button type="button" class="mini" data-edit="' + x.row + '">' + L('Edit', 'تعديل') + '</button>'
                         + (isAdmin
-                            ? '<button type="button" class="mini" data-edit="' + x.row + '">' + L('Edit', 'تعديل') + '</button>'
-                              + '<button type="button" class="mini" data-toggle="' + x.row + '">' + (x.active ? L('Off', 'إيقاف') : L('On', 'تشغيل')) + '</button>'
+                            ? '<button type="button" class="mini" data-toggle="' + x.row + '">' + (x.active ? L('Off', 'إيقاف') : L('On', 'تشغيل')) + '</button>'
                             : '')
                         + '</div>'
-                        + (isAdmin
-                            ? '<div class="edit" id="edit-' + x.row + '" style="display:none">'
-                              + '<div class="row"><input type="text" id="nm-' + x.row + '" value="' + esc(x.name) + '"></div>'
-                              + '<div class="row"><button type="button" class="btn" data-save="' + x.row + '">' + L('Save', 'حفظ') + '</button></div>'
-                              + '</div>'
-                            : '');
+                        + '<div class="edit" id="edit-' + x.row + '" style="display:none">'
+                        + '<div class="row"><input type="text" id="nm-' + x.row + '" value="' + esc(x.name) + '"></div>'
+                        + '<div class="row"><button type="button" class="btn" data-save="' + x.row + '">' + L('Save', 'حفظ') + '</button></div>'
+                        + '</div>';
                 });
                 html += '</div>';
             });

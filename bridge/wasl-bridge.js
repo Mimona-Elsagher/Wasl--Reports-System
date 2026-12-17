@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 26;
+var VERSION = 27;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -507,6 +507,9 @@ function staffSave(body) {
     var rows = readStaff();
     var row = Number(body.row || 0) || 0;
     var active = body.active === false || String(body.active) === 'false' ? false : true;
+    /* switching a name on or off is administration only: support and supervision
+       may add and rename, never flip مفعّل */
+    if (!isAdmin && !row) active = true;
     if (!row) {
       for (var i = 0; i < rows.length; i++) {
         if (rows[i].role === role && normText(rows[i].name) === normText(name)) throw new Error('duplicate-name');
@@ -522,6 +525,7 @@ function staffSave(body) {
       if (rows[k].row === row) continue;
       if (rows[k].role === role && normText(rows[k].name) === normText(name)) throw new Error('duplicate-name');
     }
+    if (!isAdmin && active !== target.active) throw new Error('not-admin');
     sh.getRange(row, 1, 1, 3).setValues([[role, name, active ? 'نعم' : 'لا']]);
     return { ok: true, version: VERSION, updated: true, staff: publicStaff() };
   } finally {
