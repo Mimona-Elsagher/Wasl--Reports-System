@@ -64,6 +64,11 @@
             max-height: 92px; overflow: hidden;
         }
         .item-more { margin-top: 6px; font-size: 12px; font-weight: 800; color: var(--dark-gold); background: none; border: none; cursor: pointer; padding: 0; font-family: inherit; }
+        .item-acts { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+        .item-act {
+            border: 1px solid #e2d6bd; background: #f7f2e8; border-radius: 11px;
+            padding: 7px 11px; font-size: 15px; line-height: 1; cursor: pointer; font-family: inherit;
+        }
         .msg { font-size: 13px; color: var(--dark-gold); text-align: center; padding: 26px 6px; line-height: 1.8; }
     </style>
 </head>
@@ -115,6 +120,22 @@
 
         var rows = [];
 
+        function copyText(t) {
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t); return true; }
+            } catch (e) {}
+            try {
+                var ta = document.createElement('textarea');
+                ta.value = t;
+                ta.style.cssText = 'position:fixed;left:-9999px;top:0';
+                document.body.appendChild(ta);
+                ta.select();
+                var ok = document.execCommand('copy');
+                document.body.removeChild(ta);
+                return ok;
+            } catch (e) { return false; }
+        }
+
         function esc(s) {
             return String(s === null || s === undefined ? '' : s)
                 .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -134,9 +155,37 @@
                     + '<div class="item-sub">' + esc(r.teacher) + '</div>'
                     + '<div class="item-text" id="txt-' + i + '">' + esc(r.report) + '</div>'
                     + '<button type="button" class="item-more" data-more="' + i + '">' + L('Show more', 'اقرأي الباقي') + '</button>'
+                    + '<div class="item-acts">'
+                    + '<button type="button" class="item-act" data-copy="' + i + '" aria-label="' + L('Copy report text', 'نسخ نص التقرير') + '">📋</button>'
+                    + '<button type="button" class="item-act" data-share="' + i + '" aria-label="' + L('Share report', 'مشاركة التقرير') + '">📤</button>'
+                    + '</div>'
                     + '</div>';
             });
             box.innerHTML = html;
+            var cps = box.querySelectorAll('[data-copy]');
+            for (var c = 0; c < cps.length; c++) {
+                cps[c].addEventListener('click', function () {
+                    var it = rows[Number(this.getAttribute('data-copy'))];
+                    if (!it) return;
+                    if (copyText(it.report || '')) this.textContent = '✅';
+                    var me = this;
+                    setTimeout(function () { me.textContent = '📋'; }, 1400);
+                });
+            }
+            var shs = box.querySelectorAll('[data-share]');
+            for (var sh = 0; sh < shs.length; sh++) {
+                shs[sh].addEventListener('click', function () {
+                    var it = rows[Number(this.getAttribute('data-share'))];
+                    if (!it) return;
+                    var text = it.report || '';
+                    if (navigator.share) {
+                        navigator.share({ title: L('Wasl report', 'تقرير وصل'), text: text })
+                            .catch(function () { copyText(text); });
+                    } else {
+                        copyText(text);
+                    }
+                });
+            }
             var btns = box.querySelectorAll('[data-more]');
             for (var j = 0; j < btns.length; j++) {
                 btns[j].addEventListener('click', function () {
