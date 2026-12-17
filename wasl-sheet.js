@@ -1386,7 +1386,10 @@
     if (m === 'no-password') return T2('حددي كلمة سر الحذف في تاب Settings في الشيت الأول',
       'Set the delete password in the sheet\'s Settings tab first');
     if (m === 'wrong-password') return T2('كلمة السر غلط، مفيش حاجة ظهرت', 'Wrong password. Nothing was shown.');
-    if (m === 'needs-update') return T2('الربط في الشيت لسه بالنسخة القديمة', 'The sheet bridge needs its one-time update');
+    if (m === 'needs-update' || m === 'missing kind' || m === 'unknown action') {
+      return T2('الربط في الشيت لسه بالنسخة القديمة. محتاجة تلصقي الكود الجديد وتعملي نسخة نشر جديدة.',
+        'The sheet bridge needs its one-time update. Paste the new Code.gs and publish a new version.');
+    }
     return T2('ماحصلش، جرّبي تاني', 'Did not work, try again');
   }
 
@@ -1437,6 +1440,11 @@
   function renderMultiPicker() {
     var body = document.getElementById('wr-body');
     if (!body) return;
+    if (!(state.student || []).length && !(state.teacher || []).length && !renderMultiPicker.retried) {
+      renderMultiPicker.retried = true;
+      loadAll().then(function () { renderMultiPicker.retried = false; renderMultiPicker(); });
+      return;
+    }
     multiActive = true;
     countPrefix = null;
     savedList = [];
