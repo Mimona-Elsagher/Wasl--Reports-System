@@ -194,7 +194,37 @@
             padding: 20px;
             box-shadow: 0 22px 50px rgba(61, 44, 29, .32);
             text-align: start;
+            max-height: 86dvh;
+            overflow-y: auto;
         }
+        /* the teacher's name suggestions sit right under the field */
+        #role-sugg {
+            display: none;
+            margin: -6px 0 12px;
+            border: 1px solid #e2d6bd;
+            border-radius: 12px;
+            background: #fffdf8;
+            max-height: 34dvh;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        #role-sugg.open { display: block; }
+        #role-sugg button {
+            display: block;
+            width: 100%;
+            padding: 11px 12px;
+            background: none;
+            border: none;
+            border-bottom: 1px solid #f0e7d6;
+            font-family: inherit;
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--brown);
+            text-align: start;
+            cursor: pointer;
+        }
+        #role-sugg button:last-child { border-bottom: none; }
+        #role-sugg button:active { background: #f7f2e8; }
         #role-card h3 {
             margin: 0 0 6px;
             font-size: 16px;
@@ -282,7 +312,7 @@
             color: #a08a5f;
         }
     </style>
-    <link rel="stylesheet" href="wasl-dark.css?v=6">
+    <link rel="stylesheet" href="wasl-dark.css?v=7">
 </head>
 <body>
 
@@ -318,6 +348,7 @@
             <h3 id="role-title"></h3>
             <p id="role-msg"></p>
             <input type="password" id="role-pass" autocomplete="off" placeholder="Password" data-ph-en="Password" data-ph-ar="كلمة السر">
+            <div id="role-sugg"></div>
             <p id="role-err"></p>
             <div class="role-row">
                 <button type="button" id="role-cancel" data-en="Cancel" data-ar="إلغاء">Cancel</button>
@@ -384,6 +415,88 @@
                     return j;
                 });
         }
+        /* ---------------- teacher names: pick from the sheet's list ---------------- */
+        var NAMES_CACHE = 'wasl_names_v1';
+        var teacherNames = null;      /* null until loaded */
+        var namesBusy = false;
+        var pickedName = '';
+
+        function normName(v) {
+            return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().toLowerCase();
+        }
+        function cachedTeachers() {
+            try {
+                var c = JSON.parse(localStorage.getItem(NAMES_CACHE) || '{}') || {};
+                return (c.teacher || []).slice();
+            } catch (e) { return []; }
+        }
+        function loadTeacherNames() {
+            if (teacherNames && teacherNames.length) return Promise.resolve(teacherNames);
+            var url = (window.WASL_CONFIG || {}).SCRIPT_URL;
+            if (!url) { teacherNames = cachedTeachers(); return Promise.resolve(teacherNames); }
+            if (namesBusy) return Promise.resolve(teacherNames || cachedTeachers());
+            namesBusy = true;
+            return fetch(url + (url.indexOf('?') > -1 ? '&' : '?') + 'action=list&kind=teacher&t=' + Date.now(), { cache: 'no-store' })
+                .then(function (r) { return r.json(); })
+                .then(function (j) {
+                    var list = (j && j.names) || [];
+                    if (list.length) {
+                        teacherNames = list;
+                        try {
+                            var c = JSON.parse(localStorage.getItem(NAMES_CACHE) || '{}') || {};
+                            c.teacher = list;
+                            localStorage.setItem(NAMES_CACHE, JSON.stringify(c));
+                        } catch (e) {}
+                    } else {
+                        teacherNames = cachedTeachers();
+                    }
+                    return teacherNames;
+                })
+                .catch(function () { teacherNames = cachedTeachers(); return teacherNames; })
+                .then(function (v) { namesBusy = false; return v; });
+        }
+        function suggestBox() { return document.getElementById('role-sugg'); }
+        function hideSuggestions() {
+            var box = suggestBox();
+            if (!box) return;
+            box.classList.remove('open');
+            box.innerHTML = '';
+        }
+        function showSuggestions(typed) {
+            var box = suggestBox();
+            if (!box) return;
+            var list = teacherNames || [];
+            var q = normName(typed);
+            var matches = list.filter(function (n) {
+                return !q || normName(n).indexOf(q) > -1;
+            }).slice(0, 6);
+            box.innerHTML = '';
+            if (!matches.length) { hideSuggestions(); return; }
+            matches.forEach(function (n) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.textContent = n;
+                b.addEventListener('click', function () {
+                    var input = document.getElementById('role-pass');
+                    input.value = n;
+                    pickedName = n;
+                    hideSuggestions();
+                    document.getElementById('role-err').textContent = '';
+                });
+                box.appendChild(b);
+            });
+            box.classList.add('open');
+        }
+        /* keeps the field and the list above the phone keyboard */
+        function keepInView() {
+            setTimeout(function () {
+                try {
+                    var card = document.getElementById('role-card');
+                    if (card && card.scrollIntoView) card.scrollIntoView({ block: 'center' });
+                } catch (e) {}
+            }, 250);
+        }
+
         function openModal(role) {
             pending = role;
             var staff = role === 'support' || role === 'supervision';
@@ -405,6 +518,12 @@
                     : L('The administration password.', 'كلمة سر الإدارة.');
             }
             document.getElementById('role-err').textContent = '';
+            hideSuggestions();
+            pickedName = '';
+            if (role === 'teacher') {
+                box.setAttribute('autocomplete', 'off');
+                loadTeacherNames().then(function () { if (pending === 'teacher') showSuggestions(box.value); });
+            }
             document.getElementById('role-modal').classList.add('open');
             setTimeout(function () {
                 try { box.focus(); } catch (e) {}
@@ -437,6 +556,28 @@
                     document.getElementById('role-err').textContent = L('Type your name.', 'اكتبي الاسم.');
                     return;
                 }
+                if (role === 'teacher') {
+                    var list = teacherNames || [];
+                    if (!list.length) {
+                        document.getElementById('role-err').textContent = L(
+                            'The teacher list is not loaded yet, try again in a moment.',
+                            'قائمة المعلمين لسه مش محمّلة، جرّبي تاني بعد لحظة.');
+                        loadTeacherNames().then(function () { showSuggestions(nm); });
+                        return;
+                    }
+                    var exact = null;
+                    for (var i = 0; i < list.length; i++) {
+                        if (normName(list[i]) === normName(nm)) { exact = list[i]; break; }
+                    }
+                    if (!exact) {
+                        document.getElementById('role-err').textContent = L(
+                            'Pick your name from the list.',
+                            'الاسم لازم يتختار من القائمة.');
+                        showSuggestions(nm);
+                        return;
+                    }
+                    nm = exact;
+                }
                 saveRole(role, '', nm);
                 closeModal();
                 location.href = 'hub.html';
@@ -461,6 +602,14 @@
                             ? L('Wrong password.', 'كلمة السر غلط.')
                             : L('Cannot check right now, try again.', 'مش قادرة أتحقق دلوقتي، جرّبي تاني.'));
                 });
+        });
+        document.getElementById('role-pass').addEventListener('input', function () {
+            if (pending !== 'teacher') return;
+            pickedName = '';
+            showSuggestions(this.value);
+        });
+        document.getElementById('role-pass').addEventListener('focus', function () {
+            if (pending === 'teacher') keepInView();
         });
         document.getElementById('role-pass').addEventListener('keydown', function (e) {
             if (e.key === 'Enter') { e.preventDefault(); document.getElementById('role-go').click(); }
