@@ -395,7 +395,7 @@
             }
         };
 
-        let currentLang = 'en'; // Default language set to English
+        let currentLang = (window.WASL_LANG ? WASL_LANG.get() : 'en'); // English is the base; Arabic only after the reader switches
         let activeSubjects = [];
         let subjectNotes = {};
         let attachedPdfName = '';
@@ -407,6 +407,7 @@
             const root = document.getElementById('html-root');
             root.setAttribute('lang', currentLang);
             root.setAttribute('dir', currentLang === 'ar' ? 'rtl' : 'ltr');
+            if (window.WASL_LANG) WASL_LANG.set(currentLang);
 
             activeSubjects.forEach(sub => {
                 const el = document.getElementById(`sub-text-${sub.replace(/[^a-zA-Z0-9\u0600-\u06FF]/g, '-')}`);
@@ -462,9 +463,7 @@
         }
 
         function initApp() {
-            const root = document.getElementById('html-root');
-            root.setAttribute('lang', 'en');
-            root.setAttribute('dir', 'ltr');
+            if (window.WASL_LANG) WASL_LANG.apply(currentLang);
 
             const today = new Date().toISOString().split('T')[0];
             document.getElementById('report-date').value = today;
@@ -948,7 +947,8 @@
         window.onload = initApp;
     </script>
     <!-- Wasl: teacher & student lists from the Google Sheet -->
+    <script src="wasl-lang.js?v=1"></script>
     <script src="wasl-config.js?v=11"></script>
-    <script src="wasl-sheet.js?v=38"></script>
+    <script src="wasl-sheet.js?v=39"></script>
 </body>
 </html>

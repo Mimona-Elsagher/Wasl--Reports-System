@@ -445,7 +445,7 @@
             }
         };
 
-        let currentLang = 'en';
+        let currentLang = (window.WASL_LANG ? WASL_LANG.get() : 'en');
         let activeAccomplishments = [];
         let accomplishmentNotes = {};
         let attendanceRating = 0;
@@ -457,6 +457,7 @@
             const root = document.getElementById('html-root');
             root.setAttribute('lang', currentLang);
             root.setAttribute('dir', currentLang === 'ar' ? 'rtl' : 'ltr');
+            if (window.WASL_LANG) WASL_LANG.set(currentLang);
 
             activeAccomplishments.forEach(sub => {
                 const el = document.getElementById(`sub-text-${sub.replace(/[^a-zA-Z0-9\u0600-\u06FF]/g, '-')}`);
@@ -516,6 +517,7 @@
         }
 
         function initApp() {
+            if (window.WASL_LANG) WASL_LANG.apply(currentLang);
             updateStaticTexts();
             renderCheckboxes();
             renderSubjectDropdown();
@@ -960,7 +962,8 @@
         window.onload = initApp;
     </script>
     <!-- Wasl: teacher & student lists from the Google Sheet -->
+    <script src="wasl-lang.js?v=1"></script>
     <script src="wasl-config.js?v=11"></script>
-    <script src="wasl-sheet.js?v=38"></script>
+    <script src="wasl-sheet.js?v=39"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" id="html-root">
+<html lang="en" dir="ltr" id="html-root">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -20,7 +20,7 @@
         * { box-sizing: border-box; }
         html, body { height: 100%; margin: 0; }
         body {
-            font-family: 'Tajawal', 'Inter', sans-serif;
+            font-family: 'Inter', 'Tajawal', sans-serif;
             background: linear-gradient(160deg, #fcfaf7 0%, #f3ead9 100%);
             color: var(--brown);
             min-height: 100dvh;
@@ -232,6 +232,24 @@
             background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%);
             color: #fff;
         }
+        html[lang="ar"] body { font-family: 'Tajawal', 'Inter', sans-serif; }
+        .top-row {
+            width: 100%;
+            display: flex;
+            justify-content: flex-end;
+            margin-bottom: 4px;
+        }
+        .lang-pill {
+            padding: 6px 14px;
+            border-radius: 999px;
+            border: 1.5px solid var(--gold);
+            background: #ffffff;
+            color: var(--dark-gold);
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+        }
         .footer-note {
             margin-top: 26px;
             font-size: 11.5px;
@@ -242,21 +260,24 @@
 <body>
 
     <div class="app-shell">
+        <div class="top-row">
+            <button type="button" class="lang-pill" id="lang-btn" data-en="العربية" data-ar="English">العربية</button>
+        </div>
         <div class="logo-wrap">
             <img src="logo.jpg" alt="Wasl Academy Logo">
         </div>
 
         <h1>Wasl Academy</h1>
-        <p class="subtitle">Connecting Hearts &amp; Minds through Islamic Knowledge &amp; Arabic language</p>
+        <p class="subtitle" data-en="Connecting Hearts &amp; Minds through Islamic Knowledge &amp; Arabic language" data-ar="تواصل القلوب والعقول من خلال العلم الشرعي واللغة العربية">Connecting Hearts &amp; Minds through Islamic Knowledge &amp; Arabic language</p>
 
         <div class="roles">
-            <p class="roles-title">Continue as</p>
+            <p class="roles-title" data-en="Continue as" data-ar="الدخول باسم">Continue as</p>
             <div class="role-grid" id="role-grid">
-                <button type="button" class="role-btn" data-role="admin">Administration</button>
-                <button type="button" class="role-btn" data-role="support">Technical Support</button>
-                <button type="button" class="role-btn" data-role="supervision">Supervision</button>
-                <button type="button" class="role-btn" data-role="teacher">Teachers</button>
-                <button type="button" class="role-btn" data-role="student">Students</button>
+                <button type="button" class="role-btn" data-role="admin" data-en="Administration" data-ar="الإدارة">Administration</button>
+                <button type="button" class="role-btn" data-role="support" data-en="Technical Support" data-ar="الدعم الفني">Technical Support</button>
+                <button type="button" class="role-btn" data-role="supervision" data-en="Supervision" data-ar="الإشراف">Supervision</button>
+                <button type="button" class="role-btn" data-role="teacher" data-en="Teachers" data-ar="المعلمون">Teachers</button>
+                <button type="button" class="role-btn" data-role="student" data-en="Students" data-ar="الطلاب">Students</button>
             </div>
             <p class="role-note" id="role-note"></p>
         </div>
@@ -264,38 +285,44 @@
         <div class="btn-group">
             <a class="nav-btn primary" href="daily-report.html">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                <span>Daily Report</span>
+                <span data-en="Daily Report" data-ar="التقرير اليومي">Daily Report</span>
             </a>
             <a class="nav-btn secondary" href="monthly-report.html">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
-                <span>Monthly Report</span>
+                <span data-en="Monthly Report" data-ar="التقرير الشهري">Monthly Report</span>
             </a>
         </div>
 
-        <div class="footer-note">Wasl Academy &mdash; Reporting Tools</div>
+        <div class="footer-note" data-en="Wasl Academy - Reporting Tools" data-ar="أكاديمية وصل - أدوات التقارير">Wasl Academy - Reporting Tools</div>
     </div>
 
     <div id="role-modal">
         <div id="role-card">
             <h3 id="role-title"></h3>
             <p id="role-msg"></p>
-            <input type="password" id="role-pass" autocomplete="off" placeholder="كلمة السر / Password">
+            <input type="password" id="role-pass" autocomplete="off" placeholder="Password" data-ph-en="Password" data-ph-ar="كلمة السر">
             <p id="role-err"></p>
             <div class="role-row">
-                <button type="button" id="role-cancel">إلغاء</button>
-                <button type="button" id="role-go">دخول</button>
+                <button type="button" id="role-cancel" data-en="Cancel" data-ar="إلغاء">Cancel</button>
+                <button type="button" id="role-go" data-en="Sign in" data-ar="دخول">Sign in</button>
             </div>
         </div>
     </div>
 
+    <script src="wasl-lang.js"></script>
     <script src="wasl-config.js"></script>
     <script>
     (function () {
         var KEY = 'wasl_role_v1';
         var LABEL = {
-            admin: 'Administration', support: 'Technical Support', supervision: 'Supervision',
-            teacher: 'Teachers', student: 'Students'
+            admin: ['Administration', 'الإدارة'],
+            support: ['Technical Support', 'الدعم الفني'],
+            supervision: ['Supervision', 'الإشراف'],
+            teacher: ['Teachers', 'المعلمون'],
+            student: ['Students', 'الطلاب']
         };
+        function L(en, ar) { return (window.WASL_LANG && WASL_LANG.get() === 'ar') ? ar : en; }
+        function roleLabel(r) { var v = LABEL[r] || [r, r]; return L(v[0], v[1]); }
         var NEEDS_PASS = { admin: 1, support: 1, supervision: 1 };
         var pending = null;
 
@@ -313,8 +340,8 @@
                 btns[i].classList.toggle('current', !!(cur && cur.role === btns[i].getAttribute('data-role')));
             }
             document.getElementById('role-note').textContent = cur
-                ? 'Signed in as: ' + (cur.name ? cur.name + ' (' + (LABEL[cur.role] || cur.role) + ')' : (LABEL[cur.role] || cur.role))
-                : 'Choose a role first to open the reports';
+                ? L('Signed in as: ', 'الدخول باسم: ') + (cur.name ? cur.name + ' (' + roleLabel(cur.role) + ')' : roleLabel(cur.role))
+                : L('Choose a role first to open the reports', 'اختاري الدور الأول عشان تفتحي التقارير');
         }
         function checkRole(role, pass) {
             var url = (window.WASL_CONFIG || {}).SCRIPT_URL;
@@ -334,21 +361,21 @@
             pending = role;
             var staff = role === 'support' || role === 'supervision';
             var box = document.getElementById('role-pass');
-            document.getElementById('role-title').textContent = 'دخول ' + LABEL[role];
+            document.getElementById('role-title').textContent = L('Sign in as ' + roleLabel(role), 'دخول ' + roleLabel(role));
             if (isSelf(role)) {
                 box.type = 'text';
                 box.value = '';
-                box.placeholder = 'اسمك / Your name';
+                box.placeholder = L('Your name', 'اسمك');
                 document.getElementById('role-msg').textContent = role === 'student'
-                    ? 'اكتبي اسمك زي ما هو في قائمة الطلاب في الشيت.'
-                    : 'اكتب اسمك زي ما هو في قائمة المعلمين في الشيت.';
+                    ? L('Type your name exactly as it is in the Student list.', 'اكتبي اسمك زي ما هو في قائمة الطلاب في الشيت.')
+                    : L('Type your name exactly as it is in the Teacher list.', 'اكتبي اسمك زي ما هو في قائمة المعلمين في الشيت.');
             } else {
                 box.type = 'password';
                 box.value = '';
-                box.placeholder = 'كلمة السر / Password';
+                box.placeholder = L('Password', 'كلمة السر');
                 document.getElementById('role-msg').textContent = staff
-                    ? 'الدعم الفني والإشراف ليهم نفس كلمة السر.'
-                    : 'كلمة سر الإدارة.';
+                    ? L('Technical support and supervision use the same password.', 'الدعم الفني والإشراف ليهم نفس كلمة السر.')
+                    : L('The administration password.', 'كلمة سر الإدارة.');
             }
             document.getElementById('role-err').textContent = '';
             document.getElementById('role-modal').classList.add('open');
@@ -377,17 +404,17 @@
             if (isSelf(role)) {
                 var nm = String(typed || '').trim().replace(/\s+/g, ' ');
                 if (!nm) {
-                    document.getElementById('role-err').textContent = 'اكتبي الاسم.';
+                    document.getElementById('role-err').textContent = L('Type your name.', 'اكتبي الاسم.');
                     return;
                 }
                 saveRole(role, '', nm);
                 closeModal();
-                location.href = role === 'student' ? 'student.html' : 'daily-report.html';
+                location.href = role === 'student' ? 'student.html' : (role === 'teacher' ? 'teacher.html' : 'daily-report.html');
                 return;
             }
             var pass = typed;
             if (!pass) {
-                document.getElementById('role-err').textContent = 'اكتبي كلمة السر.';
+                document.getElementById('role-err').textContent = L('Type the password.', 'اكتبي كلمة السر.');
                 return;
             }
             checkRole(role, pass)
@@ -399,15 +426,22 @@
                 .catch(function (err) {
                     var m = err && err.message;
                     document.getElementById('role-err').textContent = m === 'no-password'
-                        ? 'كلمة السر لسه مش متظبطة في تاب Settings في الشيت.'
+                        ? L('The password is not set yet in the Settings tab.', 'كلمة السر لسه مش متظبطة في تاب Settings في الشيت.')
                         : (m === 'wrong-password'
-                            ? 'كلمة السر غلط.'
-                            : 'مش قادرة أتحقق دلوقتي، جرّبي تاني.');
+                            ? L('Wrong password.', 'كلمة السر غلط.')
+                            : L('Cannot check right now, try again.', 'مش قادرة أتحقق دلوقتي، جرّبي تاني.'));
                 });
         });
         document.getElementById('role-pass').addEventListener('keydown', function (e) {
             if (e.key === 'Enter') { e.preventDefault(); document.getElementById('role-go').click(); }
         });
+        var langBtn = document.getElementById('lang-btn');
+        if (langBtn) {
+            langBtn.addEventListener('click', function () {
+                if (window.WASL_LANG) WASL_LANG.toggle();
+                paint();
+            });
+        }
         paint();
     })();
     </script>
