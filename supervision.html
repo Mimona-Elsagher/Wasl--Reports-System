@@ -89,6 +89,7 @@
     <script src="wasl-token.js?v=2"></script>
     <script src="wasl-config.js"></script>
     <script src="wasl-time.js?v=1"></script>
+    <script src="wasl-zones.js?v=1"></script>
     <script>
     (function () {
         var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
@@ -190,6 +191,11 @@
                 var t = window.WASL_TIME;
                 var day = t ? t.dayOf(x) : x.date;
                 var time = t ? t.timeOf(x) : x.time;
+                /* the student's own clock, when it is not this device's */
+                if (x.student_zone && window.WASL_ZONES && t && x.student_zone !== t.deviceZone() && x.start_utc) {
+                    var zt = WASL_ZONES.localTime(x, x.student_zone, window.WASL_LANG && WASL_LANG.get() === 'ar');
+                    if (zt) time = time + ' (' + zt + ')';
+                }
                 return '<div class="lesson"><span>' + (i + 1) + '</span><span>' + esc(x.student) + '</span><span>'
                     + esc(x.teacher) + '</span><span>' + esc(day) + '</span><span>' + esc(time) + '</span></div>';
             }).join('');

@@ -82,6 +82,8 @@ function boot(sheets) {
                },
                formatDate: (d, tz, fmt) => {
                  const p = n => ('0' + n).slice(-2);
+                 /* a made-up zone throws here, the way Apps Script throws */
+                 new Intl.DateTimeFormat('en-US', { timeZone: String(tz) });
                  if (String(tz) === 'UTC') {
                    const iso = d.toISOString();
                    if (fmt === 'yyyy-MM-dd') return iso.slice(0, 10);
@@ -430,6 +432,45 @@ function fixture() {
     const made = ctx7.lessonList(A).lessons.filter(l => l.schedule_id === sch.schedule_id);
     ok('a schedule keeps the zone it was made in', made.length > 0 && made.every(l => l.tz === 'Asia/Riyadh'));
     ok('its lessons carry an instant', made.every(l => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(l.start_utc)));
+  }
+
+  /* where a person is: the zone sits beside the name, and a lesson says what the student's clock reads */
+  {
+    const { ctx: ctx8 } = fixture();
+    const A = { __role: 'admin' };
+    ok('a new student can carry a place with the name',
+       ctx8.addName({ __role: 'admin', kind: 'student', name: 'Salem KSA', zone: 'Asia/Riyadh' }).ok === true);
+    const zones = ctx8.zoneList(A).zones;
+    const salem = zones.filter(z => z.name === 'Salem KSA')[0];
+    ok('the place is stored beside the name', !!salem && salem.zone === 'Asia/Riyadh', JSON.stringify(salem));
+    ok('a student with no place is not listed as somewhere else',
+       !zones.filter(z => z.name === 'Haroun Alqirsh' && z.zone).length);
+    ok('changing the place works', ctx8.zoneSet({ __role: 'admin', name: 'Salem KSA', role: 'student', zone: 'Asia/Dubai' }).ok === true
+       && ctx8.zoneList(A).zones.filter(z => z.name === 'Salem KSA')[0].zone === 'Asia/Dubai');
+    ok('a made-up zone is refused',
+       err(() => ctx8.zoneSet({ __role: 'admin', name: 'Salem KSA', role: 'student', zone: 'Mars/Olympus' })) === 'bad zone');
+    ok('support can set a place too',
+       ctx8.zoneSet({ __role: 'support', name: 'Salem KSA', role: 'student', zone: 'Asia/Qatar' }).ok === true);
+    ok('a teacher cannot set a place',
+       err(() => ctx8.zoneSet({ __role: 'teacher', name: 'Salem KSA', role: 'student', zone: 'Asia/Qatar' })) === 'not-admin');
+
+    /* the age sits beside the name too */
+    ok('an age can be saved with the person',
+       ctx8.zoneSet({ __role: 'admin', name: 'Salem KSA', role: 'student', zone: 'Asia/Qatar', age: 11 }).ok === true);
+    const withAge = ctx8.zoneList(A).zones.filter(z => z.name === 'Salem KSA')[0];
+    ok('the age comes back with the place', String(withAge.age) === '11', JSON.stringify(withAge));
+    ok('a made-up age is refused',
+       err(() => ctx8.zoneSet({ __role: 'admin', name: 'Salem KSA', role: 'student', zone: 'Asia/Qatar', age: 400 })) === 'bad age');
+    ok('a new student can be added with an age',
+       ctx8.addName({ __role: 'admin', kind: 'student', name: 'Yara', zone: 'Africa/Cairo', age: 8 }).ok === true);
+    ok('that age is stored beside the name',
+       String(ctx8.zoneList(A).zones.filter(z => z.name === 'Yara')[0].age) === '8');
+
+    /* the lesson says where its student is, so a teacher can see that student's clock */
+    ctx8.lessonAdd({ __role: 'admin', date: '2027-03-01', time: '17:00', length: 60, teacher: 'Menna Nour', student: 'Salem KSA', tz: 'Africa/Cairo' });
+    const les = ctx8.lessonList(A).lessons.filter(l => l.student === 'Salem KSA')[0];
+    ok('the lesson knows the student zone', les.student_zone === 'Asia/Qatar', les.student_zone);
+    ok('the lesson keeps its own instant', les.start_utc === '2027-03-01T15:00:00Z', les.start_utc);
   }
 
   /* stopping a schedule stops new lessons */

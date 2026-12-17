@@ -62,6 +62,9 @@
             border: 1px solid #e2d6bd; color: var(--dark-gold); font-size: 11.5px; font-weight: 800;
             display: flex; align-items: center; justify-content: center;
         }
+        .zone-line { display: block; font-size: 12px; color: #a08a5f; font-weight: 700; margin-top: 2px; }
+        .zone-edit { display: flex; gap: 8px; margin-top: 6px; }
+        .zone-edit select { flex: 1 1 auto; padding: 8px; border-radius: 10px; border: 1.5px solid #e2d6bd; font-family: inherit; }
         .item-top { font-size: 14px; font-weight: 800; min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .item .acts { display: flex; gap: 6px; flex: 0 0 auto; margin-inline-start: auto; }
         .item .mini {
@@ -123,6 +126,14 @@
         <p class="sub" id="sub"></p>
         <div class="add-row">
             <input type="text" id="new-name" autocomplete="off" autocapitalize="words" spellcheck="false">
+            <input type="text" id="new-zone" list="zone-list" autocomplete="off" style="margin-top:8px"
+                   placeholder="مصر / السعودية / EST / كاليفورنيا">
+            <input type="number" id="new-age" min="0" max="120" inputmode="numeric" style="margin-top:8px" placeholder="العمر">
+            <datalist id="zone-list"></datalist>
+            <div class="zone-edit" id="zone-choice" style="display:none">
+                <select id="zone-choice-sel"></select>
+                <button type="button" class="mini" id="zone-choice-use">استخدم</button>
+            </div>
             <button type="button" id="add-name" data-en="Add" data-ar="إضافة">Add</button>
         </div>
         <p class="add-msg" id="add-msg"></p>
@@ -135,6 +146,7 @@
     <script src="wasl-session.js?v=2"></script>
     <script src="wasl-token.js?v=2"></script>
     <script src="wasl-config.js"></script>
+    <script src="wasl-zones.js?v=1"></script>
     <script>
     (function () {
         var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
@@ -154,6 +166,7 @@
         }
 
         function paintStatic() {
+            fillAddZone();
             document.getElementById('title').textContent = isTeachers ? L('Teachers', 'المعلمون') : L('Students', 'الطلاب');
             var inp = document.getElementById('new-name');
             if (inp) inp.placeholder = isTeachers ? L('New teacher name', 'اسم معلم جديد') : L('New student name', 'اسم طالب جديد');
@@ -163,6 +176,54 @@
         paintStatic();
 
         var names = [];
+        var zones = {};   /* a person's place, by name */
+        var ages = {};    /* their age, by name */
+        function norm(s) { return String(s || '').trim().replace(/\s+/g, ' ').toLowerCase(); }
+        function ar() { return !!(window.WASL_LANG && WASL_LANG.get() === 'ar'); }
+
+        /* the list she can pick from without typing a zone name */
+        function fillDatalist() {
+            var dl = document.getElementById('zone-list');
+            if (!dl || !window.WASL_ZONES) return;
+            dl.innerHTML = '';
+            WASL_ZONES.list.forEach(function (z) {
+                var o = document.createElement('option');
+                o.value = ar() ? z.ar : z.en;
+                dl.appendChild(o);
+            });
+        }
+
+        /* what she typed, turned into a zone; a place with several zones asks her which */
+        function resolvePlace(text, onZone) {
+            if (!window.WASL_ZONES) { onZone(''); return; }
+            var r = WASL_ZONES.resolve(text);
+            if (r.status === 'ok') { hideChoice(); onZone(r.zone); return; }
+            if (r.status === 'empty') { hideChoice(); onZone(''); return; }
+            if (r.status === 'unknown') {
+                hideChoice();
+                setMsg(L('I could not tell where that is. Pick from the list, or type a country like Egypt, KSA, California, or a zone like EST.',
+                         'مش عارفة المكان ده فين. اختاري من القائمة، أو اكتبي بلد زي مصر أو السعودية أو كاليفورنيا، أو توقيت زي EST.'), false);
+                return;
+            }
+            /* a place that spans several zones: a short pick, never a guess */
+            var box = document.getElementById('zone-choice');
+            var sel = document.getElementById('zone-choice-sel');
+            var use = document.getElementById('zone-choice-use');
+            sel.innerHTML = '';
+            r.options.forEach(function (o) {
+                var opt = document.createElement('option');
+                opt.value = o.zone;
+                opt.textContent = ar() ? o.ar : o.en;
+                sel.appendChild(opt);
+            });
+            box.style.display = 'flex';
+            use.onclick = function () { hideChoice(); onZone(sel.value); };
+        }
+
+        function hideChoice() {
+            var box = document.getElementById('zone-choice');
+            if (box) box.style.display = 'none';
+        }
 
         function render() {
             var box = document.getElementById('list');
@@ -174,8 +235,18 @@
                 names.length + ' اسم · من الشيت');
             var html = '';
             for (var i = 0; i < names.length; i++) {
+                var zid = zones[norm(names[i])] || (window.WASL_ZONES ? WASL_ZONES.DEFAULT : 'Africa/Cairo');
+                var zlab = window.WASL_ZONES ? WASL_ZONES.label(zid, !!(window.WASL_LANG && WASL_LANG.get() === 'ar')) : zid;
                 html += '<div class="item"><span class="num">' + (i + 1) + '</span>'
                     + '<span class="item-top">' + esc(names[i]) + '</span>'
+                    + '<span class="zone-line">' + esc(L('Where they are: ', 'مكانهم: ')) + esc(zlab)
+                    + (ages[norm(names[i])] ? ' ' + esc(L('· Age: ', '· العمر: ')) + esc(ages[norm(names[i])]) : '')
+                    + (isAdmin ? ' <button type="button" class="mini" data-zone="' + i + '" aria-label="' + L('Change the place', 'تغيير المكان') + '">🌍</button>' : '')
+                    + '</span>'
+                    + (isAdmin ? '<div class="zone-edit" id="ze-' + i + '" style="display:none">'
+                          + '<input type="text" id="zs-' + i + '" list="zone-list" value="' + esc(zlab) + '" autocomplete="off">'
+                          + '<input type="number" id="za-' + i + '" min="0" max="120" inputmode="numeric" value="' + esc(ages[norm(names[i])] || '') + '" placeholder="' + L('Age', 'العمر') + '">'
+                          + '<button type="button" class="mini" data-zsave="' + i + '">' + L('Save', 'حفظ') + '</button></div>' : '')
                     + (isAdmin
                         ? '<span class="acts">'
                           + '<button type="button" class="mini" data-edit="' + i + '" aria-label="' + L('Edit', 'تعديل') + '" title="' + L('Edit', 'تعديل') + '">✏️</button>'
@@ -238,11 +309,31 @@
 
         var primary = (window.WASL_CONFIG || {}).SCRIPT_URL ? fromScript() : fromSheet();
         primary.catch(function () { return (window.WASL_CONFIG || {}).SCRIPT_URL ? fromSheet() : Promise.reject(new Error('none')); })
-            .then(function (list) { names = clean(list); render(); })
+            .then(function (list) { names = clean(list); return loadZones(); })
+            .then(function () { render(); })
             .catch(function () {
                 document.getElementById('list').innerHTML = '<p class="msg">'
                     + L('Could not load the names, try again.', 'مش قادرة أحمّل الأسماء، جرّبي تاني.') + '</p>';
             });
+
+        function fillAddZone() {
+            fillDatalist();
+            var el = document.getElementById('new-zone');
+            if (el && !el.value && window.WASL_ZONES) el.placeholder = WASL_ZONES.label(WASL_ZONES.DEFAULT, ar());
+        }
+
+        function loadZones() {
+            return postName('zoneList', {})
+                .then(function (j) {
+                    zones = {};
+                    ages = {};
+                    ((j && (j.zones || j.places)) || []).forEach(function (z) {
+                        if (z.zone) zones[norm(z.name)] = z.zone;
+                        if (z.age) ages[norm(z.name)] = z.age;
+                    });
+                })
+                .catch(function () { zones = {}; });
+        }
 
         function postName(action, extra) {
             var url = (window.WASL_CONFIG || {}).SCRIPT_URL;
@@ -257,6 +348,43 @@
 
         function wire() {
             var box = document.getElementById('list');
+            [].forEach.call(box.querySelectorAll('[data-zone]'), function (b) {
+                b.addEventListener('click', function () {
+                    var i = b.getAttribute('data-zone');
+                    var el = document.getElementById('ze-' + i);
+                    if (!el) return;
+                    var open = el.style.display === 'none';
+                    el.style.display = open ? 'flex' : 'none';
+                    if (open) {
+                        var zi = document.getElementById('zs-' + i);
+                        if (zi) zi.value = WASL_ZONES.label(zones[norm(names[Number(i)])] || WASL_ZONES.DEFAULT, ar());
+                        var ai = document.getElementById('za-' + i);
+                        if (ai) ai.value = ages[norm(names[Number(i)])] || '';
+                    }
+                });
+            });
+            [].forEach.call(box.querySelectorAll('[data-zsave]'), function (b) {
+                b.addEventListener('click', function () {
+                    var i = b.getAttribute('data-zsave');
+                    var name = names[Number(i)];
+                    var sel = document.getElementById('zs-' + i);
+                    var ageEl = document.getElementById('za-' + i);
+                    if (!name || !sel) return;
+                    resolvePlace(sel.value, function (zone) {
+                        b.disabled = true;
+                        postName('zoneSet', { name: name, role: kind, zone: zone, age: ageEl ? ageEl.value : '' })
+                            .then(function (j) {
+                                if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                                zones[norm(name)] = zone;
+                                if (ageEl && ageEl.value !== '') ages[norm(name)] = ageEl.value;
+                                render();
+                                setMsg(L('Saved.', 'تم الحفظ.'), true);
+                            })
+                            .catch(function () { setMsg(L('Could not save, try again.', 'مش قادرة أحفظ، جرّبي تاني.'), false); })
+                            .then(function () { b.disabled = false; });
+                    });
+                });
+            });
             [].forEach.call(box.querySelectorAll('[data-edit]'), function (b) {
                 b.addEventListener('click', function () {
                     var el = document.getElementById('ed-' + b.getAttribute('data-edit'));
@@ -329,17 +457,23 @@
             if (!name) { setMsg(L('Type a name first.', 'اكتبي الاسم الأول.'), false); return; }
             var url = (window.WASL_CONFIG || {}).SCRIPT_URL;
             if (!url) { setMsg(L('The sheet bridge is not set up.', 'الربط بالشيت مش متظبط.'), false); return; }
+            var zoneEl = document.getElementById('new-zone');
+            var ageEl = document.getElementById('new-age');
+            resolvePlace(zoneEl ? zoneEl.value : '', function (zone) {
             btn.disabled = true;
             setMsg('');
             fetch(url, {
                 method: 'POST',
                 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify({ action: 'add', kind: kind, name: name, pass: String(role.pass || '') })
+                body: JSON.stringify({ action: 'add', kind: kind, name: name, pass: String(role.pass || ''),
+                                       zone: zone, age: ageEl ? ageEl.value : '' })
             })
                 .then(function (r) { return r.json(); })
                 .then(function (j) {
                     if (j && j.ok) {
                         names = clean(j.names || []);
+                        if (j.zone) zones[norm(name)] = j.zone;
+                        if (j.age !== '' && j.age !== undefined && j.age !== null) ages[norm(name)] = j.age;
                         render();
                         input.value = '';
                         setMsg(j.duplicate
@@ -360,6 +494,7 @@
                     setMsg(L('Could not add the name, try again.', 'مش قادرة أضيف الاسم، جرّبي تاني.'), false);
                 })
                 .then(function () { btn.disabled = false; });
+            });
         }
         document.getElementById('add-name').addEventListener('click', addName);
         document.getElementById('new-name').addEventListener('keydown', function (e) {

@@ -226,6 +226,17 @@
             who2.textContent = role.role === 'student' ? les.teacher : les.student;
             card.appendChild(who2);
 
+            /* where the student is, when that is not the same clock as this device */
+            if (role.role !== 'student' && les.student_zone && window.WASL_ZONES && T()
+                && les.student_zone !== T().deviceZone() && les.start_utc) {
+                var at = document.createElement('div');
+                at.className = 'state';
+                var zt = WASL_ZONES.localTime(les, les.student_zone, lang() === 'ar');
+                at.textContent = L('At the student: ' + zt + ' (' + WASL_ZONES.label(les.student_zone, false) + ')',
+                                   'عند الطالب: ' + zt + ' (' + WASL_ZONES.label(les.student_zone, true) + ')');
+                card.appendChild(at);
+            }
+
             /* a student sees the lesson, never how it went */
             if (role.role !== 'student') {
                 var st = document.createElement('div');

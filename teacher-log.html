@@ -86,6 +86,7 @@
     <script src="wasl-token.js?v=2"></script>
     <script src="wasl-config.js"></script>
     <script src="wasl-time.js?v=1"></script>
+    <script src="wasl-zones.js?v=1"></script>
     <script>
     (function () {
         var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
@@ -169,6 +170,11 @@
                         + '<div class="when">' + esc(TT ? TT.dateOf(x) : x.date) + ' · ' + esc(TT ? TT.timeOf(x) : x.time) + ' · ' + esc(String(x.length)) + ' ' + L('min', 'دقيقة') + '</div>'
                         + '<div class="who">' + esc(x.student) + '</div>'
                         + '<div class="st ' + (x.trial ? '' : (x.status || 'none')) + '">' + esc(st) + '</div>'
+                        + ((x.student_zone && window.WASL_ZONES && TT && x.student_zone !== TT.deviceZone() && x.start_utc)
+                            ? '<div class="when">' + esc(L('At the student: ', 'عند الطالب: ')
+                                + WASL_ZONES.localTime(x, x.student_zone, window.WASL_LANG && WASL_LANG.get() === 'ar')
+                                + ' (' + WASL_ZONES.label(x.student_zone, window.WASL_LANG && WASL_LANG.get() === 'ar') + ')') + '</div>'
+                            : '')
                         + '</div>';
                 }).join('');
             }

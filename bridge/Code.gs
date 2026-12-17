@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 34;
+var VERSION = 35;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -101,6 +101,8 @@ function doPost(e) {
     if (action === 'staffSave') return json(staffSave(body));
     if (action === 'lessonList') return json(lessonList(body));
     if (action === 'lessonAdd') return json(lessonAdd(body));
+    if (action === 'zoneSet') return json(zoneSet(body));
+    if (action === 'zoneList') return json(zoneList(body));
     if (action === 'rateSet') return json(rateSet(body));
     if (action === 'rateList') return json(rateList(body));
     if (action === 'earnings') return json(earnings(body));
@@ -166,8 +168,17 @@ function addName(body) {
       if (normText(existing[i][0]) === normText(name)) throw new Error('duplicate-name');
     }
   }
-  sh.appendRow([name]);
-  return { ok: true, kind: kind, name: name, names: readNames(kind) };
+  /* the row carries the place beside the name when the page picked one */
+  var zone = String(body.zone || '').trim();
+  var age = (body.age === undefined || body.age === null || body.age === '') ? '' : Number(body.age);
+  var goodZone = zone && /^[A-Za-z]+\/[A-Za-z_]+$|^UTC$/.test(zone) && isKnownZone(zone);
+  if (goodZone || (age !== '' && age >= 0 && age <= 120)) {
+    personTab(kind);
+    sh.appendRow([name, goodZone ? zone : '', (age !== '' && age >= 0 && age <= 120) ? age : '']);
+  } else {
+    sh.appendRow([name]);
+  }
+  return { ok: true, kind: kind, name: name, zone: goodZone ? zone : '', age: age, names: readNames(kind) };
   /* the People tab is generated from these lists, so it is rebuilt with them */
   try { ensurePeople(); } catch (e) {}
 }
@@ -1144,8 +1155,12 @@ function lessonList(body) {
     var schs = readSchedules();
     for (var s = 0; s < schs.length; s++) bySchedule[schs[s].schedule_id] = schs[s];
   } catch (e2) {}
+  var zones = {};
+  try { zones = zoneMap(readPlaces()); } catch (e4) { zones = {}; }
   out = out.slice(0, 3000).map(function (x) {
     x.has_report = !!withReport[x.lesson_id];
+    /* where the student is, so a teacher or an admin can see that student's own clock */
+    x.student_zone = zoneOf(zones, x.student, 'student');
     /* supervision and a student see the lesson, never how it went:
        the status and the report are not sent to them at all */
     if (role === 'supervision' || role === 'student') {
@@ -1210,6 +1225,115 @@ function lessonAdd(body) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/* ---------- where each person is and how old they are: two columns beside the name ---------- */
+var ZONE_HEADER = 'المنطقة';
+var AGE_HEADER = 'العمر';
+var DEFAULT_ZONE = 'Africa/Cairo';
+
+/* the Student and Teacher tabs carry the place and the age beside the name */
+function personTab(kind) {
+  var sh = tab(kind);
+  if (!String(sh.getRange(1, 2).getValue() || '').trim()) {
+    sh.getRange(1, 2).setValue(ZONE_HEADER);
+    sh.getRange(1, 2).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setColumnWidth(2, 150);
+  }
+  if (!String(sh.getRange(1, 3).getValue() || '').trim()) {
+    sh.getRange(1, 3).setValue(AGE_HEADER);
+    sh.getRange(1, 3).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setColumnWidth(3, 80);
+  }
+  return sh;
+}
+
+function readPlaces() {
+  var out = [];
+  ['student', 'teacher'].forEach(function (kind) {
+    var sh = personTab(kind);
+    var last = sh.getLastRow();
+    if (last < 2) return;
+    var v = sh.getRange(2, 1, last - 1, 3).getDisplayValues();
+    for (var i = 0; i < v.length; i++) {
+      var name = cleanName(v[i][0]);
+      if (!name) continue;
+      out.push({ name: name, role: kind, zone: String(v[i][1] || '').trim(), age: String(v[i][2] || '').trim() });
+    }
+  });
+  return out;
+}
+
+function zoneMap(places) {
+  var m = {};
+  for (var i = 0; i < places.length; i++) if (places[i].zone) m[normText(places[i].name) + '|' + places[i].role] = places[i].zone;
+  return m;
+}
+
+/* the zone of one person, Egypt when nothing is set */
+function zoneOf(map, name, role) {
+  return map[normText(name) + '|' + (role || 'student')] || map[normText(name) + '|student'] || DEFAULT_ZONE;
+}
+
+/* a zone the system actually knows; a made-up name is refused rather than stored */
+function isKnownZone(zone) {
+  try {
+    Utilities.formatDate(new Date(), String(zone), 'yyyy-MM-dd');
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+/* writes one person's place and age in the row that carries their name */
+function personWrite_(name, kind, zone, age, who) {
+  var sh = personTab(kind);
+  var last = sh.getLastRow();
+  if (last < 2) return false;
+  var v = sh.getRange(2, 1, last - 1, 1).getDisplayValues();
+  for (var i = 0; i < v.length; i++) {
+    if (normText(v[i][0]) === normText(name)) {
+      if (zone !== null && zone !== undefined && zone !== '') sh.getRange(i + 2, 2).setValue(zone);
+      if (age !== null && age !== undefined && age !== '') sh.getRange(i + 2, 3).setValue(Number(age));
+      return true;
+    }
+  }
+  return false;
+}
+
+/* administration sets where a person is, and how old they are */
+function zoneSet(body) {
+  requireScheduleEditor(body);   /* administration and support, like adding a student */
+  var name = cleanName(body.name);
+  var role = String(body.role || 'student').trim().toLowerCase();
+  var zone = String(body.zone || '').trim();
+  var age = (body.age === undefined || body.age === null || body.age === '') ? '' : Number(body.age);
+  if (!name) throw new Error('missing name');
+  if (role !== 'student' && role !== 'teacher') throw new Error('bad role');
+  if (zone && (!/^[A-Za-z]+\/[A-Za-z_]+$|^UTC$/.test(zone) || !isKnownZone(zone))) throw new Error('bad zone');
+  if (age !== '' && (!(age >= 0) || age > 120)) throw new Error('bad age');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    if (!personWrite_(name, role, zone, age, cleanName(body.__staff) || cleanName(body.actor))) throw new Error('missing name');
+    return { ok: true, version: VERSION, places: readPlaces() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function zoneList(body) {
+  var role = String((body && body.__role) || '');
+  var me = cleanName(body && body.name) || cleanName(body && body.__staff);
+  var all = readPlaces();
+  if (role === 'admin' || role === 'support' || role === 'supervision') {
+    return { ok: true, version: VERSION, zones: all, places: all };
+  }
+  if (role === 'teacher' || role === 'student') {
+    var mine = all.filter(function (z) { return normText(z.name) === normText(me); });
+    return { ok: true, version: VERSION, zones: mine, places: mine, me: zoneOf(zoneMap(all), me, role) };
+  }
+  throw new Error('not-admin');
 }
 
 /* ---------- money: each teacher's hourly rate, and when it took effect ---------- */
