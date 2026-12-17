@@ -16,14 +16,15 @@
             --brown: #3d2c1d;
         }
         html, body {
-            height: 100%;
+            height: auto;
         }
         body {
             font-family: 'Inter', 'Tajawal', sans-serif;
             background-color: var(--cream);
             color: var(--brown);
             min-height: 100dvh;
-            overflow: hidden;
+            overflow-x: hidden;
+            overflow-y: auto;
         }
         [dir="rtl"] body {
             font-family: 'Tajawal', 'Inter', sans-serif;
@@ -62,22 +63,21 @@
         .app-shell {
             width: 100%;
             max-width: 430px;
-            height: 100dvh;
-            max-height: 100dvh;
+            min-height: 0;
             display: flex;
             flex-direction: column;
-            overflow: hidden;
+            overflow: visible;
         }
         .app-inner {
             flex: 1 1 auto;
             display: flex;
             flex-direction: column;
-            overflow: hidden;
+            overflow: visible;
             min-height: 0;
         }
         .page-scroll {
-            flex: 1 1 auto;
-            overflow-y: auto;
+            flex: 0 0 auto;
+            overflow-y: visible;
             min-height: 0;
         }
     </style>
@@ -697,7 +697,7 @@
             });
         }
 
-        function generateReportText() {
+        function compileReportText() {
             collectCurrentNotes();
 
             const teacher = document.getElementById('teacher-name').value || "___________";
@@ -744,8 +744,13 @@
                 report += `${t.reportBadge}: ${t.reportNoBadge}`;
             }
 
+            return report;
+        }
+
+        function generateReportText() {
+            const text = compileReportText();
             const textarea = document.createElement("textarea");
-            textarea.value = report;
+            textarea.value = text;
             document.body.appendChild(textarea);
             textarea.select();
             document.execCommand("copy");
@@ -955,7 +960,7 @@
         window.onload = initApp;
     </script>
     <!-- Wasl: teacher & student lists from the Google Sheet -->
-    <script src="wasl-config.js?v=2"></script>
-    <script src="wasl-sheet.js?v=2"></script>
+    <script src="wasl-config.js?v=3"></script>
+    <script src="wasl-sheet.js?v=3"></script>
 </body>
 </html>

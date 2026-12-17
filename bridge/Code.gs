@@ -1,61 +1,172 @@
 /**
  * Wasl Academy - the bridge between the app and the Google Sheet.
  *
- * How to set it up (once):
- *   1. Open the sheet.
- *   2. Extensions > Apps Script.
- *   3. Delete whatever is in the editor, paste this whole file, save.
- *   4. Deploy > New deployment > Web app.
- *        Description : Wasl lists
- *        Execute as  : Me
- *        Who has access : Anyone
- *   5. Copy the Web app URL (it ends with /exec) and send it to me.
+ * Tabs it uses: Teacher, Student (the name lists) and Daily, Monthly
+ * (the saved reports: التاريخ | المعلم | الطالب | التقرير).
  *
- * SHEET_ID is already filled in below. Nothing else needs changing.
+ * How to update it (once, whenever this file changes):
+ *   1. Open the sheet > Extensions > Apps Script.
+ *   2. Select everything in the editor, delete it, paste this whole file, save.
+ *   3. Deploy > Manage deployments > the existing "Wasl lists" deployment >
+ *      pencil (Edit) > Version: New version > Deploy.
+ *      That keeps the same /exec URL, so the app needs no change.
  */
 
 var SHEET_ID = '1IzDsDzX43tLz3dqsP8jl1cmuNWedZ6juCsKnWTZcUoU';
-var TABS = { teacher: 'Teacher', student: 'Student' };
+var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'Monthly' };
 var HEADER = 'الاسم';
+var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير'];
+var VERSION = 2;
 
 function doGet(e) {
   var p = (e && e.parameter) || {};
   var action = p.action || 'list';
-  if (action === 'list') {
-    var kind = p.kind === 'student' ? 'student' : 'teacher';
-    return json({ ok: true, kind: kind, names: readNames(kind) });
+  try {
+    if (action === 'find') {
+      var kind = p.kind === 'monthly' ? 'monthly' : 'daily';
+      return json({ ok: true, version: VERSION, kind: kind, reports: findReports(kind, p) });
+    }
+    if (action === 'list') {
+      var k = p.kind === 'student' ? 'student' : 'teacher';
+      return json({ ok: true, version: VERSION, kind: k, names: readNames(k) });
+    }
+  } catch (err) {
+    return json({ ok: false, error: String(err) });
   }
-  return json({ ok: true, message: 'Wasl lists bridge is running' });
+  return json({ ok: true, version: VERSION, message: 'Wasl bridge is running' });
 }
 
 function doPost(e) {
   try {
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
-    var kind = body.kind === 'student' ? 'student' : (body.kind === 'teacher' ? 'teacher' : '');
-    if (!kind) throw new Error('missing kind');
-    var name = String(body.name || '').trim().replace(/\s+/g, ' ');
-    if (!name) throw new Error('missing name');
-    if (name.length > 120) name = name.slice(0, 120);
-
-    var sh = tab(kind);
-    var last = sh.getLastRow();
-    if (last === 0) {
-      sh.getRange(1, 1).setValue(HEADER);
-      last = 1;
-    }
-    if (last > 1) {
-      var existing = sh.getRange(2, 1, last - 1, 1).getValues();
-      for (var i = 0; i < existing.length; i++) {
-        if (String(existing[i][0]).trim().toLowerCase() === name.toLowerCase()) {
-          return json({ ok: true, kind: kind, name: name, duplicate: true, names: readNames(kind) });
-        }
-      }
-    }
-    sh.appendRow([name]);
-    return json({ ok: true, kind: kind, name: name, names: readNames(kind) });
+    if (body.action === 'save') return json(saveReport(body));
+    return json(addName(body));
   } catch (err) {
     return json({ ok: false, error: String(err) });
   }
+}
+
+/* ---------------- names ---------------- */
+function addName(body) {
+  var kind = body.kind === 'student' ? 'student' : (body.kind === 'teacher' ? 'teacher' : '');
+  if (!kind) throw new Error('missing kind');
+  var name = cleanName(body.name);
+  if (!name) throw new Error('missing name');
+  if (name.length > 120) name = name.slice(0, 120);
+
+  var sh = tab(kind);
+  var last = sh.getLastRow();
+  if (last === 0) {
+    sh.getRange(1, 1).setValue(HEADER);
+    last = 1;
+  }
+  if (last > 1) {
+    var existing = sh.getRange(2, 1, last - 1, 1).getValues();
+    for (var i = 0; i < existing.length; i++) {
+      if (String(existing[i][0]).trim().toLowerCase() === name.toLowerCase()) {
+        return { ok: true, kind: kind, name: name, duplicate: true, names: readNames(kind) };
+      }
+    }
+  }
+  sh.appendRow([name]);
+  return { ok: true, kind: kind, name: name, names: readNames(kind) };
+}
+
+/* ---------------- saved reports ---------------- */
+function saveReport(body) {
+  var kind = body.kind === 'monthly' ? 'monthly' : 'daily';
+  var date = normDate(body.date);
+  var teacher = cleanName(body.teacher);
+  var student = cleanName(body.student);
+  var report = String(body.report || '');
+  if (!date) throw new Error('missing date');
+  if (!teacher) throw new Error('missing teacher');
+  if (!student) throw new Error('missing student');
+  if (!report) throw new Error('missing report');
+  if (report.length > 45000) report = report.slice(0, 45000);
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = reportTab(kind);
+    var last = sh.getLastRow();
+    var row = Number(body.row || 0) || 0;
+    if (row && row > last) row = 0;
+    if (!row && body.original) {
+      row = findRow(sh, normDate(body.original.date), cleanName(body.original.teacher), cleanName(body.original.student));
+    }
+    if (!row) row = findRow(sh, date, teacher, student);
+    if (row) {
+      sh.getRange(row, 1, 1, 4).setValues([[date, teacher, student, report]]);
+      return { ok: true, kind: kind, row: row, updated: true };
+    }
+    sh.appendRow([date, teacher, student, report]);
+    return { ok: true, kind: kind, row: sh.getLastRow(), updated: false };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function findReports(kind, p) {
+  var sh = reportTab(kind);
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var values = sh.getRange(2, 1, last - 1, 4).getValues();
+  var qs = normText(p.student), qt = normText(p.teacher), qd = normDate(p.date);
+  var out = [];
+  for (var i = 0; i < values.length; i++) {
+    var r = values[i];
+    var d = normDate(r[0]), t = String(r[1] || '').trim(), s = String(r[2] || '').trim();
+    var rep = String(r[3] || '');
+    if (!s && !rep) continue;
+    if (qs && normText(s).indexOf(qs) < 0) continue;
+    if (qt && normText(t).indexOf(qt) < 0) continue;
+    if (qd && d.indexOf(qd) !== 0 && qd.indexOf(d) !== 0) continue;
+    out.push({ row: i + 2, date: d, teacher: t, student: s, report: rep });
+  }
+  out.sort(function (a, b) {
+    if (a.date === b.date) return b.row - a.row;
+    return a.date < b.date ? 1 : -1;
+  });
+  return out.slice(0, 200);
+}
+
+function findRow(sh, date, teacher, student) {
+  var last = sh.getLastRow();
+  if (last < 2) return 0;
+  var values = sh.getRange(2, 1, last - 1, 3).getValues();
+  for (var i = 0; i < values.length; i++) {
+    if (normDate(values[i][0]) === date &&
+        normText(values[i][1]) === normText(teacher) &&
+        normText(values[i][2]) === normText(student)) return i + 2;
+  }
+  return 0;
+}
+
+/* ---------------- tabs ---------------- */
+function reportTab(kind) {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var name = TABS[kind] || TABS.daily;
+  var sh = ss.getSheetByName(name);
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    setupReportTab(sh);
+  } else if (sh.getLastRow() === 0) {
+    setupReportTab(sh);
+  }
+  return sh;
+}
+
+function setupReportTab(sh) {
+  sh.getRange(1, 1, 1, 4).setValues([REPORT_HEADERS]);
+  sh.getRange(1, 1, 1, 4).setFontWeight('bold').setBackground('#f4ecdc');
+  sh.setFrozenRows(1);
+  sh.getRange('A:A').setNumberFormat('@');
+  sh.setColumnWidth(1, 110);
+  sh.setColumnWidth(2, 150);
+  sh.setColumnWidth(3, 150);
+  sh.setColumnWidth(4, 560);
+  sh.getRange('D:D').setWrapStrategy(SpreadsheetApp.WrapStrategy.WRAP);
 }
 
 function tab(kind) {
@@ -74,8 +185,7 @@ function readNames(kind) {
   var last = sh.getLastRow();
   if (last < 2) return [];
   var values = sh.getRange(2, 1, last - 1, 1).getValues();
-  var seen = {};
-  var out = [];
+  var seen = {}, out = [];
   for (var i = 0; i < values.length; i++) {
     var n = String(values[i][0]).trim();
     if (!n) continue;
@@ -86,6 +196,30 @@ function readNames(kind) {
   }
   out.sort(function (a, b) { return a.localeCompare(b, 'ar'); });
   return out;
+}
+
+/* ---------------- helpers ---------------- */
+function cleanName(v) {
+  return String(v === null || v === undefined ? '' : v).trim().replace(/\s+/g, ' ');
+}
+
+function normText(v) {
+  return cleanName(v).toLowerCase();
+}
+
+function pad2(n) { return ('0' + n).slice(-2); }
+
+function normDate(v) {
+  if (v === null || v === undefined || v === '') return '';
+  if (Object.prototype.toString.call(v) === '[object Date]') {
+    return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  }
+  var s = String(v).trim();
+  var m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) return m[1] + '-' + pad2(m[2]) + '-' + pad2(m[3]);
+  var m2 = s.match(/^(\d{4})-(\d{1,2})$/);
+  if (m2) return m2[1] + '-' + pad2(m2[2]);
+  return s;
 }
 
 function json(obj) {

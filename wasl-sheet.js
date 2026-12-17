@@ -492,6 +492,56 @@
       + '.wasl-my-row > .wasl-dd.wasl-dd-year{flex:0 0 108px}'
       /* --- iPhone zooms the whole page when a field smaller than 16px gets focus.
              Keep every field at 16px on phone and tablet widths so it never zooms. --- */
+      /* --- saved reports: top bar, filters, list, report card --- */
+      + '.wasl-saved-bar{display:flex;gap:8px;margin:0 0 12px}'
+      + '.wasl-saved-btn{flex:1 1 0;display:flex;align-items:center;justify-content:center;gap:6px;'
+      + 'padding:11px 10px;border-radius:14px;border:1.5px solid #b4975a;background:#fff;color:#8e733f;'
+      + 'font-family:inherit;font-size:14px;font-weight:700;cursor:pointer;line-height:1.2}'
+      + '.wasl-saved-btn.primary{background:linear-gradient(135deg,#b4975a 0%,#8e733f 100%);color:#fff;border-color:#8e733f}'
+      + '.wasl-saved-btn:disabled{opacity:.6}'
+      + '#wasl-reports-overlay{position:fixed;inset:0;background:rgba(61,44,29,.45);display:none;'
+      + 'align-items:center;justify-content:center;padding:14px;z-index:85}'
+      + '#wasl-reports-overlay.open{display:flex}'
+      + '#wasl-reports-card{background:#fff;border-radius:22px;width:100%;max-width:440px;max-height:88vh;'
+      + 'display:flex;flex-direction:column;box-shadow:0 22px 50px rgba(61,44,29,.32);'
+      + 'font-family:Tajawal,Inter,sans-serif;color:#3d2c1d;overflow:hidden}'
+      + '.wr-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 6px}'
+      + '.wr-head h3{margin:0;font-size:16px;font-weight:800}'
+      + '.wr-x{border:none;background:none;font-size:19px;line-height:1;color:#8e733f;cursor:pointer;padding:4px 8px}'
+      + '.wr-filters{padding:0 16px 10px;display:grid;grid-template-columns:1fr 1fr;gap:8px}'
+      + '.wr-filters .wr-date{grid-column:1 / -1}'
+      + '.wr-filters input{width:100%;padding:10px 12px;border-radius:12px;border:1px solid #e2d6bd;'
+      + 'font-family:inherit;font-size:16px;background:#fcfaf7;color:#3d2c1d;box-sizing:border-box}'
+      + '.wr-filters .wasl-dd{min-width:0}'
+      + '.wr-body{flex:1 1 auto;overflow-y:auto;padding:0 16px 16px}'
+      + '.wr-item{display:block;width:100%;text-align:start;background:#fff;border:1px solid #efe4cf;'
+      + 'border-radius:14px;padding:10px 12px;margin-bottom:8px;font-family:inherit;cursor:pointer}'
+      + '.wr-item:active{background:#faf5ea}'
+      + '.wr-item-top{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:800;color:#3d2c1d}'
+      + '.wr-item-top .wr-date{font-weight:700;color:#8e733f;font-size:12.5px;white-space:nowrap}'
+      + '.wr-item-sub{font-size:12px;color:#8e733f;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
+      + '.wr-msg{font-size:13px;color:#8e733f;line-height:1.9;text-align:center;padding:18px 4px}'
+      + '.wr-meta{font-size:12.5px;color:#8e733f;margin:0 0 8px;font-weight:700}'
+      + '.wr-text{white-space:pre-wrap;font-family:inherit;font-size:13.5px;line-height:1.8;background:#fcfaf7;'
+      + 'border:1px solid #efe4cf;border-radius:14px;padding:12px;margin:0 0 10px;max-height:46vh;overflow:auto}'
+      + 'textarea.wr-edit{width:100%;min-height:200px;font-family:inherit;font-size:16px;line-height:1.7;'
+      + 'border:1px solid #e2d6bd;border-radius:14px;padding:12px;box-sizing:border-box;background:#fff;'
+      + 'color:#3d2c1d;margin-bottom:10px}'
+      + '.wr-actions{display:flex;gap:8px;flex-wrap:wrap}'
+      + '.wr-btn{flex:1 1 90px;padding:11px 12px;border-radius:12px;border:1.5px solid #b4975a;background:#fff;'
+      + 'color:#8e733f;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer}'
+      + '.wr-btn.primary{background:linear-gradient(135deg,#b4975a 0%,#8e733f 100%);color:#fff;border-color:#8e733f}'
+      + '.wr-btn.plain{border-color:#e2d6bd;color:#3d2c1d;background:#f7f2e8}'
+      + '.wr-btn:disabled{opacity:.6}'
+      /* --- wide screens: use the width instead of a narrow phone column --- */
+      + '@media (min-width:1024px){'
+      + '.max-w-xl{max-width:56rem !important}'
+      + '.app-shell{max-width:56rem !important}'
+      + '#subjects-checkboxes{grid-template-columns:repeat(3,minmax(0,1fr)) !important}'
+      + '#wasl-reports-card{max-width:600px}'
+      + '.wr-filters{grid-template-columns:1fr 1fr 1fr}'
+      + '.wr-filters .wr-date{grid-column:auto}'
+      + '}'
       + '@media (max-width:820px){'
       + 'input.input-box,textarea.input-box,.wasl-dd > input,.wasl-row input{'
       + 'font-size:16px !important;line-height:1.45}'
@@ -657,12 +707,320 @@
     setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, 2400);
   }
 
+  /* ================= saved reports (Daily / Monthly tabs in the sheet) ================= */
+  var KIND = document.getElementById('report-target') ? 'monthly' : 'daily';
+  var savedList = [];
+  var savedItem = null;
+  var findTimer = null;
+
+  function T2(ar, en) { return T(ar, en); }
+
+  function txt(id) { var el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; }
+
+  function reportDate() {
+    if (KIND === 'monthly') {
+      var m = document.getElementById('report-month');
+      var y = document.getElementById('report-year');
+      var idx = m ? m.__monthIdx : null;
+      var yr = y ? String(y.value || '').trim() : '';
+      if (!m || !m.value || !yr || idx === null || idx === undefined) return '';
+      return yr + '-' + ('0' + (idx + 1)).slice(-2);
+    }
+    return txt('report-date');
+  }
+
+  function buildSavedBar() {
+    if (document.getElementById('wasl-saved-bar')) return;
+    var host = document.getElementById('page-1');
+    if (!host || !host.parentNode) return;
+    var bar = document.createElement('div');
+    bar.id = 'wasl-saved-bar';
+    bar.innerHTML = '<button type="button" id="wasl-saved-open" class="wasl-saved-btn">'
+      + '<span class="wasl-saved-ico">📁</span><span class="wasl-saved-txt"></span></button>'
+      + '<button type="button" id="wasl-save-btn" class="wasl-saved-btn primary">'
+      + '<span class="wasl-saved-ico">💾</span><span class="wasl-saved-txt"></span></button>';
+    host.parentNode.insertBefore(bar, host);
+    document.getElementById('wasl-saved-open').addEventListener('click', openSaved);
+    document.getElementById('wasl-save-btn').addEventListener('click', function () { saveCurrent(this); });
+    refreshSavedLabels();
+  }
+
+  function refreshSavedLabels() {
+    var o = document.getElementById('wasl-saved-open');
+    var s = document.getElementById('wasl-save-btn');
+    if (o) o.querySelector('.wasl-saved-txt').textContent = T2('التقارير المحفوظة', 'Saved reports');
+    if (s) s.querySelector('.wasl-saved-txt').textContent = T2('حفظ التقرير', 'Save report');
+    var t = document.getElementById('wr-title');
+    if (t) t.textContent = T2('التقارير المحفوظة', 'Saved reports');
+  }
+
+  function bridgeUrl(action, params) {
+    var q = 'action=' + action;
+    for (var k in params) if (params.hasOwnProperty(k)) q += '&' + k + '=' + encodeURIComponent(params[k] || '');
+    return CFG.SCRIPT_URL + (CFG.SCRIPT_URL.indexOf('?') > -1 ? '&' : '?') + q + '&t=' + Date.now();
+  }
+
+  function bridgeFind(q) {
+    if (!CFG.SCRIPT_URL) return Promise.reject(new Error('no-script'));
+    return fetch(bridgeUrl('find', { kind: KIND, student: q.student, teacher: q.teacher, date: q.date }),
+      { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('script ' + r.status); return r.json(); })
+      .then(function (j) {
+        if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+        if (!j.reports) throw new Error('needs-update');
+        return j.reports;
+      });
+  }
+
+  function bridgeSave(payload) {
+    if (!CFG.SCRIPT_URL) return Promise.reject(new Error('no-script'));
+    payload.action = 'save';
+    return fetch(CFG.SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+        return j;
+      });
+  }
+
+  function copyText(s) {
+    var ta = document.createElement('textarea');
+    ta.value = s;
+    ta.style.position = 'fixed';
+    ta.style.top = '0';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    if (!ok && navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(s).catch(function () {});
+    }
+    return ok;
+  }
+
+  function saveCurrent(btn) {
+    var teacher = txt('teacher-name');
+    var student = txt('student-name');
+    var date = reportDate();
+    var text = typeof window.compileReportText === 'function' ? window.compileReportText() : '';
+    if (!teacher || !student || !date) {
+      toast(T2('اكتبي اسم المعلم والطالب والتاريخ الأول', 'Add the teacher, student and date first'));
+      return;
+    }
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
+    bridgeSave({ kind: KIND, date: date, teacher: teacher, student: student, report: text })
+      .then(function (j) {
+        toast(j.updated ? T2('تم تحديث التقرير المحفوظ ✅', 'Saved report updated ✅')
+                        : T2('تم حفظ التقرير ✅', 'Report saved ✅'));
+      })
+      .catch(function (err) { savedError(err); })
+      .then(function () { if (btn) btn.disabled = false; });
+  }
+
+  function savedError(err) {
+    var m = err && err.message;
+    if (m === 'needs-update') {
+      toast(T2('الربط في الشيت لسه بالنسخة القديمة', 'The sheet bridge needs its one-time update'));
+    } else if (m === 'no-script') {
+      toast(T2('الربط بالشيت مش متظبط', 'The sheet bridge is not set up'));
+    } else {
+      toast(T2('ماحصلش، جرّبي تاني', 'Did not work, try again'));
+    }
+  }
+
+  function buildSavedDialog() {
+    if (document.getElementById('wasl-reports-overlay')) return;
+    var ov = document.createElement('div');
+    ov.id = 'wasl-reports-overlay';
+    ov.innerHTML = '<div id="wasl-reports-card" role="dialog" aria-modal="true">'
+      + '<div class="wr-head"><h3 id="wr-title"></h3>'
+      + '<button type="button" class="wr-x" id="wr-close" aria-label="close">✕</button></div>'
+      + '<div class="wr-filters">'
+      + '<input type="text" id="wr-student" autocomplete="off" placeholder="' + T2('الطالب', 'Student') + '">'
+      + '<input type="text" id="wr-teacher" autocomplete="off" placeholder="' + T2('المعلم', 'Teacher') + '">'
+      + '<input type="' + (KIND === 'monthly' ? 'month' : 'date') + '" id="wr-date" class="wr-date">'
+      + '</div><div class="wr-body" id="wr-body"></div></div>';
+    document.body.appendChild(ov);
+    document.getElementById('wr-close').addEventListener('click', closeSaved);
+    ov.addEventListener('click', function (e) { if (e.target === ov) closeSaved(); });
+
+    var si = document.getElementById('wr-student');
+    var ti = document.getElementById('wr-teacher');
+    var d = document.getElementById('wr-date');
+    var reload = function () { clearTimeout(findTimer); findTimer = setTimeout(runFind, 350); };
+    si.addEventListener('input', reload);
+    ti.addEventListener('input', reload);
+    d.addEventListener('change', runFind);
+    refreshSavedLabels();
+  }
+
+  function openSaved() {
+    buildSavedDialog();
+    var ov = document.getElementById('wasl-reports-overlay');
+    ov.classList.add('open');
+    savedItem = null;
+    runFind();
+    loadAll().then(function () {
+      var si = document.getElementById('wr-student');
+      var ti = document.getElementById('wr-teacher');
+      if (si) attachSelect(si, state.student || [], null, 'wr-dd', 200);
+      if (ti) attachSelect(ti, state.teacher || [], null, 'wr-dd', 200);
+    });
+  }
+
+  function closeSaved() {
+    var ov = document.getElementById('wasl-reports-overlay');
+    if (ov) ov.classList.remove('open');
+    if (openDD) closeDropdown(openDD);
+  }
+
+  function runFind() {
+    var body = document.getElementById('wr-body');
+    if (!body) return;
+    body.innerHTML = '<p class="wr-msg">' + T2('بيدوّر...', 'Searching...') + '</p>';
+    bridgeFind({
+      student: txt('wr-student'),
+      teacher: txt('wr-teacher'),
+      date: txt('wr-date')
+    })
+      .then(function (list) { savedList = list || []; renderResults(); })
+      .catch(function (err) {
+        var m = err && err.message;
+        var msg = m === 'needs-update'
+          ? T2('الربط في الشيت لسه على النسخة القديمة. محتاجة تلصقي الكود الجديد في Apps Script وتعملي نسخة نشر جديدة، وبعد كده الحفظ والبحث هيشتغلوا.',
+               'The sheet bridge is still on the old version. Paste the new Code.gs in Apps Script and publish a new version; saving and search start working after that.')
+          : (m === 'no-script' ? T2('الربط بالشيت مش متظبط.', 'The sheet bridge is not set up.')
+                               : T2('ماحصلش البحث، جرّبي تاني.', 'Could not search, try again.'));
+        body.innerHTML = '<p class="wr-msg">' + msg + '</p>';
+      });
+  }
+
+  function snippet(s) {
+    var one = String(s || '').replace(/\s+/g, ' ').trim();
+    return one.length > 90 ? one.slice(0, 90) + '…' : one;
+  }
+
+  function renderResults() {
+    var body = document.getElementById('wr-body');
+    if (!body) return;
+    if (!savedList.length) {
+      body.innerHTML = '<p class="wr-msg">' + T2('مفيش تقارير مطابقة. جرّبي فلتر أقل أو امسحيه.',
+        'No matching reports. Try fewer filters.') + '</p>';
+      return;
+    }
+    var html = '';
+    for (var i = 0; i < savedList.length; i++) {
+      var it = savedList[i];
+      html += '<button type="button" class="wr-item" data-i="' + i + '">'
+        + '<div class="wr-item-top"><span>' + esc(it.student || '—') + '</span>'
+        + '<span class="wr-date">' + esc(it.date || '') + '</span></div>'
+        + '<div class="wr-item-sub">' + esc(it.teacher || '') + ' · ' + esc(snippet(it.report)) + '</div>'
+        + '</button>';
+    }
+    body.innerHTML = html;
+    var items = body.querySelectorAll('.wr-item');
+    for (var j = 0; j < items.length; j++) {
+      items[j].addEventListener('click', function () {
+        var idx = Number(this.getAttribute('data-i'));
+        savedItem = savedList[idx] || null;
+        if (savedItem) renderItem();
+      });
+    }
+  }
+
+  function renderItem() {
+    var body = document.getElementById('wr-body');
+    if (!body || !savedItem) return;
+    body.innerHTML = '<p class="wr-meta">' + esc(savedItem.student || '') + ' · ' + esc(savedItem.teacher || '')
+      + ' · ' + esc(savedItem.date || '') + '</p>'
+      + '<div class="wr-text" id="wr-text"></div>'
+      + '<div class="wr-actions">'
+      + '<button type="button" class="wr-btn primary" id="wr-copy">' + T2('نسخ', 'Copy') + '</button>'
+      + '<button type="button" class="wr-btn" id="wr-edit">' + T2('تعديل', 'Edit') + '</button>'
+      + '<button type="button" class="wr-btn plain" id="wr-back">' + T2('رجوع', 'Back') + '</button>'
+      + '</div>';
+    document.getElementById('wr-text').textContent = savedItem.report || '';
+    document.getElementById('wr-copy').addEventListener('click', function () {
+      copyText(savedItem.report || '');
+      toast(T2('تم النسخ ✅', 'Copied ✅'));
+    });
+    document.getElementById('wr-edit').addEventListener('click', renderEdit);
+    document.getElementById('wr-back').addEventListener('click', function () { savedItem = null; renderResults(); });
+  }
+
+  function renderEdit() {
+    var body = document.getElementById('wr-body');
+    if (!body || !savedItem) return;
+    body.innerHTML = '<p class="wr-meta">' + esc(savedItem.student || '') + ' · ' + esc(savedItem.teacher || '')
+      + ' · ' + esc(savedItem.date || '') + '</p>'
+      + '<textarea class="wr-edit" id="wr-edit-text"></textarea>'
+      + '<div class="wr-actions">'
+      + '<button type="button" class="wr-btn primary" id="wr-save">' + T2('حفظ التعديل', 'Save changes') + '</button>'
+      + '<button type="button" class="wr-btn plain" id="wr-cancel">' + T2('إلغاء', 'Cancel') + '</button>'
+      + '</div>';
+    var ta = document.getElementById('wr-edit-text');
+    ta.value = savedItem.report || '';
+    document.getElementById('wr-cancel').addEventListener('click', renderItem);
+    document.getElementById('wr-save').addEventListener('click', function () {
+      var btn = this;
+      if (btn.disabled) return;
+      btn.disabled = true;
+      var item = savedItem;
+      bridgeSave({
+        kind: KIND,
+        row: item.row,
+        original: { date: item.date, teacher: item.teacher, student: item.student },
+        date: item.date,
+        teacher: item.teacher,
+        student: item.student,
+        report: ta.value
+      })
+        .then(function () {
+          toast(T2('تم تحديث التقرير ✅', 'Report updated ✅'));
+          savedItem = null;
+          runFind();
+        })
+        .catch(function (err) { savedError(err); btn.disabled = false; });
+    });
+  }
+
+  function watchSavedLanguage() {
+    var orig = window.toggleLanguage;
+    if (typeof orig !== 'function' || orig.__waslWrapped) return;
+    var wrapped = function () {
+      orig.apply(this, arguments);
+      setTimeout(function () {
+        refreshSavedLabels();
+        var si = document.getElementById('wr-student');
+        var ti = document.getElementById('wr-teacher');
+        if (si) si.setAttribute('placeholder', T2('الطالب', 'Student'));
+        if (ti) ti.setAttribute('placeholder', T2('المعلم', 'Teacher'));
+        if (document.getElementById('wr-body')) {
+          if (savedItem) renderItem(); else renderResults();
+        }
+      }, 0);
+    };
+    wrapped.__waslWrapped = true;
+    window.toggleLanguage = wrapped;
+  }
+
   /* ---------------- boot ---------------- */
   function boot() {
     injectStyle();
     buildDialog();
     setupMonthYear();
     watchLanguage();
+    buildSavedBar();
+    buildSavedDialog();
+    watchSavedLanguage();
     loadAll();
   }
 
