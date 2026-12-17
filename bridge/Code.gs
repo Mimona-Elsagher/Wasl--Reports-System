@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 36;
+var VERSION = 37;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -30,6 +30,8 @@ var KNOWN_HALF_FILES = {
   settings: '1WfgvvO_w2eXOxOaueTRnvKV0xhg6faaBcMcfeKblTho'
 };
 var SPLIT_AUTO_PROP = 'wasl_split_auto';
+/* the schedules and the lessons get two files of their own, kept apart from the settings */
+var SPLIT2_PROP = 'wasl_split2_v1';
 
 function props() { return PropertiesService.getScriptProperties(); }
 
@@ -43,6 +45,20 @@ function fileIds() {
   }
   return { names: SHEET_ID, reports: SHEET_ID, settings: SHEET_ID, split: false };
 }
+
+/* where the schedules and the lessons live: the settings file until the second split runs */
+function fileIds2() {
+  var raw = props().getProperty(SPLIT2_PROP);
+  if (raw) {
+    try {
+      var v = JSON.parse(raw);
+      if (v && v.schedules && v.lessons) return v;
+    } catch (e) {}
+  }
+  return { schedules: fileIds().settings, lessons: fileIds().settings, split: false };
+}
+function openSchedulesBook() { return SpreadsheetApp.openById(fileIds2().schedules); }
+function openLessonsBook() { return SpreadsheetApp.openById(fileIds2().lessons); }
 
 function openNames() { return SpreadsheetApp.openById(fileIds().names); }
 function openReports() { return SpreadsheetApp.openById(fileIds().reports); }
@@ -99,6 +115,11 @@ function doPost(e) {
     if (action === 'recent') return json(recentAdditions(body));
     if (action === 'staffLogin') return json(staffLogin(body));
     if (action === 'staffSave') return json(staffSave(body));
+    if (action === 'split2') {
+      var r = requireStaff(body);
+      if (r !== 'admin') throw new Error('not-admin');
+      return json(doSplit2());
+    }
     if (action === 'lessonList') return json(lessonList(body));
     if (action === 'lessonAdd') return json(lessonAdd(body));
     if (action === 'zoneSet') return json(zoneSet(body));
@@ -652,7 +673,7 @@ var SCHEDULE_COLS = SCHEDULE_HEADERS.length;
 var SCHEDULE_PERIODS = ['weekly', 'biweekly'];
 
 function scheduleTab() {
-  var ss = openSettings();
+  var ss = openSchedulesBook();
   var sh = ss.getSheetByName(SCHEDULE_TAB);
   if (!sh) {
     sh = ss.insertSheet(SCHEDULE_TAB);
@@ -889,7 +910,7 @@ function myStudents(body) {
 }
 
 function lessonTab() {
-  var ss = openSettings();
+  var ss = openLessonsBook();
   var sh = ss.getSheetByName(LESSON_TAB);
   if (!sh) {
     sh = ss.insertSheet(LESSON_TAB);
@@ -2371,6 +2392,88 @@ function doSplit() {
   props().deleteProperty('wasl_split_error');
   props().setProperty('wasl_split_attempts', '0');
   return report;
+}
+
+/* Schedules and Lessons leave the settings file for two files of their own.
+   Nothing is switched until every copied cell matches, and the old tabs only go after that. */
+function doSplit2() {
+  var ids = fileIds2();
+  if (ids.split) return { ok: true, already: true, schedules: ids.schedules, lessons: ids.lessons };
+  var stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  var srcSs = SpreadsheetApp.openById(ids.schedules);   /* both tabs still live in the settings file */
+  var schedSs = null, lessonSs = null;
+  var pend = props().getProperty('wasl_split2_pending');
+  if (pend) {
+    try {
+      var pv = JSON.parse(pend);
+      schedSs = SpreadsheetApp.openById(pv.schedules);
+      lessonSs = SpreadsheetApp.openById(pv.lessons);
+    } catch (e) { schedSs = null; lessonSs = null; }
+  }
+  if (!schedSs || !lessonSs) {
+    schedSs = SpreadsheetApp.create('Wasl - Schedules - ' + stamp);
+    lessonSs = SpreadsheetApp.create('Wasl - Lessons - ' + stamp);
+    props().setProperty('wasl_split2_pending', JSON.stringify({ schedules: schedSs.getId(), lessons: lessonSs.getId() }));
+  }
+  copyTab(srcSs, SCHEDULE_TAB, schedSs, SCHEDULE_TAB, SCHEDULE_COLS, function (sh) {
+    sh.getRange(1, 1, 1, SCHEDULE_COLS).setValues([SCHEDULE_HEADERS]);
+    sh.getRange(1, 1, 1, SCHEDULE_COLS).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setFrozenRows(1);
+  });
+  copyTab(srcSs, LESSON_TAB, lessonSs, LESSON_TAB, LESSON_COLS, function (sh) {
+    sh.getRange(1, 1, 1, LESSON_COLS).setValues([LESSON_HEADERS]);
+    sh.getRange(1, 1, 1, LESSON_COLS).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setFrozenRows(1);
+  });
+  dropSheet1(schedSs, SCHEDULE_TAB);
+  dropSheet1(lessonSs, LESSON_TAB);
+
+  var checks = [
+    verifyTab(srcSs, SCHEDULE_TAB, schedSs, SCHEDULE_TAB),
+    verifyTab(srcSs, LESSON_TAB, lessonSs, LESSON_TAB)
+  ];
+  var bad = checks.filter(function (c) { return !c.ok; });
+  if (bad.length) {
+    var rep = { ok: false, checks: checks, at: nowStamp() };
+    props().setProperty('wasl_split2_report', JSON.stringify(rep));
+    return rep;
+  }
+
+  props().setProperty(SPLIT2_PROP, JSON.stringify({
+    schedules: schedSs.getId(),
+    lessons: lessonSs.getId(),
+    split: true,
+    at: nowStamp()
+  }));
+
+  /* the app reads the new files now, so the old tabs can go */
+  var removed = [];
+  [SCHEDULE_TAB, LESSON_TAB].forEach(function (name) {
+    var sh = srcSs.getSheetByName(name);
+    if (!sh) return;
+    try { srcSs.deleteSheet(sh); removed.push(name); }
+    catch (e) { removed.push(name + ': ' + String(e && e.message ? e.message : e)); }
+  });
+  var out = {
+    ok: true, version: VERSION, at: nowStamp(),
+    schedules: schedSs.getId(), lessons: lessonSs.getId(),
+    url_schedules: schedSs.getUrl(), url_lessons: lessonSs.getUrl(),
+    rows: { schedules: countRows(schedSs.getSheetByName(SCHEDULE_TAB)), lessons: countRows(lessonSs.getSheetByName(LESSON_TAB)) },
+    checks: checks, removed: removed
+  };
+  props().setProperty('wasl_split2_report', JSON.stringify(out));
+  props().deleteProperty('wasl_split2_pending');
+  return out;
+}
+
+/* the new file opens on an empty Sheet1; the real tab is the one she should see */
+function dropSheet1(ss, keep) {
+  try {
+    var d = ss.getSheetByName('Sheet1');
+    if (d && ss.getSheets().length > 1) ss.deleteSheet(d);
+    var keepSh = ss.getSheetByName(keep);
+    if (keepSh) ss.setActiveSheet(keepSh);
+  } catch (e) {}
 }
 
 function copyTab(src, srcName, destSs, destName, cols, prepare) {
