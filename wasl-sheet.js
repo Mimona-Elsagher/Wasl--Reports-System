@@ -684,7 +684,7 @@
       + 'body.wasl-student #wasl-saved-section{margin-top:14px}'
       + '.wr-msg{font-size:13px;color:#8e733f;line-height:1.9;text-align:center;padding:18px 4px}'
       + '.wr-count{font-size:12px;font-weight:700;color:#8e733f;margin:0 0 8px;text-align:end}'
-      + '#wasl-saved-section{width:100%;max-width:42rem;margin:18px auto 6px;background:#fff;border:1px solid #f0e2c8;border-radius:22px;box-shadow:0 10px 30px rgba(142,115,63,.12);padding:16px 16px 8px;font-family:Tajawal,Inter,sans-serif;color:#3d2c1d}'
+      + '#wasl-saved-section{width:100%;max-width:42rem;box-sizing:border-box;margin:18px auto 6px;background:#fff;border:1px solid #f0e2c8;border-radius:22px;box-shadow:0 10px 30px rgba(142,115,63,.12);padding:16px 16px 8px;font-family:Tajawal,Inter,sans-serif;color:#3d2c1d}'
       + '.wr-inline-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}'
       + '.wr-inline-head h3{margin:0;font-size:16px;font-weight:800}'
       + '.wr-filter-btn{border:1.5px solid #b4975a;background:#fff;color:#8e733f;border-radius:999px;'
@@ -1396,7 +1396,7 @@
     buildSavedDialog();
     savedItem = null;
     var sec = document.getElementById('wasl-saved-section');
-    if (sec && sec.scrollIntoView) { try { sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} }
+    if (sec && sec.scrollIntoView) { try { sec.scrollIntoView({ behavior: 'smooth', block: 'start', inline: 'nearest' }); } catch (e) {} }
     runFind();
     loadAll().then(function () {
       var si = document.getElementById('wr-student');
