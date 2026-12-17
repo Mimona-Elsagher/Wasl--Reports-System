@@ -12,9 +12,9 @@
  *      Version: New version > Deploy. The /exec URL does not change.
  */
 
-var LOADER_VERSION = 18;
+var LOADER_VERSION = 19;
 var REMOTE_URL = 'https://mimona-elsagher.github.io/Wasl--Reports-System/wasl-bridge.js';
-var CACHE_KEY = 'wasl_bridge_code_v5';
+var CACHE_KEY = 'wasl_bridge_code_v6';
 var CACHE_SECONDS = 300;
 
 function doGet(e) { return run_(false, e); }
@@ -123,9 +123,9 @@ function fallbackHandler_() {
   var SHEET_ID = '1IzDsDzX43tLz3dqsP8jl1cmuNWedZ6juCsKnWTZcUoU';
   var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'Monthly' };
   var HEADER = 'الاسم';
-  var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة'];
+  var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة'];
   var ADDED_HEADER = 'وقت الإضافة';
-  var VERSION = 18;
+  var VERSION = 19;
 
   /* ---------------- three files instead of one ---------------- */
   /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -196,6 +196,9 @@ function fallbackHandler_() {
       if (action === 'findAll') return json(findAllReports(body));
       if (action === 'findMany') return json(findManyReports(body));
       if (action === 'recent') return json(recentAdditions(body));
+      if (action === 'staffLogin') return json(staffLogin(body));
+      if (action === 'staffSave') return json(staffSave(body));
+      if (action === 'staffList') { checkAdmin(body); return json({ ok: true, version: VERSION, staff: publicStaff() }); }
       if (action === 'add' || action === 'addName') return json(addName(body));
       return json({ ok: false, error: 'unknown action' });
     } catch (err) {
@@ -265,6 +268,8 @@ function fallbackHandler_() {
            yet (it was saved before the column existed) gets one now, so it can show
            up in the bell instead of staying blank for ever. */
         sh.getRange(row, 1, 1, 4).setValues([[date, teacher, student, report]]);
+        var who = actorName(body);
+        if (who) sh.getRange(row, 6).setValue(who);
         var had = String(sh.getRange(row, 5).getDisplayValue() || '').trim();
         if (!had) {
           sh.getRange(row, 5).setNumberFormat('@');
@@ -272,13 +277,22 @@ function fallbackHandler_() {
         }
         return { ok: true, kind: kind, row: row, updated: true, addedAt: String(sh.getRange(row, 5).getDisplayValue() || '') };
       }
-      sh.appendRow([date, teacher, student, report, nowStamp()]);
+      sh.appendRow([date, teacher, student, report, nowStamp(), actorName(body)]);
       var addedRow = sh.getLastRow();
       sh.getRange(addedRow, 5).setNumberFormat('yyyy-mm-dd hh:mm:ss');
       return { ok: true, kind: kind, row: addedRow, updated: false, addedAt: nowStamp() };
     } finally {
       lock.releaseLock();
     }
+  }
+
+  /* who made this change: resolved from the password when it belongs to a named
+     staff member, otherwise the name the app sent from its own session */
+  function actorName(body) {
+    var who = staffByPass(body && body.pass);
+    if (who) return who.name;
+    var sent = cleanName(body && body.actor);
+    return sent;
   }
 
   /* ---------------- delete password (kept in the sheet, never in the page) ---------------- */
@@ -334,12 +348,160 @@ function fallbackHandler_() {
     return { ok: true, version: VERSION, role: role };
   }
 
-  /* admin signed in, or the staff password: may read admin views and manage names */
+  /* ---------------- named staff accounts ---------------- */
+  /* Staff tab in the settings file: role | name | password | active | added */
+  var STAFF_TAB = 'Staff';
+  var STAFF_HEADERS = ['الدور', 'الاسم', 'كلمة السر', 'مفعّل', 'أضيف في'];
+  var STAFF_ROLES = ['admin', 'support', 'supervision'];
+
+  function staffTab() {
+    var ss = openSettings();
+    var sh = ss.getSheetByName(STAFF_TAB);
+    if (!sh) {
+      sh = ss.insertSheet(STAFF_TAB);
+      sh.getRange(1, 1, 1, 5).setValues([STAFF_HEADERS]);
+      sh.getRange(1, 1, 1, 5).setFontWeight('bold').setBackground('#f4ecdc');
+      sh.setFrozenRows(1);
+      sh.getRange('C:C').setNumberFormat('@');
+    }
+    return sh;
+  }
+
+  function readStaff() {
+    var sh = staffTab();
+    var last = sh.getLastRow();
+    if (last < 2) return [];
+    var v = sh.getRange(2, 1, last - 1, 5).getDisplayValues();
+    var out = [];
+    for (var i = 0; i < v.length; i++) {
+      var role = String(v[i][0] || '').trim().toLowerCase();
+      var name = cleanName(v[i][1]);
+      var pass = String(v[i][2] || '').trim();
+      var act = String(v[i][3] || '').trim().toLowerCase();
+      var active = !(act === 'false' || act === '0' || act === 'no' || act === 'لا' || act === 'غير مفعل');
+      if (!role || !name) continue;
+      out.push({ row: i + 2, role: role, name: name, pass: pass, active: active });
+    }
+    return out;
+  }
+
+  function activeStaffForRole(role) {
+    return readStaff().filter(function (r) { return r.role === role && r.active; });
+  }
+
+  function staffByPass(pass) {
+    var typed = String(pass == null ? '' : pass);
+    if (!typed) return null;
+    var rows = readStaff();
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].active && rows[i].pass && rows[i].pass === typed) return rows[i];
+    }
+    return null;
+  }
+
+  /* the shared password still works for a role that has no named staff yet, so
+     nothing locks anybody out during the switch */
   function checkStaff(body) {
-    var typed = body.pass;
+    var typed = body && body.pass;
+    var who = staffByPass(typed);
+    if (who) { body.__staff = who.name; body.__role = who.role; return true; }
+    var role = String((body && body.role) || '');
+    if (role && activeStaffForRole(role).length) throw new Error('wrong-password');
     if (same(typed, staffPass()) || same(typed, adminPass()) || same(typed, deletePass())) return true;
     if (!deletePass() && !adminPass() && !staffPass()) throw new Error('no-password');
     throw new Error('wrong-password');
+  }
+
+  /* only an administration person, or the old admin password while there are no
+     named administrators yet */
+  function checkAdmin(body) {
+    var who = staffByPass(body && body.pass);
+    if (who) {
+      if (who.role !== 'admin') throw new Error('not-admin');
+      body.__staff = who.name;
+      return true;
+    }
+    if (activeStaffForRole('admin').length) throw new Error('not-admin');
+    if (same(body && body.pass, adminPass())) return true;
+    throw new Error('wrong-password');
+  }
+
+  /* the sign-in screen asks which names exist for a role: names only, no passwords */
+  function staffNames(role) {
+    var r = String(role || '').toLowerCase();
+    if (STAFF_ROLES.indexOf(r) < 0) throw new Error('unknown role');
+    var rows = activeStaffForRole(r);
+    return {
+      ok: true,
+      version: VERSION,
+      role: r,
+      named: rows.length > 0,
+      names: rows.map(function (x) { return x.name; }).sort(function (a, b) { return a.localeCompare(b, 'ar'); })
+    };
+  }
+
+  function staffLogin(body) {
+    var role = String(body.role || '').toLowerCase();
+    var name = cleanName(body.name);
+    var pass = String(body.pass == null ? '' : body.pass);
+    if (STAFF_ROLES.indexOf(role) < 0) throw new Error('unknown role');
+    var rows = activeStaffForRole(role);
+    if (!rows.length) {
+      /* no named staff for this role yet: the shared password still opens it */
+      var real = role === 'admin' ? adminPass() : staffPass();
+      if (!real) throw new Error('no-password');
+      if (String(pass) !== real) throw new Error('wrong-password');
+      return { ok: true, version: VERSION, role: role, name: name || '', shared: true };
+    }
+    for (var i = 0; i < rows.length; i++) {
+      if (normText(rows[i].name) === normText(name)) {
+        if (rows[i].pass !== pass) throw new Error('wrong-password');
+        return { ok: true, version: VERSION, role: role, name: rows[i].name, shared: false };
+      }
+    }
+    throw new Error('unknown-name');
+  }
+
+  /* the Team page: add, rename, deactivate or reset a staff member */
+  function staffSave(body) {
+    checkAdmin(body);
+    var role = String(body.role || '').toLowerCase();
+    var name = cleanName(body.name);
+    if (STAFF_ROLES.indexOf(role) < 0) throw new Error('unknown role');
+    if (!name) throw new Error('missing name');
+    var lock = LockService.getScriptLock();
+    lock.waitLock(20000);
+    try {
+      var sh = staffTab();
+      var rows = readStaff();
+      var row = Number(body.row || 0) || 0;
+      var pass = String(body.newPass == null ? '' : body.newPass);
+      var active = body.active === false || String(body.active) === 'false' ? false : true;
+      if (!row) {
+        for (var i = 0; i < rows.length; i++) {
+          if (rows[i].role === role && normText(rows[i].name) === normText(name)) throw new Error('duplicate-name');
+        }
+        if (!pass) throw new Error('missing password');
+        sh.appendRow([role, name, pass, 'نعم', nowStamp()]);
+        sh.getRange(sh.getLastRow(), 3).setNumberFormat('@');
+        return { ok: true, version: VERSION, added: true, staff: publicStaff() };
+      }
+      var target = null;
+      for (var j = 0; j < rows.length; j++) if (rows[j].row === row) target = rows[j];
+      if (!target) throw new Error('staff not found');
+      sh.getRange(row, 1, 1, 4).setValues([[role, name, pass || target.pass, active ? 'نعم' : 'لا']]);
+      sh.getRange(row, 3).setNumberFormat('@');
+      return { ok: true, version: VERSION, updated: true, staff: publicStaff() };
+    } finally {
+      lock.releaseLock();
+    }
+  }
+
+  /* the Team page's list: names and state, never the passwords */
+  function publicStaff() {
+    return readStaff().map(function (r) {
+      return { row: r.row, role: r.role, name: r.name, active: r.active };
+    });
   }
 
   /* deleting a report: the delete password, or an admin session */
@@ -461,7 +623,7 @@ function fallbackHandler_() {
       var sh = reportTab(kind);
       var last = sh.getLastRow();
       if (last < 2) return;
-      var vals = sh.getRange(2, 1, last - 1, 5).getValues();
+      var vals = sh.getRange(2, 1, last - 1, 6).getValues();
       for (var i = 0; i < vals.length; i++) {
         var r = vals[i];
         var date = normDate(r[0]);
@@ -475,7 +637,8 @@ function fallbackHandler_() {
           date: date,
           teacher: teacher,
           student: student,
-          addedAt: stampOf(r[4])
+          addedAt: stampOf(r[4]),
+          by: String(vals[i][5] == null ? '' : vals[i][5]).trim()
         });
       }
     });
@@ -566,16 +729,22 @@ function fallbackHandler_() {
      saveReport from now on; rows that were there before keep it empty (unknown time). */
   function ensureAddedColumn(sh) {
     var header = String(sh.getRange(1, 5).getValue() || '').trim();
-    if (header === ADDED_HEADER) return;
-    sh.getRange(1, 5).setValue(ADDED_HEADER);
-    sh.getRange(1, 5).setFontWeight('bold').setBackground('#f4ecdc');
-    sh.getRange('E:E').setNumberFormat('yyyy-mm-dd hh:mm:ss');
-    sh.setColumnWidth(5, 150);
+    if (header !== ADDED_HEADER) {
+      sh.getRange(1, 5).setValue(ADDED_HEADER);
+      sh.getRange(1, 5).setFontWeight('bold').setBackground('#f4ecdc');
+      sh.getRange('E:E').setNumberFormat('@');
+      sh.setColumnWidth(5, 150);
+    }
+    if (!String(sh.getRange(1, 6).getValue() || '').trim()) {
+      sh.getRange(1, 6).setValue('بواسطة');
+      sh.getRange(1, 6).setFontWeight('bold').setBackground('#f4ecdc');
+      sh.setColumnWidth(6, 130);
+    }
   }
 
   function setupReportTab(sh) {
-    sh.getRange(1, 1, 1, 5).setValues([REPORT_HEADERS]);
-    sh.getRange(1, 1, 1, 5).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.getRange(1, 1, 1, 6).setValues([REPORT_HEADERS]);
+    sh.getRange(1, 1, 1, 6).setFontWeight('bold').setBackground('#f4ecdc');
     sh.setFrozenRows(1);
     sh.getRange('A:A').setNumberFormat('@');
     sh.setColumnWidth(1, 110);
