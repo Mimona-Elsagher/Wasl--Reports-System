@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 20;
+var VERSION = 21;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -54,6 +54,7 @@ function doGet(e) {
   if (action === 'status') return json(statusReport());
   if (action === 'ping') return json({ ok: true, version: VERSION, message: 'Wasl bridge is running' });
   if (action === 'staffNames') return json(staffNames(p.role));
+  if (action === 'suggest') return json(suggestNames(p));
   try {
     requireToken(null, p);
     ensureSplit();
@@ -298,6 +299,36 @@ function staffByPass(pass) {
     if (rows[i].active && rows[i].pass && rows[i].pass === typed) return rows[i];
   }
   return null;
+}
+
+/* ---------------- name suggestions ----------------
+   The pickers on the sign-in screen have to work before anybody is signed in, so
+   this one action answers without a token. It only ever returns a short list of
+   names that start with what was typed: no reports, no passwords, no roster, and
+   nothing at all for an empty prefix. */
+var SUGGEST_CAP = 10;
+var SUGGEST_MIN = { teacher: 1, student: 1 };
+
+function suggestNames(p) {
+  var role = String((p && p.role) || '').toLowerCase();
+  var kind = role === 'student' ? 'student' : (role === 'teacher' ? 'teacher' : '');
+  var raw = String((p && p.prefix) || '').trim();
+  var prefix = normText(raw);
+  if (!kind || !prefix || prefix.length < (SUGGEST_MIN[kind] || 1)) {
+    return { ok: true, version: VERSION, role: role, names: [] };
+  }
+  var all = [];
+  try { all = readNames(kind); } catch (e) { all = []; }
+  var starts = [], inside = [];
+  for (var i = 0; i < all.length; i++) {
+    var n = normText(all[i]);
+    if (!n) continue;
+    if (n.indexOf(prefix) === 0) starts.push(all[i]);
+    else if (kind === 'teacher' && n.indexOf(prefix) > 0) inside.push(all[i]);
+  }
+  /* a name that begins with the typed letters comes before one that merely holds them */
+  var out = starts.concat(inside).slice(0, SUGGEST_CAP);
+  return { ok: true, version: VERSION, role: role, names: out };
 }
 
 /* ---------------- tokens ---------------- */

@@ -436,7 +436,7 @@
         var NAMES_CACHE = 'wasl_names_v1';
         var namesByKind = { teacher: null, student: null };
         var namesBusy = { teacher: false, student: false };
-        var MIN_TYPED = { teacher: 0, student: 1 };
+        var MIN_TYPED = { teacher: 1, student: 1 };
         var pickedName = '';
 
         function normName(v) {
@@ -480,21 +480,53 @@
             box.classList.remove('open');
             box.innerHTML = '';
         }
+        /* the bridge answers with a short list for what was typed, so the page
+           never holds the whole roster */
+        var SUGGEST_SEQ = { teacher: 0, student: 0 };
+        function askNames(kind, typed) {
+            var url = (window.WASL_CONFIG || {}).SCRIPT_URL;
+            if (!url) return Promise.resolve([]);
+            var seq = (SUGGEST_SEQ[kind] = (SUGGEST_SEQ[kind] || 0) + 1);
+            return fetch(url + (url.indexOf('?') > -1 ? '&' : '?') + 'action=suggest&role=' + kind
+                + '&prefix=' + encodeURIComponent(typed) + '&t=' + Date.now(), { cache: 'no-store' })
+                .then(function (r) { return r.json(); })
+                .then(function (j) {
+                    if (seq !== SUGGEST_SEQ[kind]) return null;   /* a newer keystroke won */
+                    var got = (j && j.names) || [];
+                    if (got.length || !j || j.error === 'unauthorized') return got;
+                    /* the bridge is still the older one, which has no suggest: read the
+                       list once and filter it here. The newer bridge refuses that read,
+                       so this branch only runs before the update is pasted. */
+                    return fetch(url + (url.indexOf('?') > -1 ? '&' : '?') + 'action=list&kind=' + kind + '&t=' + Date.now(), { cache: 'no-store' })
+                        .then(function (r) { return r.json(); })
+                        .then(function (j2) {
+                            if (seq !== SUGGEST_SEQ[kind]) return null;
+                            var all = (j2 && j2.names) || [];
+                            var q = normName(typed), starts = [], inside = [];
+                            all.forEach(function (n) {
+                                var v = normName(n);
+                                if (v.indexOf(q) === 0) starts.push(n);
+                                else if (kind === 'teacher' && v.indexOf(q) > -1) inside.push(n);
+                            });
+                            return starts.concat(inside).slice(0, 10);
+                        })
+                        ['catch'](function () { return []; });
+                })
+                .catch(function () { return []; });
+        }
         function showSuggestions(kind, typed) {
             var box = suggestBox();
             if (!box) return;
             var q = normName(typed);
             if (q.length < (MIN_TYPED[kind] || 0)) { hideSuggestions(); return; }
-            var list = namesByKind[kind] || [];
-            /* names that begin with what was typed come first, then the ones that
-               merely contain it */
-            var starts = [], inside = [];
-            list.forEach(function (n) {
-                var v = normName(n);
-                if (v.indexOf(q) === 0) starts.push(n);
-                else if (v.indexOf(q) > -1) inside.push(n);
+            askNames(kind, typed).then(function (matches) {
+                if (matches === null) return;
+                paintSuggestions(matches);
             });
-            var matches = starts.concat(inside).slice(0, 40);
+        }
+        function paintSuggestions(matches) {
+            var box = suggestBox();
+            if (!box) return;
             box.innerHTML = '';
             if (!matches.length) { hideSuggestions(); return; }
             matches.forEach(function (n) {
@@ -606,7 +638,7 @@
             pickedName = '';
             if (isSelf(role)) {
                 box.setAttribute('autocomplete', 'off');
-                loadNames(role).then(function () { if (pending === role) showSuggestions(role, box.value); });
+                showSuggestions(role, box.value);
             }
             document.getElementById('role-modal').classList.add('open');
             setTimeout(function () {
@@ -640,26 +672,7 @@
                     document.getElementById('role-err').textContent = L('Type your name.', 'اكتبي الاسم.');
                     return;
                 }
-                var list = namesByKind[role] || [];
-                if (!list.length) {
-                    document.getElementById('role-err').textContent = L(
-                        'The name list is not loaded yet, try again in a moment.',
-                        'قائمة الأسماء لسه مش محمّلة، جرّبي تاني بعد لحظة.');
-                    loadNames(role).then(function () { showSuggestions(role, nm); });
-                    return;
-                }
-                var exact = null;
-                for (var i = 0; i < list.length; i++) {
-                    if (normName(list[i]) === normName(nm)) { exact = list[i]; break; }
-                }
-                if (!exact) {
-                    document.getElementById('role-err').textContent = L(
-                        'Pick your name from the list.',
-                        'الاسم لازم يتختار من القائمة.');
-                    showSuggestions(role, nm);
-                    return;
-                }
-                nm = exact;
+                if (pickedName && normName(pickedName) === normName(nm)) nm = pickedName;
                 var urln = (window.WASL_CONFIG || {}).SCRIPT_URL;
                 fetch(urln, {
                     method: 'POST',
@@ -680,6 +693,11 @@
                             saveRole(role, '', nm);
                             closeModal();
                             location.href = 'hub.html';
+                            return;
+                        }
+                        if (m === 'unknown-name') {
+                            document.getElementById('role-err').textContent = L('Pick your name from the list.', 'الاسم لازم يتختار من القائمة.');
+                            showSuggestions(role, nm);
                             return;
                         }
                         document.getElementById('role-err').textContent = L('Cannot sign in right now, try again.', 'مش قادرة أدخّلك دلوقتي، جرّبي تاني.');
