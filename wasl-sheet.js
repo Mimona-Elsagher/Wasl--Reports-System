@@ -679,7 +679,6 @@
       + '.wr-item-top span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
       + '.wr-item-top .wr-date{font-weight:700;color:#8e733f;font-size:12.5px;white-space:nowrap}'
       + '.wr-item-sub{font-size:12px;color:#8e733f;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
-      + 'body.wasl-student .page-container{display:none !important}'
       + 'body.wasl-student{justify-content:flex-start !important}'
       + 'body.wasl-student #wasl-saved-section{margin-top:14px}'
       + '.wr-msg{font-size:13px;color:#8e733f;line-height:1.9;text-align:center;padding:18px 4px}'
@@ -1369,7 +1368,11 @@
     var host = (page1 && page1.parentNode) ? page1.parentNode : document.body;
     host.appendChild(page);
     var backBtn = document.getElementById('wasl-sv-back');
-    if (backBtn) backBtn.addEventListener('click', closeSavedView);
+    if (backBtn) {
+      backBtn.addEventListener('click', closeSavedView);
+      /* a student has no report form behind this page, so there is nothing to go back to */
+      if (ROLE.role === 'student') backBtn.style.display = 'none';
+    }
 
     var fBtn = document.getElementById('wr-filter-toggle');
     function paintFilter() {
@@ -1471,6 +1474,7 @@
     savedItem = null;
     openSavedView();
     runFind();
+    if (ROLE.role === 'student') openSavedView();
     loadAll().then(function () {
       var si = document.getElementById('wr-student');
       var ti = document.getElementById('wr-teacher');
