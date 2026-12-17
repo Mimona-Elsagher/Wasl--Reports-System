@@ -21,7 +21,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black">
     <meta name="apple-mobile-web-app-title" content="Wasl Reports">
-    <title>Recent daily reports | Wasl Academy</title>
+    <title>Recent reports | Wasl Academy</title>
     <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
     <style>
         :root { --gold: #b4975a; --dark-gold: #8e733f; --cream: #fcfaf7; --brown: #3d2c1d; }
@@ -112,7 +112,7 @@
         function L(en, ar) { return (window.WASL_LANG && WASL_LANG.get() === 'ar') ? ar : en; }
 
         function paintStatic() {
-            document.getElementById('title').textContent = L('Daily reports', 'التقارير اليومية');
+            document.getElementById('title').textContent = L('Recent reports', 'التقارير الأخيرة');
             document.getElementById('sub').textContent = L('Added today and yesterday', 'المضافة النهارده وإمبارح');
         }
         paintStatic();

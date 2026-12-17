@@ -53,7 +53,7 @@
             var r = document.createElement('a');
             r.className = 'menu-btn';
             r.href = 'recent.html';
-            r.textContent = L('Last two days', 'آخر يومين');
+            r.textContent = L('Recent reports', 'التقارير الأخيرة');
             menu.appendChild(r);
 
             var s1 = document.createElement('a');
