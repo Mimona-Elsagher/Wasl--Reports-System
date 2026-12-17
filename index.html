@@ -321,8 +321,16 @@
             teacher: ['Teachers', 'المعلمون'],
             student: ['Students', 'الطلاب']
         };
+        var ONE = {
+            admin: ['Administration', 'الإدارة'],
+            support: ['Technical Support', 'الدعم الفني'],
+            supervision: ['Supervision', 'الإشراف'],
+            teacher: ['Teacher', 'المعلم'],
+            student: ['Student', 'الطالب']
+        };
         function L(en, ar) { return (window.WASL_LANG && WASL_LANG.get() === 'ar') ? ar : en; }
         function roleLabel(r) { var v = LABEL[r] || [r, r]; return L(v[0], v[1]); }
+        function oneLabel(r) { var v = ONE[r] || [r, r]; return L(v[0], v[1]); }
         var NEEDS_PASS = { admin: 1, support: 1, supervision: 1 };
         var pending = null;
 
@@ -361,7 +369,7 @@
             pending = role;
             var staff = role === 'support' || role === 'supervision';
             var box = document.getElementById('role-pass');
-            document.getElementById('role-title').textContent = L('Sign in as ' + roleLabel(role), 'دخول ' + roleLabel(role));
+            document.getElementById('role-title').textContent = L('Sign in as ' + oneLabel(role), 'دخول ' + oneLabel(role));
             if (isSelf(role)) {
                 box.type = 'text';
                 box.value = '';
