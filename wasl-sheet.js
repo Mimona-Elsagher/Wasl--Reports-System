@@ -725,6 +725,7 @@
       + '.wr-ms-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}'
       + '.wr-ms-chip{display:inline-flex;align-items:center;gap:6px;background:#f7f2e8;border:1px solid #e2d6bd;border-radius:999px;padding:4px 6px 4px 10px;font-size:12px;font-weight:800;color:#3d2c1d}'
       + '.wr-ms-chip button{border:none;background:#e9dcc4;border-radius:999px;width:18px;height:18px;line-height:1;font-size:11px;color:#3d2c1d;cursor:pointer}'
+      + '#wasl-saved-section.wr-multi-on .wr-inline-head,#wasl-saved-section.wr-multi-on #wr-filters,#wasl-saved-section.wr-multi-on .wr-admin{display:none !important}'
       + '.wr-meta{font-size:12.5px;color:#8e733f;margin:0 0 8px;font-weight:700}'
       + '.wr-text{white-space:pre-wrap;font-family:inherit;font-size:13.5px;line-height:1.8;background:#fcfaf7;'
       + 'border:1px solid #efe4cf;border-radius:14px;padding:12px;margin:0 0 10px;max-height:46vh;overflow:auto}'
@@ -1622,6 +1623,8 @@
     multiActive = true;
     countPrefix = null;
     savedList = [];
+    var sec = document.getElementById('wasl-saved-section');
+    if (sec) sec.classList.add('wr-multi-on');
     var picked = { student: [], teacher: [] };
 
     function block(kind, label) {
@@ -1679,6 +1682,7 @@
       if (c) {
         var n = picked[kind].length;
         c.textContent = n ? (isAr() ? n + ' مختار' : n + ' selected') : '';
+        c.style.display = n ? '' : 'none';
       }
     }
 
@@ -1739,6 +1743,8 @@
     var body = document.getElementById('wr-body');
     if (!body) return;
     multiActive = false;
+    var secEl = document.getElementById('wasl-saved-section');
+    if (secEl) secEl.classList.remove('wr-multi-on');
     countPrefix = null;
     applyRoleFilters();
     var daily = KIND === 'daily';
