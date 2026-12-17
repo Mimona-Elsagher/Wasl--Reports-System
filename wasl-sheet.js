@@ -673,6 +673,14 @@
       + '.wr-item-act{flex:0 0 auto;border:1px solid #e2d6bd;background:#f7f2e8;border-radius:11px;'
       + 'padding:7px 11px;font-size:15px;line-height:1;cursor:pointer}'
       + '.wr-item-act:disabled{opacity:.55}'
+      + '.wasl-share-menu{position:fixed;z-index:96;background:#fffdf8;border:1px solid #e2d6bd;border-radius:14px;'
+      + 'box-shadow:0 14px 30px rgba(61,44,29,.22);padding:6px;display:flex;flex-direction:column;gap:4px;min-width:170px}'
+      + '.wasl-share-menu button{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;'
+      + 'border-radius:10px;padding:10px 12px;font-family:inherit;font-size:13px;font-weight:700;color:#3d2c1d;'
+      + 'text-align:inherit;cursor:pointer}'
+      + '.wasl-share-menu button:active{background:#f7f2e8}'
+      + '.wasl-share-menu .wasl-share-back{color:#8e733f;font-weight:600}'
+      + '.wasl-share-mask{position:fixed;inset:0;z-index:95;background:rgba(61,44,29,.06)}'
       + '.wr-item-del{border-color:#edc9c0;background:#fdf1ee}'
       + '.wr-item:active{background:#faf5ea}'
       + '.wr-item-top{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:800;color:#3d2c1d;min-width:0}'
@@ -1435,6 +1443,7 @@
   }
 
   function closeSavedView() {
+    closeShareMenu();
     document.body.classList.remove('wasl-saved-view');
     if (openDD) closeDropdown(openDD);
     var shell = document.querySelector('.app-shell') || document.body;
@@ -1917,12 +1926,56 @@
     for (var s = 0; s < shs.length; s++) {
       shs[s].addEventListener('click', function () {
         var it = savedList[Number(this.getAttribute('data-share'))];
-        if (it) shareRowPdf(it, this);
+        if (it) shareMenu(it, this);
       });
     }
   }
 
   /* ---------------- share / copy one saved report ---------------- */
+  var shareMenuEl = null;
+  function closeShareMenu() {
+    if (shareMenuEl && shareMenuEl.parentNode) shareMenuEl.parentNode.removeChild(shareMenuEl);
+    shareMenuEl = null;
+    var m = document.getElementById('wasl-share-mask');
+    if (m && m.parentNode) m.parentNode.removeChild(m);
+  }
+
+  /* the share icon asks first: the report as a message, or as a PDF file */
+  function shareMenu(it, btn) {
+    closeShareMenu();
+    var mask = document.createElement('div');
+    mask.id = 'wasl-share-mask';
+    mask.className = 'wasl-share-mask';
+    mask.addEventListener('click', closeShareMenu);
+    document.body.appendChild(mask);
+
+    var menu = document.createElement('div');
+    menu.className = 'wasl-share-menu';
+    menu.innerHTML = '<button type="button" data-share-text><span>💬</span><span>'
+      + T2('مشاركة كنص', 'Share as text') + '</span></button>'
+      + '<button type="button" data-share-pdf><span>📄</span><span>'
+      + T2('مشاركة كـ PDF', 'Share as PDF') + '</span></button>';
+    document.body.appendChild(menu);
+    shareMenuEl = menu;
+
+    var r = btn && btn.getBoundingClientRect ? btn.getBoundingClientRect() : { left: 20, top: 100, bottom: 120, right: 60 };
+    var w = menu.offsetWidth || 180, h = menu.offsetHeight || 96;
+    var left = Math.min(Math.max(8, r.right - w), window.innerWidth - w - 8);
+    var top = r.bottom + 6;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
+    menu.style.left = left + 'px';
+    menu.style.top = top + 'px';
+
+    menu.querySelector('[data-share-text]').addEventListener('click', function () {
+      closeShareMenu();
+      shareRowText(it);
+    });
+    menu.querySelector('[data-share-pdf]').addEventListener('click', function () {
+      closeShareMenu();
+      shareRowPdf(it, btn);
+    });
+  }
+
   function rowPdfContainer(it) {
     var wrap = document.createElement('div');
     wrap.style.cssText = 'position:fixed;left:-12000px;top:0;width:794px;background:#ffffff;'
