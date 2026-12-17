@@ -23,9 +23,11 @@ function makeSheet(name, rows) {
     getRange(a, b, c, d) {
       let r0, c0, nr, nc;
       if (typeof a === 'string') {
-        const m = a.match(/^([A-Z]+)(\d+)$/);
-        const col = m[1].split('').reduce((n, ch) => n * 26 + (ch.charCodeAt(0) - 64), 0);
-        r0 = Number(m[2]); c0 = col; nr = b || 1; nc = c || 1;
+        const colOf = (letters) => letters.split('').reduce((n, ch) => n * 26 + (ch.charCodeAt(0) - 64), 0);
+        const whole = a.match(/^([A-Z]+):([A-Z]+)$/);
+        const one = a.match(/^([A-Z]+)(\d+)$/);
+        if (whole) { r0 = 1; c0 = colOf(whole[1]); nr = 2000; nc = colOf(whole[2]) - c0 + 1; }
+        else { r0 = Number(one[2]); c0 = colOf(one[1]); nr = b || 1; nc = c || 1; }
       } else { r0 = a; c0 = b; nr = c || 1; nc = d || 1; }
       const range = {
         getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => cell(r0 + i, c0 + j).value)),
@@ -50,7 +52,14 @@ function boot(sheets) {
   const cache = {}, props = {};
   const book = { getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = makeSheet(n, [])) };
   const ctx = {
-    Utilities: { getUuid: () => 'uuid-' + Math.random().toString(16).slice(2), formatDate: () => '2026-12-17 18:00:00' },
+    Utilities: { getUuid: () => 'uuid-' + Math.random().toString(16).slice(2), formatDate: (d, tz, fmt) => {
+      /* the real thing formats in the script's zone: keep the fake honest so a date the bridge computes is a date */
+      const p = new Intl.DateTimeFormat('en-CA', { timeZone: tz || 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).formatToParts(d)
+        .reduce((o, x) => (o[x.type] = x.value, o), {});
+      const day = p.year + '-' + p.month + '-' + p.day;
+      if (String(fmt).indexOf('HH') >= 0) return day + ' ' + p.hour + ':' + p.minute + ':' + p.second;
+      return day;
+    } },
     Session: { getScriptTimeZone: () => 'Africa/Cairo' },
     CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; }, deleteProperty: k => { delete props[k]; } }) },
@@ -129,7 +138,8 @@ const base = { student: 'Haroun Alqirsh', teacher: 'Menna Nour', days: '0,2', ti
   ok('a bad time is refused', err(() => ctx.scheduleSave(Object.assign({ __role: 'admin' }, base, { time: '25:99', days: '1' }))) === 'missing time');
   ok('a silly length is refused', err(() => ctx.scheduleSave(Object.assign({ __role: 'admin' }, base, { length: 5, days: '1' }))) === 'bad length');
   ok('a bad start date is refused', err(() => ctx.scheduleSave(Object.assign({ __role: 'admin' }, base, { start_date: '20-12-2026', days: '1' }))) === 'missing start date');
-  ok('an unknown repeat is refused', err(() => ctx.scheduleSave(Object.assign({ __role: 'admin' }, base, { period: 'daily', days: '1' }))) === 'bad period');
+  /* a schedule is weekly, full stop: there is no interval field to send, and one cannot make a second schedule */
+  ok('a repeat interval changes nothing', err(() => ctx.scheduleSave(Object.assign({ __role: 'admin' }, base, { period: 'daily' }))) === 'duplicate-schedule');
 
   /* editing */
   const edit = ctx.scheduleSave(Object.assign({ __role: 'support' }, base, { schedule_id: made.schedule_id, time: '16:00', length: 60 }));

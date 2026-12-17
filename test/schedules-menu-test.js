@@ -89,7 +89,22 @@ const server = http.createServer((req, res) => {
           lessonsVisible: vis('lessons-card'),
           hasStudentSearch: !!document.getElementById('q-student') && vis('q-student'),
           hasTeacherSearch: !!document.getElementById('q-teacher') && vis('q-teacher'),
-          hasDateSearch: !!document.getElementById('q-date') && vis('q-date'),
+          hasDateSearch: !!document.getElementById('q-from') && vis('q-from'),
+          scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth,
+          hasRange: !!document.getElementById('q-from') && !!document.getElementById('q-to') && vis('q-to'),
+          spill: (function () {
+            var out = [];
+            [].forEach.call(document.querySelectorAll('.card'), function (card) {
+              if (!card.offsetParent) return;
+              var cr = card.getBoundingClientRect().right - 1;
+              [].forEach.call(card.querySelectorAll('input, select, button'), function (el) {
+                if (!el.offsetParent && el.offsetWidth === 0) return;
+                var r = el.getBoundingClientRect();
+                if (r.width && r.right > cr) out.push((el.id || el.className || el.tagName) + ' ' + Math.round(r.right) + '>' + Math.round(cr));
+              });
+            });
+            return out;
+          })(),
           rows: rows,
           lengths: [].slice.call((document.getElementById('f-length') || {options: []}).options).map(function (o) { return [o.value, o.textContent.trim()]; }),
           oneLengths: [].slice.call((document.getElementById('o-length') || {options: []}).options).map(function (o) { return [o.value, o.textContent.trim()]; }),
@@ -107,11 +122,30 @@ const server = http.createServer((req, res) => {
       if (act === 'month') {
         pick('opt-list');
         setTimeout(function () {
-          var m = document.getElementById('q-month');
-          m.value = ${JSON.stringify(THIS_MONTH)};
-          m.dispatchEvent(new Event('change', { bubbles: true }));
-          setTimeout(function () { probe('month', m.value); }, 500);
+          var f = document.getElementById('q-from'), t = document.getElementById('q-to');
+          f.value = ${JSON.stringify(THIS_MONTH + '-01')};
+          t.value = ${JSON.stringify(THIS_MONTH + '-31')};
+          f.dispatchEvent(new Event('change', { bubbles: true }));
+          t.dispatchEvent(new Event('change', { bubbles: true }));
+          setTimeout(function () { probe('range', f.value + ' to ' + t.value); }, 500);
         }, 700);
+      }
+      if (act === 'range1') {
+        pick('opt-list');
+        setTimeout(function () {
+          var f = document.getElementById('q-from');
+          f.value = ${JSON.stringify(THIS_MONTH + '-01')};
+          f.dispatchEvent(new Event('change', { bubbles: true }));
+          setTimeout(function () { probe('from-only', f.value); }, 500);
+        }, 700);
+      }
+      if (act === 'one') {
+        pick('opt-single');
+        setTimeout(function () { probe('one'); }, 700);
+      }
+      if (act === 'trial') {
+        pick('opt-trial');
+        setTimeout(function () { probe('trial'); }, 700);
       }
       if (act === 'pick') {
         pick('opt-schedule');
@@ -154,18 +188,22 @@ const server = http.createServer((req, res) => {
       if (act === 'date') {
         pick('opt-list');
         setTimeout(function () {
-          var d = document.getElementById('q-date');
+          var d = document.getElementById('q-from'), d2 = document.getElementById('q-to');
           d.value = ${JSON.stringify(SUNDAY)};
+          d2.value = ${JSON.stringify(SUNDAY)};
           d.dispatchEvent(new Event('change', { bubbles: true }));
+          d2.dispatchEvent(new Event('change', { bubbles: true }));
           setTimeout(function () { probe('date', d.value); }, 500);
         }, 700);
       }
       if (act === 'monday') {
         pick('opt-list');
         setTimeout(function () {
-          var d = document.getElementById('q-date');
+          var d = document.getElementById('q-from'), d2 = document.getElementById('q-to');
           d.value = ${JSON.stringify(MONDAY)};
+          d2.value = ${JSON.stringify(MONDAY)};
           d.dispatchEvent(new Event('change', { bubbles: true }));
+          d2.dispatchEvent(new Event('change', { bubbles: true }));
           setTimeout(function () { probe('monday', d.value); }, 500);
         }, 700);
       }
@@ -288,8 +326,23 @@ function ok(label, cond, extra) {
      && byMonday.rows[0].indexOf('Malak Ibrahim') > -1, JSON.stringify(byMonday && byMonday.rows));
 
   const byMonth = await dump('/schedules.html?who=admin&act=month');
-  ok('a month narrows the list to the schedules that fall in it', !!byMonth && byMonth.rows.length >= 1,
+  ok('a date range narrows the list to the schedules that fall in it', !!byMonth && byMonth.rows.length >= 1,
      JSON.stringify(byMonth && byMonth.rows));
+  const fromOnly = await dump('/schedules.html?who=admin&act=range1');
+  ok('the range works from the first date alone', !!fromOnly && fromOnly.rows.length >= 1, JSON.stringify(fromOnly && fromOnly.rows));
+  ok('the list offers a from-date and a to-date', !!fromOnly && fromOnly.hasRange === true);
+
+  for (const [name, path] of [['the schedule form', '/schedules.html?who=admin&act=form'],
+                              ['the session form', '/schedules.html?who=admin&act=one'],
+                              ['the trial form', '/schedules.html?who=admin&act=trial'],
+                              ['the full list', '/schedules.html?who=admin&act=range1']]) {
+    for (const w of [320, 360, 390]) {
+      const d = await dump(path, w);
+      ok('nothing in ' + name + ' runs past its card at ' + w + 'px',
+         !!d && (d.spill || []).length === 0 && d.scrollWidth <= d.clientWidth,
+         JSON.stringify(d && { spill: d.spill, sw: d.scrollWidth, cw: d.clientWidth }));
+    }
+  }
 
   const picked = await dump('/schedules.html?who=admin&act=pick', 360);
   console.log('pick probe: ' + JSON.stringify(picked));
@@ -341,6 +394,10 @@ function ok(label, cond, extra) {
     await shoot('/schedules.html?who=admin&act=formshot', '/downloads/sched-form-320.png', 1200, 320);
     await shoot('/schedules.html?who=admin&act=pick', '/downloads/sched-pick-360.png', 1000, 360);
     await shoot('/schedules.html?who=admin&act=date', '/downloads/sched-list-date.png', 1500);
+    await shoot('/schedules.html?who=admin&act=one', '/downloads/sched-one-360.png', 1000, 360);
+    await shoot('/schedules.html?who=admin&act=trial', '/downloads/sched-trial-360.png', 1000, 360);
+    await shoot('/schedules.html?who=admin&act=range1', '/downloads/sched-list-360.png', 1200, 360);
+    await shoot('/schedules.html?who=admin&act=range1', '/downloads/sched-list-320.png', 1200, 320);
     await shoot('/schedules.html?who=admin&act=lessons', '/downloads/sched-lessons.png', 1200);
     console.log('shots written');
   }

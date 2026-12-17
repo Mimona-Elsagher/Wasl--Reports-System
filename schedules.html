@@ -53,13 +53,21 @@
         .sub { font-size: 12.5px; color: var(--dark-gold); margin: 0 0 14px; font-weight: 600; }
         .card { border: 1px solid #efe4cf; border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; background: #fff; }
         .card h3 { margin: 0 0 8px; font-size: 13.5px; font-weight: 800; color: var(--dark-gold); }
-        .row { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
-        .row > * { flex: 1 1 120px; min-width: 0; }
+        /* two controls and the gap must fit the card: each one shrinks, none spills past the edge */
+        .row { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; align-items: flex-start; }
+        .row > * { flex: 1 1 0; min-width: 0; max-width: 100%; }
+        .row > * > input, .row > * > select { min-width: 0; max-width: 100%; }
         label.fld { display: block; font-size: 11.5px; font-weight: 800; color: #8a7a5c; margin: 0 0 4px; }
         input, select {
-            width: 100%; padding: 10px 11px; border-radius: 11px; border: 1px solid #e2d6bd;
+            width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box;
+            padding: 10px 11px; border-radius: 11px; border: 1px solid #e2d6bd;
             font-family: inherit; font-size: 15px; background: #fff; color: var(--brown);
         }
+        /* a phone gives date and time fields a width of their own unless it is turned off */
+        input[type="date"], input[type="time"], input[type="month"], input[type="datetime-local"] {
+            -webkit-appearance: none; appearance: none; min-width: 0; width: 100%; max-width: 100%;
+        }
+        @media (max-width: 344px) { .row > * { flex-basis: 100%; } }
         .days { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 10px; }
         .day {
             padding: 7px 11px; border-radius: 999px; border: 1.5px solid #e2d6bd; background: #f7f2e8;
@@ -247,12 +255,12 @@
             </div>
             <div class="row">
                 <div>
-                    <label class="fld" id="lbl-find-date"></label>
-                    <input type="date" id="q-date">
+                    <label class="fld" id="lbl-find-from"></label>
+                    <input type="date" id="q-from">
                 </div>
                 <div>
-                    <label class="fld" id="lbl-find-month"></label>
-                    <input type="month" id="q-month">
+                    <label class="fld" id="lbl-find-to"></label>
+                    <input type="date" id="q-to">
                 </div>
             </div>
             <div class="row">
@@ -391,8 +399,8 @@
             document.getElementById('o-back').textContent = L('⬅️ Back to the choices', '⬅️ رجوع للاختيارات');
             document.getElementById('lbl-find-student').textContent = L('Search by student', 'بحث بالطالب');
             document.getElementById('lbl-find-teacher').textContent = L('Search by teacher', 'بحث بالمعلم');
-            document.getElementById('lbl-find-date').textContent = L('On a date', 'في تاريخ معين');
-            document.getElementById('lbl-find-month').textContent = L('Or a month', 'أو شهر كامل');
+            document.getElementById('lbl-find-from').textContent = L('From date', 'من تاريخ');
+            document.getElementById('lbl-find-to').textContent = L('To date', 'لتاريخ');
             document.getElementById('q-clear').textContent = L('Clear the search', 'مسح البحث');
             document.getElementById('lbl-one-student').textContent = L('Student', 'الطالب');
             document.getElementById('lbl-one-teacher').textContent = L('Teacher', 'المعلم');
@@ -582,34 +590,40 @@
             return true;
         }
 
-        /* a month covers a schedule when any day of that month falls inside it */
-        function coversMonth(s, month) {
-            if (!month) return true;
-            var p = String(month).split('-');
-            if (p.length !== 2) return true;
-            var y = Number(p[0]), m = Number(p[1]);
-            var last = new Date(y, m, 0).getDate();
-            for (var d = 1; d <= last; d++) {
-                if (coversDate(s, y + '-' + (m < 10 ? '0' + m : m) + '-' + (d < 10 ? '0' + d : d))) return true;
+        /* a schedule is inside a date range when one of its own lesson days falls between the two dates */
+        function inRange(s, from, to) {
+            if (!from && !to) return true;
+            var a = from || '0000-01-01';
+            var b = to || '9999-12-31';
+            if (a > b) { var t = a; a = b; b = t; }
+            if (s.start_date && s.start_date > a) a = s.start_date;
+            if (s.end_date && s.end_date < b) b = s.end_date;
+            if (a > b) return false;
+            var p = a.split('-');
+            var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+            for (var i = 0; i < 400; i++) {
+                var key = d.getFullYear() + '-' + (d.getMonth() < 9 ? '0' : '') + (d.getMonth() + 1) + '-' + (d.getDate() < 10 ? '0' : '') + d.getDate();
+                if (key > b) return false;
+                if (coversDate(s, key)) return true;
+                d.setDate(d.getDate() + 1);
             }
             return false;
         }
 
         function anyFilter() {
             return !!(document.getElementById('q-student').value || document.getElementById('q-teacher').value
-                || document.getElementById('q-date').value || document.getElementById('q-month').value);
+                || document.getElementById('q-from').value || document.getElementById('q-to').value);
         }
 
         function searched() {
             var student = document.getElementById('q-student').value;
             var teacher = document.getElementById('q-teacher').value;
-            var date = document.getElementById('q-date').value;
-            var month = document.getElementById('q-month').value;
+            var from = document.getElementById('q-from').value;
+            var to = document.getElementById('q-to').value;
             return schedules.filter(function (s) {
                 if (student && s.student !== student) return false;
                 if (teacher && s.teacher !== teacher) return false;
-                if (date && !coversDate(s, date)) return false;
-                if (month && !coversMonth(s, month)) return false;
+                if (!inRange(s, from, to)) return false;
                 return true;
             });
         }
@@ -638,8 +652,8 @@
             }
             /* the list opens empty: nothing shows until she picks a student, a teacher, a date or a month */
             if (!anyFilter()) {
-                box.innerHTML = '<p class="empty">' + L('Pick a student, a teacher, a date or a month to see the schedules.',
-                    'اختاري طالب أو معلم أو تاريخ أو شهر عشان تظهر الجداول.') + '</p>';
+                box.innerHTML = '<p class="empty">' + L('Pick a student, a teacher, or a date range to see the schedules.',
+                    'اختاري طالب أو معلم أو فترة من تاريخ لتاريخ عشان تظهر الجداول.') + '</p>';
                 return;
             }
             var found = searched();
@@ -932,11 +946,11 @@
         document.getElementById('q-clear').addEventListener('click', function () {
             document.getElementById('q-student').value = '';
             document.getElementById('q-teacher').value = '';
-            document.getElementById('q-date').value = '';
-            document.getElementById('q-month').value = '';
+            document.getElementById('q-from').value = '';
+            document.getElementById('q-to').value = '';
             render();
         });
-        ['q-student', 'q-teacher', 'q-date', 'q-month'].forEach(function (id) {
+        ['q-student', 'q-teacher', 'q-from', 'q-to'].forEach(function (id) {
             document.getElementById(id).addEventListener('change', render);
             document.getElementById(id).addEventListener('input', render);
         });
