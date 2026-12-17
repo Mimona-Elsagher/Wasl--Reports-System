@@ -1543,6 +1543,7 @@
      the date fields only narrow that person's reports and never show reports on their own */
   var REQUIRE_NAME = true;
   var multiActive = false;
+  var pickerOpen = false;
   var countPrefix = null;
 
   function askAdminPass(onOk) {
@@ -1607,6 +1608,9 @@
         savedList = j.reports || [];
         countPrefix = T2('الأسماء المختارة', 'Selected names');
         multiActive = true;
+        pickerOpen = false;
+        var sc = document.getElementById('wasl-saved-section');
+        if (sc) sc.classList.remove('wr-multi-on');
         renderResults();
       })
       .catch(function (err) { body.innerHTML = '<p class="wr-msg">' + adminError(err) + '</p>'; });
@@ -1621,6 +1625,7 @@
       return;
     }
     multiActive = true;
+    pickerOpen = true;
     countPrefix = null;
     savedList = [];
     var sec = document.getElementById('wasl-saved-section');
@@ -1743,6 +1748,7 @@
     var body = document.getElementById('wr-body');
     if (!body) return;
     multiActive = false;
+    pickerOpen = false;
     var secEl = document.getElementById('wasl-saved-section');
     if (secEl) secEl.classList.remove('wr-multi-on');
     countPrefix = null;
@@ -1813,6 +1819,7 @@
   function renderResults() {
     var body = document.getElementById('wr-body');
     if (!body) return;
+    if (pickerOpen) return;
     if (!savedList.length) {
       var own = ROLE.role === 'teacher' || ROLE.role === 'student';
       var filtered = own
