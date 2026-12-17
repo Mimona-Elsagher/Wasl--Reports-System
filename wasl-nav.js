@@ -25,7 +25,7 @@
         bar.id = 'wasl-nav';
         bar.setAttribute('role', 'navigation');
         bar.innerHTML = '<button type="button" id="wasl-nav-back" aria-label="Back" title="Back">\u2190</button>'
-            + '<button type="button" id="wasl-nav-home" aria-label="Home" title="Home">\u2302</button>';
+            + '<button type="button" id="wasl-nav-home" aria-label="Home" title="Home">\uD83C\uDFE0</button>';
         document.body.appendChild(bar);
         document.getElementById('wasl-nav-back').addEventListener('click', function () {
             if (history.length > 1) history.back();
