@@ -119,7 +119,7 @@
 
         function paintStatic() {
             document.getElementById('title').textContent = L('Recent reports', 'التقارير الأخيرة');
-            document.getElementById('sub').textContent = L('Added today and yesterday', 'المضافة النهارده وإمبارح');
+            document.getElementById('sub').textContent = L('Added today and yesterday', 'المضافة اليوم وأمس');
         }
         paintStatic();
 
@@ -299,7 +299,7 @@
         function render() {
             var box = document.getElementById('list');
             if (!rows.length) {
-                box.innerHTML = '<p class="msg">' + L('No reports added today or yesterday.', 'مفيش تقارير اتضافت النهارده أو إمبارح.') + '</p>';
+                box.innerHTML = '<p class="msg">' + L('No reports added today or yesterday.', 'لا توجد تقارير أُضيفت اليوم أو أمس.') + '</p>';
                 return;
             }
             var html = '';
@@ -310,7 +310,7 @@
                     + '<div class="item-sub">' + esc(r.teacher)
                         + (r.addedAt ? ' · ' + esc(String(r.addedAt).replace('T', ' ').slice(0, 16)) : '') + '</div>'
                     + '<div class="item-text" id="txt-' + i + '">' + esc(r.report) + '</div>'
-                    + '<button type="button" class="item-more" data-more="' + i + '">' + L('Show more', 'اقرأي الباقي') + '</button>'
+                    + '<button type="button" class="item-more" data-more="' + i + '">' + L('Show more', 'اقرأ الباقي') + '</button>'
                     + '<div class="item-acts">'
                     + '<button type="button" class="item-act" data-copy="' + i + '" aria-label="' + L('Copy report text', 'نسخ نص التقرير') + '">📋</button>'
                     + '<button type="button" class="item-act" data-share="' + i + '" aria-label="' + L('Share report', 'مشاركة التقرير') + '">📤</button>'
@@ -343,7 +343,7 @@
                     var t = document.getElementById('txt-' + i);
                     var open = t.style.maxHeight === 'none';
                     t.style.maxHeight = open ? '92px' : 'none';
-                    this.textContent = open ? L('Show more', 'اقرأي الباقي') : L('Show less', 'أقل');
+                    this.textContent = open ? L('Show more', 'اقرأ الباقي') : L('Show less', 'أقل');
                 });
             }
         }
@@ -376,7 +376,7 @@
 
         var url = (window.WASL_CONFIG || {}).SCRIPT_URL;
         if (!url) {
-            document.getElementById('list').innerHTML = '<p class="msg">' + L('The sheet bridge is not set up.', 'الربط بالشيت مش متظبط.') + '</p>';
+            document.getElementById('list').innerHTML = '<p class="msg">' + L('The sheet bridge is not set up.', 'الربط بالشيت غير مُهيّأ.') + '</p>';
             return;
         }
         function loadMessage(text) {
@@ -393,14 +393,14 @@
                 if (!j || !j.ok) {
                     /* a refused call is never "nothing found" */
                     loadMessage(j && j.error === 'unauthorized'
-                        ? L('Your session expired, sign in again.', 'جلستك انتهت، سجّلي الدخول تاني.')
-                        : L('Could not load the reports, try again.', 'مش قادرة أحمّل التقارير، جرّبي تاني.'));
+                        ? L('Your session expired, sign in again.', 'انتهت الجلسة، سجّل الدخول مرة أخرى.')
+                        : L('Could not load the reports, try again.', 'تعذّر تحميل التقارير، حاول مرة أخرى.'));
                     return;
                 }
                 apply(j.items || []);
             })
             .catch(function () {
-                loadMessage(L('Could not load the reports, try again.', 'مش قادرة أحمّل التقارير، جرّبي تاني.'));
+                loadMessage(L('Could not load the reports, try again.', 'تعذّر تحميل التقارير، حاول مرة أخرى.'));
             });
 
         /* used by the app's own checks to render a sample list */

@@ -129,7 +129,7 @@
             document.getElementById('lbl-to').textContent = L('To', 'إلى');
             document.getElementById('lbl-student').textContent = L('Student', 'الطالب');
             document.getElementById('lbl-teachers').textContent = L('Teachers', 'المعلمون');
-            document.getElementById('f-show').textContent = L('Show the lessons', 'اعرضي الدروس');
+            document.getElementById('f-show').textContent = L('Show the lessons', 'اعرض الدروس');
             document.getElementById('list-title').textContent = L('The list', 'القائمة');
             document.getElementById('back').textContent = L('← Back', '→ رجوع');
             document.getElementById('back-list').textContent = L('⬅️ Back to the hub', '⬅️ رجوع للقائمة');
@@ -143,7 +143,7 @@
             var box = document.getElementById('f-teachers');
             box.innerHTML = '';
             if (!teachers.length) {
-                box.innerHTML = '<div class="empty">' + L('No teacher yet.', 'مفيش معلمين لسه.') + '</div>';
+                box.innerHTML = '<div class="empty">' + L('No teacher yet.', 'لا يوجد معلمين بعد.') + '</div>';
                 return;
             }
             teachers.forEach(function (t) {
@@ -190,7 +190,7 @@
                 return true;
             });
             if (!rows.length) {
-                box.innerHTML = '<div class="empty">' + L('No lesson on that date.', 'مفيش دروس في التاريخ ده.') + '</div>';
+                box.innerHTML = '<div class="empty">' + L('No lesson on that date.', 'لا يوجد دروس في التاريخ هذا.') + '</div>';
                 return;
             }
             box.innerHTML = rows.map(function (x, i) {
@@ -218,7 +218,7 @@
                     all = j.lessons || [];
                     render();
                 })
-                .catch(function (e) { setMsg(L('Could not load, try again.', 'مش قادرة أحمّل، جرّبي تاني.'), false); });
+                .catch(function (e) { setMsg(L('Could not load, try again.', 'تعذّر التحميل، حاول مرة أخرى.'), false); });
         }
 
         document.getElementById('f-show').addEventListener('click', load);

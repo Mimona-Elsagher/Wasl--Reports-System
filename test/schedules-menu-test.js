@@ -385,7 +385,7 @@ function ok(label, cond, extra) {
   const opts = (menu && menu.options) || [];
   console.log('options: ' + JSON.stringify(opts));
   ok('the menu holds the four choices', opts.length === 4 && opts.indexOf('إضافة جدول') > -1
-     && opts.indexOf('إضافة حصة') > -1 && opts.indexOf('إضافة حصة تجريبية') > -1 && opts.indexOf('القايمة الكاملة') > -1,
+     && opts.indexOf('إضافة حصة') > -1 && opts.indexOf('إضافة حصة تجريبية') > -1 && opts.indexOf('جميع الجداول') > -1,
      JSON.stringify(opts));
   ok('the lessons are no longer a choice of their own, the full list carries every session',
      opts.indexOf('الدروس') < 0, JSON.stringify(opts));

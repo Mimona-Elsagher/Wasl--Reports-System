@@ -287,9 +287,9 @@
     var html = '';
     if (!shown.length) {
       html = '<div class="wasl-dd-empty">' + (list.length
-        ? T('مفيش اسم مطابق في القائمة. الاسم اللي كتبتيه هيتسجل زي ما هو.',
+        ? T('لا يوجد اسم مطابق في القائمة. الاسم الذي كتبته سيُسجَّل كما هو.',
             'No match in the list. The name you typed is used as it is.')
-        : T('مفيش أسماء في القائمة لسه. اكتبي الاسم هنا، أو ضيفيه من زرار الإعدادات.',
+        : T('لا توجد أسماء في القائمة بعد. اكتب الاسم هنا، أو أضفه من زر الإعدادات.',
             'No names on the list yet. Type the name here, or add it from the gear.')) + '</div>';
     } else {
       for (var i = 0; i < shown.length; i++) {
@@ -323,7 +323,7 @@
     var who = kind === 'student' ? T('الطالب', 'student') : T('المعلم', 'teacher');
     var listName = kind === 'student' ? T('قائمة الطلاب', 'Students list') : T('قائمة المعلمين', 'Teachers list');
     confirmSheet(T('حذف الاسم؟', 'Delete this name?'),
-      T('هيتشال "' + name + '" من ' + listName + ' في الشيت. التقارير المحفوظة مش هتتأثر.',
+      T('سيُحذف "' + name + '" من ' + listName + ' في الشيت. التقارير المحفوظة لن تتأثر.',
         '"' + name + '" will be removed from the ' + who + ' list in the sheet. Saved reports are not touched.'),
       T('حذف', 'Delete'), T('إلغاء', 'Cancel'),
       function () {
@@ -341,7 +341,7 @@
         renderCard();
       })
       .catch(function (err) {
-        deleteError(err, T('ماتشالش، الاسم لسه موجود', 'Did not delete, the name is still there'));
+        deleteError(err, T('ماتشالش، الاسم بعد موجود', 'Did not delete, the name is still there'));
       });
   }
 
@@ -388,16 +388,16 @@
   function deleteError(err, fallback) {
     var m = err && err.message;
     if (m === 'no-password') {
-      toast(T('حددي كلمة سر الحذف في تاب Settings في الشيت الأول',
+      toast(T('حدّد كلمة سر الحذف في تاب Settings في الشيت الأول',
               'Set the delete password in the sheet\'s Settings tab first'));
     } else if (m === 'wrong-password') {
       toast(T('كلمة السر غلط، ماحصلش حذف', 'Wrong password. Nothing was deleted.'));
     } else if (m === 'needs-delete-password') {
       toast(T('حذف التقارير محتاج كلمة سر الحذف المنفصلة', 'Deleting a report needs the separate delete password'));
     } else if (m === 'needs-update' || (m && String(m).indexOf('missing kind') > -1)) {
-      toast(T('الربط في الشيت لسه بالنسخة القديمة', 'The sheet bridge needs its one-time update'));
+      toast(T('الربط في الشيت ما زال بالنسخة القديمة', 'The sheet bridge needs its one-time update'));
     } else {
-      toast(fallback || T('ماحصلش، جرّبي تاني', 'Did not work, try again'));
+      toast(fallback || T('لم يتم، حاول مرة أخرى', 'Did not work, try again'));
     }
   }
 
@@ -930,7 +930,7 @@
         : (n + (n === 1 ? ' name' : ' names'));
       host.innerHTML = '<p class="wasl-note">' + (n
         ? label + ': ' + counted
-        : T('مفيش أسماء في القائمة لسه.', 'No names on the list yet.')) + '</p>';
+        : T('لا يوجد أسماء في القائمة بعد.', 'No names on the list yet.')) + '</p>';
     });
   }
 
@@ -943,7 +943,7 @@
         'Anything you add here is written into the sheet.');
     } else if (link) {
       note.innerHTML = T(
-        'القوائم لسه مش متوصّلة بالشيت. أول ما خطوة الربط تخلص هيظهر الأسماء هنا لوحدها. '
+        'القوائم لم تُوصل بالشيت بعد. بمجرد انتهاء خطوة الربط ستظهر الأسماء هنا وحدها. '
         + 'لحد ساعتها <a href="' + link + '" target="_blank" rel="noopener">افتحي الشيت</a> '
         + 'وأضيفي الأسماء في تاب Teacher أو Student.',
         'The lists are not connected to the sheet yet. Once the one-time connection is finished the names '
@@ -972,13 +972,13 @@
   /* Settings opens only after the sheet confirms the password */
   function openDialog() {
     if (!canManageNames()) {
-      toast(T('الإعدادات مش متاحة للدور ده', 'Settings is not available for this role'));
+      toast(T('الإعدادات غير متاحة لهذا الدور', 'Settings is not available for this role'));
       return;
     }
     gearPass = gearPass || rolePass();
     if (gearPass) { openDialogNow(); return; }
     confirmSheet(T('فتح الإعدادات', 'Open Settings'),
-      T('اكتبي كلمة سر الحذف عشان تفتحي الإعدادات.',
+      T('اكتب كلمة سر الحذف لكي تفتح الإعدادات.',
         'Enter the delete password to open Settings.'),
       T('فتح', 'Open'), T('إلغاء', 'Cancel'),
       function (pass) {
@@ -1006,7 +1006,7 @@
   function submitAdd(kind, btn) {
     var input = document.getElementById('wasl-add-' + kind);
     var name = input ? input.value.trim() : '';
-    if (!name) { toast(T('اكتبي الاسم الأول', 'Type the name first')); return; }
+    if (!name) { toast(T('اكتب الاسم الأول', 'Type the name first')); return; }
     if (busy) return;
     busy = true;
     var label = btn.textContent;
@@ -1021,13 +1021,13 @@
       })
       .catch(function (err) {
         if (err && err.message === 'no-script') {
-          toast(T('الإضافة من هنا لسه مش متفعّلة', 'Adding from here is not on yet'));
+          toast(T('الإضافة من هنا غير مُفعّلة بعد', 'Adding from here is not on yet'));
           var link = sheetUrl();
           if (link) window.open(link, '_blank', 'noopener');
         } else if (err && err.message === 'duplicate-name') {
-          toast(T('الاسم ده موجود بالفعل. ضيفي حاجة تميّزهم.', 'That name already exists. Add something to tell them apart.'));
+          toast(T('هذا الاسم موجود بالفعل. أضف ما يميّزه.', 'That name already exists. Add something to tell them apart.'));
         } else {
-          toast(T('ماحصلتش الإضافة، جرّبي تاني', 'Could not add, try again'));
+          toast(T('ماحصلتش الإضافة، جرّب مرة أخرى', 'Could not add, try again'));
         }
       })
       .then(function () {
@@ -1277,9 +1277,9 @@
     document.body.classList.remove('wasl-saved-view');
     if (window.WASL_VIEW) WASL_VIEW.replace('step:1');
     try { if (typeof goToPage === 'function') goToPage(1); } catch (e) {}
-    toast(ok ? T2('التقرير اتفتح في النموذج. عدّلي اللي تحبيه وبعدها اضغطي حفظ.',
+    toast(ok ? T2('فُتح التقرير في النموذج. عدّل ما تريد ثم اضغط حفظ.',
                   'The report is back in the form. Change anything, then save.')
-             : T2('مقدرتش أملأ كل الخانات، بس التقرير محفوظ زي ما هو.',
+             : T2('لم أتمكن من ملء كل الخانات، لكن التقرير محفوظ كما هو.',
                   'Could not fill every field; the saved report is unchanged.'));
   }
 
@@ -1415,7 +1415,7 @@
     var date = reportDate();
     var text = typeof window.compileReportText === 'function' ? window.compileReportText() : '';
     if (!teacher || !student || !date) {
-      toast(T2('اكتبي اسم المعلم والطالب والتاريخ الأول', 'Add the teacher, student and date first'));
+      toast(T2('اكتب اسم المعلم والطالب والتاريخ الأول', 'Add the teacher, student and date first'));
       return;
     }
     if (btn && btn.disabled) return;
@@ -1436,11 +1436,11 @@
   function savedError(err, fallback) {
     var m = err && err.message;
     if (m === 'needs-update' || (m && String(m).indexOf('missing kind') > -1)) {
-      toast(T2('الربط في الشيت لسه بالنسخة القديمة', 'The sheet bridge needs its one-time update'));
+      toast(T2('الربط في الشيت ما زال بالنسخة القديمة', 'The sheet bridge needs its one-time update'));
     } else if (m === 'no-script') {
-      toast(T2('الربط بالشيت مش متظبط', 'The sheet bridge is not set up'));
+      toast(T2('الربط بالشيت غير مُهيّأ', 'The sheet bridge is not set up'));
     } else {
-      toast(fallback || T2('ماحصلش، جرّبي تاني', 'Did not work, try again'));
+      toast(fallback || T2('لم يتم، حاول مرة أخرى', 'Did not work, try again'));
     }
   }
 
@@ -1701,7 +1701,7 @@
   function askAdminPass(onOk) {
     if (canUseAdminViews()) { onOk(rolePass()); return; }
     confirmSheet(T2('كلمة السر', 'Password'),
-      T2('العرض ده محتاج كلمة سر الحذف.', 'This view needs the delete password.'),
+      T2('العرض هذا محتاج كلمة سر الحذف.', 'This view needs the delete password.'),
       T2('عرض', 'Show'), T2('إلغاء', 'Cancel'),
       function (pass) {
         if (!pass) { toast(T2('محتاجة كلمة السر', 'The password is needed')); return; }
@@ -1711,14 +1711,14 @@
 
   function adminError(err) {
     var m = err && err.message;
-    if (m === 'no-password') return T2('حددي كلمة سر الحذف في تاب Settings في الشيت الأول',
+    if (m === 'no-password') return T2('حدّد كلمة سر الحذف في تاب Settings في الشيت الأول',
       'Set the delete password in the sheet\'s Settings tab first');
-    if (m === 'wrong-password') return T2('كلمة السر غلط، مفيش حاجة ظهرت', 'Wrong password. Nothing was shown.');
+    if (m === 'wrong-password') return T2('كلمة السر غلط، لا يوجد شيء ظهرت', 'Wrong password. Nothing was shown.');
     if (m === 'needs-update' || m === 'missing kind' || m === 'unknown action') {
-      return T2('الربط في الشيت لسه بالنسخة القديمة. محتاجة تلصقي الكود الجديد وتعملي نسخة نشر جديدة.',
+      return T2('الربط في الشيت ما زال بالنسخة القديمة. محتاجة تلصقي الكود الجديد وتعملي نسخة نشر جديدة.',
         'The sheet bridge needs its one-time update. Paste the new Code.gs and publish a new version.');
     }
-    return T2('ماحصلش، جرّبي تاني', 'Did not work, try again');
+    return T2('لم يتم، حاول مرة أخرى', 'Did not work, try again');
   }
 
   function bridgeAdmin(action, extra) {
@@ -1801,7 +1801,7 @@
         + '<div class="wr-ms-head"><span class="wr-ms-title">' + label + '</span>'
         + '<span class="wr-ms-count" data-count="' + kind + '"></span></div>'
         + '<button type="button" class="wr-ms-toggle" data-toggle="' + kind + '">'
-        + T2('اختاري من القائمة', 'Choose from the list') + ' ▾</button>'
+        + T2('اختر من القائمة', 'Choose from the list') + ' ▾</button>'
         + '<div class="wr-ms-panel">'
         + '<input type="text" class="wr-ms-search" data-search="' + kind + '" autocomplete="off" placeholder="'
         + T2('بحث', 'Search') + '">'
@@ -1811,7 +1811,7 @@
         + '</div>';
     }
 
-    body.innerHTML = '<p class="wr-count">' + T2('اختاري الأسماء', 'Choose names') + '</p>'
+    body.innerHTML = '<p class="wr-count">' + T2('اختر الأسماء', 'Choose names') + '</p>'
       + block('student', T2('الطلاب', 'Students'))
       + block('teacher', T2('المعلمين', 'Teachers'))
       + '<div class="wr-actions" style="margin-top:10px">'
@@ -1827,9 +1827,9 @@
       var box = body.querySelector('[data-list="' + kind + '"]');
       if (box) {
         if (!list.length) {
-          box.innerHTML = '<p class="wr-msg">' + T2('مفيش أسماء في القائمة.', 'No names on the list.') + '</p>';
+          box.innerHTML = '<p class="wr-msg">' + T2('لا يوجد أسماء في القائمة.', 'No names on the list.') + '</p>';
         } else if (!shown.length) {
-          box.innerHTML = '<p class="wr-msg">' + T2('مفيش اسم مطابق.', 'No matching name.') + '</p>';
+          box.innerHTML = '<p class="wr-msg">' + T2('لا يوجد اسم مطابق.', 'No matching name.') + '</p>';
         } else {
           box.innerHTML = shown.map(function (n) {
             var on = picked[kind].indexOf(n) > -1;
@@ -1895,7 +1895,7 @@
     document.getElementById('wr-pick-go').addEventListener('click', function () {
       var students = picked.student.slice(), teachers = picked.teacher.slice();
       if (!students.length && !teachers.length) {
-        toast(T2('اختاري اسم واحد على الأقل', 'Choose at least one name'));
+        toast(T2('اختر اسم واحد على الأقل', 'Choose at least one name'));
         return;
       }
       askAdminPass(function (pass) { showMany(students, teachers, pass); });
@@ -1904,7 +1904,7 @@
 
   function emptyPrompt(body) {
     body.innerHTML = '<p class="wr-msg">'
-      + T2('اختاري الطالب أو المعلم الأول عشان تظهر التقارير.',
+      + T2('اختر الطالب أو المعلم الأول لكي تظهر التقارير.',
            'Choose a student or a teacher to see reports.') + '</p>';
   }
 
@@ -1969,11 +1969,11 @@
         if (seq !== searchSeq) return;
         var m = err && err.message;
         var msg = m === 'needs-update'
-          ? T2('الربط في الشيت لسه على النسخة القديمة. محتاجة تلصقي الكود الجديد في Apps Script وتعملي نسخة نشر جديدة، وبعد كده الحفظ والبحث هيشتغلوا.',
+          ? T2('الربط في الشيت بعد على النسخة القديمة. محتاجة تلصقي الكود الجديد في Apps Script وتعملي نسخة نشر جديدة، وبعد كذلك الحفظ والبحث هيشتغلوا.',
                'The sheet bridge is still on the old version. Paste the new Code.gs in Apps Script and publish a new version; saving and search start working after that.')
-          : (m === 'unauthorized' ? T2('جلستك انتهت، سجّلي الدخول تاني.', 'Your session expired, sign in again.')
-             : (m === 'no-script' ? T2('الربط بالشيت مش متظبط.', 'The sheet bridge is not set up.')
-                               : T2('ماحصلش البحث، جرّبي تاني.', 'Could not search, try again.')));
+          : (m === 'unauthorized' ? T2('انتهت الجلسة، سجّل الدخول مرة أخرى.', 'Your session expired, sign in again.')
+             : (m === 'no-script' ? T2('الربط بالشيت غير مُهيّأ.', 'The sheet bridge is not set up.')
+                               : T2('ماحصلش البحث، جرّب مرة أخرى.', 'Could not search, try again.')));
         searching = false;
         setLoading(false);
         body.innerHTML = '<p class="wr-msg">' + msg + '</p>';
@@ -2005,12 +2005,12 @@
              txt('wr-year') || txt('wr-month') || txt('wr-day'));
       var msg;
       if (filtered) {
-        msg = T2('مفيش تقارير مطابقة للفلتر. جرّبي فلتر أقل أو اقفلي الفلتر.',
+        msg = T2('لا يوجد تقارير مطابقة للفلتر. جرّب فلتر أقل أو اقفلي الفلتر.',
                  'No reports match this filter. Try fewer filters or close it.');
       } else if (own) {
-        msg = T2('مفيش تقارير محفوظة ليك لسه.', 'You have no saved reports yet.');
+        msg = T2('لا يوجد تقارير محفوظة ليك بعد.', 'You have no saved reports yet.');
       } else {
-        msg = T2('مفيش تقارير محفوظة لسه.', 'No saved reports yet.');
+        msg = T2('لا يوجد تقارير محفوظة بعد.', 'No saved reports yet.');
       }
       body.innerHTML = '<p class="wr-msg">' + msg + '</p>';
       return;
@@ -2081,7 +2081,7 @@
         var it = savedList[Number(this.getAttribute('data-copy'))];
         if (!it) return;
         if (copyText(it.report || '')) toast(T2('تم النسخ ✅', 'Copied ✅'));
-        else toast(T2('ماتنسخش، جرّبي تاني', 'Could not copy, try again'));
+        else toast(T2('ماتنسخش، جرّب مرة أخرى', 'Could not copy, try again'));
       });
     }
     var shs = body.querySelectorAll('.wr-item-share');
@@ -2219,7 +2219,7 @@
   function renderConfirmDelete(it) {
     var detail = (it.student || '—') + ' · ' + (it.teacher || '') + ' · ' + (it.date || '');
     confirmSheet(T2('حذف التقرير؟', 'Delete this report?'),
-      T2('هيتشال تقرير ' + detail + ' من الشيت نهائي.', 'The report ' + detail + ' will be removed from the sheet.'),
+      T2('سيُحذف تقرير ' + detail + ' من الشيت نهائي.', 'The report ' + detail + ' will be removed from the sheet.'),
       T2('حذف', 'Delete'), T2('إلغاء', 'Cancel'),
       function () {
         if (isAdmin()) { doDelete(it, rolePass()); return; }
@@ -2245,7 +2245,7 @@
             runFind();
           })
           .catch(function (err) {
-            deleteError(err, T2('ماتحذفش، التقرير لسه موجود', 'Did not delete, the report is still there'));
+            deleteError(err, T2('ماتحذفش، التقرير بعد موجود', 'Did not delete, the report is still there'));
           });
   }
 
@@ -2427,7 +2427,7 @@
       var body = document.getElementById('wr-body');
       if (!body) return;
       body.innerHTML = '<p class="wr-msg">'
-        + T2('التقرير ده مش موجود في الشيت دلوقتي — يمكن اتحذف.', 'That report is not in the sheet any more. It may have been deleted.')
+        + T2('هذا التقرير غير موجود في الشيت الآن، ربما حُذف.', 'That report is not in the sheet any more. It may have been deleted.')
         + '</p><div class="wr-actions"><button type="button" class="wr-btn plain" id="wr-gone-back">'
         + T2('رجوع للقائمة', 'Back to list') + '</button></div>';
       var b = document.getElementById('wr-gone-back');

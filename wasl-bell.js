@@ -186,7 +186,7 @@
         if (!items.length) {
             var e = document.createElement('p');
             e.className = 'bell-empty';
-            e.textContent = L('Nothing has been added lately.', 'مفيش إضافات حديثة.');
+            e.textContent = L('Nothing has been added lately.', 'لا يوجد إضافات حديثة.');
             listEl.appendChild(e);
             footEl.hidden = true;
             return;
@@ -209,7 +209,7 @@
             meta.textContent = parts.join(' · ');
             var time = document.createElement('div');
             time.className = 'bell-when' + (when ? '' : ' unknown');
-            var line = when || L('time not recorded', 'الوقت مش مسجّل');
+            var line = when || L('time not recorded', 'الوقت غير مسجّل');
             if (it.by) line += ' · ' + L('by ', 'بواسطة ') + it.by;
             time.textContent = line;
             el.appendChild(who);
@@ -224,7 +224,7 @@
         footEl.hidden = !unknownSeen;
         footEl.textContent = L(
             'Times show for reports added from now on; older ones were saved before the sheet kept a time.',
-            'الوقت بيظهر للتقارير اللي بتتضاف من دلوقتي؛ الأقدم اتسجّل قبل ما الشيت يحفظ الوقت.'
+            'يظهر الوقت للتقارير التي تُضاف من الآن؛ أما الأقدم فقد سُجّل قبل أن يحفظ الشيت الوقت.'
         );
     }
 
@@ -251,7 +251,7 @@
             countEl.hidden = true;
             countEl.textContent = '';
         }).catch(function () {
-            listEl.innerHTML = '<p class="bell-empty">' + L('Could not load the list.', 'مش قادر أجيب القائمة.') + '</p>';
+            listEl.innerHTML = '<p class="bell-empty">' + L('Could not load the list.', 'تعذّر تحميل القائمة.') + '</p>';
         });
     }
     function close() {

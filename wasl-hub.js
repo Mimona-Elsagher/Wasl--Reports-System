@@ -125,7 +125,7 @@
             var log = document.createElement('a');
             log.className = 'menu-btn';
             log.href = 'teacher-log.html';
-            log.textContent = L('My lessons', 'سجلي');
+            log.textContent = L('My lessons', 'سجّل');
             menu.appendChild(log);
         }
 
@@ -199,8 +199,8 @@
             e.className = 'empty';
             e.textContent = ahead.length
                 ? L('No lesson today. Next: ' + prettyDate(lessonDay(ahead[0])) + ' at ' + lessonTime(ahead[0]),
-                    'مفيش درس النهاردة. الجاي: ' + prettyDate(lessonDay(ahead[0])) + ' الساعة ' + lessonTime(ahead[0]))
-                : L('No lesson today.', 'مفيش درس النهاردة.');
+                    'لا يوجد درس النهاردة. الجاي: ' + prettyDate(lessonDay(ahead[0])) + ' الساعة ' + lessonTime(ahead[0]))
+                : L('No lesson today.', 'لا يوجد درس النهاردة.');
             todayBox.appendChild(e);
             return;
         }
@@ -217,7 +217,7 @@
             if (les.trial && role.role !== 'student') {
                 var tag = document.createElement('div');
                 tag.className = 'trial-tag';
-                tag.textContent = L('Trial lesson, not paid', 'حصة تجريبية، مش بتتحسب');
+                tag.textContent = L('Trial lesson, not paid', 'حصة تجريبية، لا تُحتسب');
                 card.insertBefore(tag, card.firstChild);
             }
 
@@ -283,7 +283,7 @@
         if (!ahead.length) {
             var e = document.createElement('div');
             e.className = 'empty';
-            e.textContent = L('Nothing booked yet.', 'مفيش مواعيد لسه.');
+            e.textContent = L('Nothing booked yet.', 'لا يوجد مواعيد بعد.');
             box.appendChild(e);
         } else {
             ahead.forEach(function (x) {
@@ -307,13 +307,13 @@
     function mark(les, status) {
         var word = statusWord(status);
         var q = L('Mark the lesson with ' + les.student + ' at ' + lessonTime(les) + ' as "' + word + '"? This cannot be changed.',
-                  'تسجيل درس ' + les.student + ' الساعة ' + lessonTime(les) + ' كـ"' + word + '"? مش هينفع يتغير بعد كده.');
+                  'تسجيل درس ' + les.student + ' الساعة ' + lessonTime(les) + ' كـ"' + word + '"? لا يمكن تغييره بعد ذلك.');
         if (!confirm(q)) return;
         post({ action: 'lessonMark', lesson_id: les.lesson_id, status: status }).then(function (j) {
-            if (!j || !j.ok) { alert(L('Could not save.', 'مش قادر أحفظ.')); return; }
+            if (!j || !j.ok) { alert(L('Could not save.', 'تعذّر الحفظ.')); return; }
             les.status = status;
             paintToday();
-        })['catch'](function () { alert(L('Could not save.', 'مش قادر أحفظ.')); });
+        })['catch'](function () { alert(L('Could not save.', 'تعذّر الحفظ.')); });
     }
 
     function loadToday() {

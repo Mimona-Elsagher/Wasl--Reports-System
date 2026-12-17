@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Wasl Academy · سجلي</title>
+    <title>Wasl Academy · سجّل</title>
     <style>
         :root { --gold: #b4975a; --dark-gold: #8e733f; --brown: #4a3d2a; --cream: #fbf7ef; }
         * { box-sizing: border-box; }
@@ -122,11 +122,11 @@
         var all = [];
 
         function paintStatic() {
-            document.getElementById('title').textContent = L('My lessons', 'سجلي');
+            document.getElementById('title').textContent = L('My lessons', 'سجّل');
             document.getElementById('sub').textContent = L('Every lesson of mine, and how each one went.', 'كل دروسي، وحالة كل درس.');
             document.getElementById('lbl-month').textContent = L('Month', 'الشهر');
             document.getElementById('lbl-day').textContent = L('Or one day', 'أو يوم واحد');
-            document.getElementById('f-show').textContent = L('Show', 'اعرضي');
+            document.getElementById('f-show').textContent = L('Show', 'اعرض');
             document.getElementById('f-clear').textContent = L('Clear the filter', 'مسح الفلتر');
             document.getElementById('list-title').textContent = L('The lessons', 'الدروس');
             document.getElementById('back').textContent = L('← Back', '→ رجوع');
@@ -167,12 +167,12 @@
             });
 
             if (!rows.length) {
-                box.innerHTML = '<div class="empty">' + L('No lesson in that period.', 'مفيش دروس في الفترة دي.') + '</div>';
+                box.innerHTML = '<div class="empty">' + L('No lesson in that period.', 'لا يوجد دروس في الفترة هذه.') + '</div>';
             } else {
                 box.innerHTML = rows.map(function (x) {
                     var st = x.trial ? L('Trial', 'تجريبية') : statusWord(x.status);
                     return '<div class="lesson">'
-                        + (x.trial ? '<div class="tag">' + L('Trial, not paid', 'تجريبية، مش بتتحسب') + '</div>' : '')
+                        + (x.trial ? '<div class="tag">' + L('Trial, not paid', 'تجريبية، لا تُحتسب') + '</div>' : '')
                         + '<div class="when">' + esc(TT ? TT.dateOf(x) : x.date) + ' · ' + esc(TT ? TT.timeOf(x) : x.time) + ' · ' + esc(String(x.length)) + ' ' + L('min', 'دقيقة') + '</div>'
                         + '<div class="who">' + esc(x.student) + '</div>'
                         + '<div class="st ' + (x.trial ? '' : (x.status || 'none')) + '">' + esc(st) + '</div>'
@@ -205,7 +205,7 @@
                     all = j.lessons || [];
                     render();
                 })
-                .catch(function () { setMsg(L('Could not load, try again.', 'مش قادرة أحمّل، جرّبي تاني.'), false); });
+                .catch(function () { setMsg(L('Could not load, try again.', 'تعذّر التحميل، حاول مرة أخرى.'), false); });
         }
 
         document.getElementById('f-show').addEventListener('click', render);

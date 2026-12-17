@@ -131,20 +131,20 @@
         function paintStatic() {
             document.getElementById('title').textContent = L('Money', 'الفلوس');
             document.getElementById('sub').textContent = isAdmin
-                ? L('What each teacher earned, and the rate behind it.', 'كل معلم كسب كام، والسعر اللي اتحسب بيه.')
-                : L('What I earned in a period.', 'أنا كسبت كام في فترة.');
+                ? L('What each teacher earned, and the rate behind it.', 'كم كسب كل معلم، والسعر الذي حُسب به.')
+                : L('What I earned in a period.', 'كم كسبت في فترة.');
             document.getElementById('lbl-from').textContent = L('From', 'من');
             document.getElementById('lbl-to').textContent = L('To', 'إلى');
             document.getElementById('lbl-teacher').textContent = L('Teacher', 'المعلم');
-            document.getElementById('f-show').textContent = L('Show', 'اعرضي');
+            document.getElementById('f-show').textContent = L('Show', 'اعرض');
             document.getElementById('total-title').textContent = L('The total', 'الإجمالي');
             document.getElementById('rates-title').textContent = L('The hourly rate', 'سعر الساعة');
             document.getElementById('rates-where').textContent = L(
                 'Rates are set on the teacher\'s own record, in the teachers list. Here you only see the totals.',
-                'الأسعار بتتحدد من سجل المعلم نفسه، في قايمة المعلمين. هنا بتشوفي الإجماليات بس.');
+                'تُحدَّد الأسعار من سجل المعلم نفسه في قائمة المعلمين. هنا تشاهد الإجماليات فقط.');
             document.getElementById('rules').textContent = L(
                 'A done lesson counts only once its report is saved. An absence counts. An apology does not. A trial never counts.',
-                'الحصة اللي تم بتتحسب لما التقرير يتسجل. الغياب بيتحسب. الاعتذار مش بيتحسب. الحصة التجريبية مش بتتحسب خالص.');
+                'الحصة التي تمت تُحتسب عند تسجيل التقرير. الغياب يُحتسب. الاعتذار لا يُحتسب. الحصة التجريبية لا تُحتسب إطلاقًا.');
             document.getElementById('back').textContent = L('← Back', '→ رجوع');
             document.getElementById('back-list').textContent = L('⬅️ Back to the hub', '⬅️ رجوع للقائمة');
             document.getElementById('lang-btn').textContent = L('العربية', 'English');
@@ -186,23 +186,23 @@
                 if (t.waiting) bits.push(L('not recorded ' + t.waiting, 'لم يُسجَّل ' + t.waiting));
                 if (t.unpaid_done) bits.push(L('done without a report ' + t.unpaid_done, 'تم بدون تقرير ' + t.unpaid_done));
                 if (t.trial) bits.push(L('trials ' + t.trial, 'تجريبية ' + t.trial));
-                if (t.no_rate) bits.push(L('no rate set ' + t.no_rate, 'مفيش سعر ' + t.no_rate));
+                if (t.no_rate) bits.push(L('no rate set ' + t.no_rate, 'لا يوجد سعر ' + t.no_rate));
                 if (t.arabic) bits.push(L('Arabic ' + t.arabic, 'عربي ' + t.arabic));
                 if (t.english) bits.push(L('English ' + t.english, 'إنجليزي ' + t.english));
                 var flag = t.needs_two_rates
                     ? '<div class="flag">' + L('Teaches Arabic and English students but has only one rate. Set a rate for each language.',
-                                               'بتدرّس لطلاب عربي وإنجليزي بس عندها سعر واحد. حددي سعر لكل لغة.') + '</div>'
+                                               'يدرّس لطلاب عربي وإنجليزي وبحوزته سعر واحد فقط. حدّد سعرًا لكل لغة.') + '</div>'
                     : '';
                 return '<div class="line"><div><div class="who">' + esc(t.teacher) + '</div><div class="small">'
                     + esc(bits.join(' · ')) + '</div>' + flag + '</div><div class="num">' + money(t.amount) + '</div></div>';
             }).join('');
-            document.getElementById('lines').innerHTML = lines || '<div class="empty">' + L('Nothing in that period.', 'مفيش حاجة في الفترة دي.') + '</div>';
+            document.getElementById('lines').innerHTML = lines || '<div class="empty">' + L('Nothing in that period.', 'لا يوجد شيء في هذه الفترة.') + '</div>';
         }
 
         function renderRates(rates) {
             var box = document.getElementById('rates');
             if (!rates || !rates.length) {
-                box.innerHTML = '<div class="empty">' + L('No rate set yet.', 'مفيش أسعار لسه.') + '</div>';
+                box.innerHTML = '<div class="empty">' + L('No rate set yet.', 'لا توجد أسعار بعد.') + '</div>';
                 return;
             }
             box.innerHTML = rates.slice().sort(function (a, b) { return String(b.from_date).localeCompare(String(a.from_date)); })
@@ -224,7 +224,7 @@
                     if (isAdmin && j.rates) renderRates(j.rates);
                     setMsg(L('From ' + j.from + ' to ' + j.to, 'من ' + j.from + ' لإلى ' + j.to), true);
                 })
-                .catch(function () { setMsg(L('Could not load, try again.', 'مش قادرة أحمّل، جرّبي تاني.'), false); });
+                .catch(function () { setMsg(L('Could not load, try again.', 'تعذّر التحميل، حاول مرة أخرى.'), false); });
         }
 
         document.getElementById('f-show').addEventListener('click', loadEarnings);

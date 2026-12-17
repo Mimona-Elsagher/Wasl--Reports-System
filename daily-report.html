@@ -807,8 +807,8 @@
                 }).join('');
             }
 
-            // النسخة الجديدة: لا نعرض الصور بشكل صغير جوه التقرير — بس نشير إن كل صورة
-            // هتكون في صفحة A4 كاملة لوحدها في آخر ملف الـPDF.
+            // النسخة الجديدة: لا تُعرض الصور صغيرة داخل التقرير — مع الإشارة إلى أن كل صورة
+            // ستكون في صفحة A4 كاملة وحدها في آخر ملف الـPDF.
             let imagesHtml = '';
             if (attachedImages.length > 0) {
                 imagesHtml = `
@@ -894,7 +894,7 @@
                     heightLeft -= pageHeight;
                 }
 
-                // كل صورة مرفوعة تتحط في صفحة A4 كاملة لوحدها في آخر التقرير
+                // كل صورة مرفوعة تُوضع في صفحة A4 كاملة لوحدها في آخر التقرير
                 if (attachedImages.length > 0) {
                     await addImagePagesToPdf(pdf, attachedImages);
                 }
@@ -906,11 +906,11 @@
         }
 
         // بتضيف صفحة A4 لكل صورة، وتكبّرها لأقصى مقاس ممكن مع الحفاظ على أبعادها
-        // عشان لو الطالب طبع الملف تطلع الصورة مليانة الورقة.
+        // لكي تظهر الصورة كاملة على الورقة إذا طبع الطالب الملف.
         async function addImagePagesToPdf(pdf, images) {
             const pageWidth = pdf.internal.pageSize.getWidth();
             const pageHeight = pdf.internal.pageSize.getHeight();
-            const margin = 24; // هامش بسيط بالنقاط عشان الصورة تبان مظبوطة جوه حدود الطباعة
+            const margin = 24; // هامش بسيط بالنقاط لتظهر الصورة داخل حدود الطباعة
             const maxW = pageWidth - margin * 2;
             const maxH = pageHeight - margin * 2;
 
@@ -919,7 +919,7 @@
                 try {
                     normalized = await normalizeImageForPdf(img.dataUrl);
                 } catch (e) {
-                    continue; // لو صورة فيها مشكلة، نتخطاها وباقي التقرير يكمل عادي
+                    continue; // إذا وُجدت مشكلة في صورة، تُتخطى ويستمر باقي التقرير
                 }
                 const scale = Math.min(maxW / normalized.width, maxH / normalized.height);
                 const renderW = normalized.width * scale;
@@ -933,7 +933,7 @@
         }
 
         // بتحوّل أي صيغة صورة (PNG بخلفية شفافة مثلاً) لـJPEG بخلفية بيضاء
-        // عشان jsPDF يقدر يضيفها بشكل موثوق، وبترجع أبعادها الحقيقية.
+        // لكي jsPDF يقدر يضيفها بشكل موثوق، وبترجع أبعادها الحقيقية.
         function normalizeImageForPdf(dataUrl) {
             return new Promise((resolve, reject) => {
                 const image = new Image();

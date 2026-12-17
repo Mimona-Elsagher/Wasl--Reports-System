@@ -169,7 +169,7 @@
 
         function paintStatic() {
             document.getElementById('title').textContent = L('Team', 'الفريق');
-            document.getElementById('sub').textContent = L('Who can sign in, and with what.', 'مين يقدر يدخل، وبأي كلمة سر.');
+            document.getElementById('sub').textContent = L('Who can sign in, and with what.', 'من يستطيع الدخول، وبأي كلمة سر.');
             document.getElementById('add-title').textContent = L('Add a person', 'إضافة شخص');
             document.getElementById('new-name').placeholder = L('Name', 'الاسم');
             document.getElementById('back-list').textContent = L('⬅️ Back to list', '⬅️ رجوع للقائمة');
@@ -195,8 +195,8 @@
             if (selRow && selRow.className.indexOf('row') > -1) selRow.style.display = 'none';
             document.getElementById('title').textContent = roleLabel(mode);
             document.getElementById('sub').textContent = isNames(mode)
-                ? L('The names in this list.', 'الأسماء في القائمة دي.')
-                : L('Who can sign in, and with what.', 'مين يقدر يدخل، وبأي كلمة سر.');
+                ? L('The names in this list.', 'الأسماء في القائمة هذه.')
+                : L('Who can sign in, and with what.', 'من يستطيع الدخول، وبأي كلمة سر.');
             document.getElementById('add-title').textContent = L('Add a name', 'إضافة اسم');
             setMsg('');
         }
@@ -217,13 +217,13 @@
             }).then(function (r) { return r.json(); });
         }
         function errText(m) {
-            if (m === 'not-admin') return L('Only an administration account can change the team.', 'الإدارة بس هي اللي تقدر تعدّل الفريق.');
-            if (m === 'wrong-password' || m === 'unauthorized') return L('Your session expired, sign in again.', 'جلستك انتهت، سجّلي الدخول تاني.');
-            if (m === 'duplicate-name') return L('That name already exists. Add something to tell them apart.', 'الاسم ده موجود بالفعل. ضيفي حاجة تميّزهم.');
-            if (m === 'missing password') return L('Type a password.', 'اكتبي كلمة السر.');
-            if (m === 'missing name') return L('Type a name.', 'اكتبي الاسم.');
-            if (m === 'unknown action') return L('The sheet bridge needs the new version first.', 'الربط محتاج النسخة الجديدة الأول.');
-            return L('Could not save, try again.', 'مش قادرة أحفظ، جرّبي تاني.');
+            if (m === 'not-admin') return L('Only an administration account can change the team.', 'الإدارة وحدها تستطيع تعديل الفريق.');
+            if (m === 'wrong-password' || m === 'unauthorized') return L('Your session expired, sign in again.', 'انتهت الجلسة، سجّل الدخول مرة أخرى.');
+            if (m === 'duplicate-name') return L('That name already exists. Add something to tell them apart.', 'هذا الاسم موجود بالفعل. أضف ما يميّزه.');
+            if (m === 'missing password') return L('Type a password.', 'اكتب كلمة السر.');
+            if (m === 'missing name') return L('Type a name.', 'اكتب الاسم.');
+            if (m === 'unknown action') return L('The sheet bridge needs the new version first.', 'يحتاج الربط إلى النسخة الجديدة أولًا.');
+            return L('Could not save, try again.', 'تعذّر الحفظ، حاول مرة أخرى.');
         }
 
         var staff = [];
@@ -233,7 +233,7 @@
             var box = document.getElementById('staff');
             if (isNames(mode)) {
                 if (!names.length) {
-                    box.innerHTML = '<p class="empty">' + L('No names in this list yet.', 'مفيش أسماء في القائمة دي لسه.') + '</p>';
+                    box.innerHTML = '<p class="empty">' + L('No names in this list yet.', 'لا توجد أسماء في هذه القائمة بعد.') + '</p>';
                     return;
                 }
                 var h = '<div class="card"><h3>' + esc(roleLabel(mode)) + '</h3>';
@@ -245,7 +245,7 @@
             }
             if (!staff.length) {
                 box.innerHTML = '<p class="empty">' + L('No named accounts yet. Each role still uses its shared password.',
-                    'مفيش حسابات بالأسماء لسه. كل دور لسه بيستخدم كلمة السر المشتركة.') + '</p>';
+                    'لا توجد حسابات بالأسماء بعد. كل دور ما زال يستخدم كلمة السر المشتركة.') + '</p>';
                 return;
             }
             var html = '';
@@ -259,7 +259,7 @@
                     html += '<div class="member' + (x.active ? '' : ' off') + '">'
                         + '<div class="who"><div class="nm">' + esc(x.name) + '</div>'
                         + '<div class="st">' + (x.active ? L('active', 'مفعّل') : L('switched off', 'موقوف'))
-                        + (x.duplicate ? ' · ' + L('duplicate name, not offered at sign-in', 'اسم مكرر، مش بيتعرض في الدخول') : '')
+                        + (x.duplicate ? ' · ' + L('duplicate name, not offered at sign-in', 'اسم مكرر، لا يظهر في الدخول') : '')
                         + '</div></div>'
                         /* a name can be edited by anyone who may see the row; switching a
                            name on or off is administration only, and is not drawn at all
@@ -306,7 +306,7 @@
                     var m = staff.filter(function (x) { return x.row === row; })[0];
                     if (!m) return;
                     var name = String(document.getElementById('nm-' + row).value || '').replace(/\s+/g, ' ').trim();
-                    if (!name) { setMsg(L('Type a name.', 'اكتبي الاسم.'), false); return; }
+                    if (!name) { setMsg(L('Type a name.', 'اكتب الاسم.'), false); return; }
                     b.disabled = true;
                     post({ action: 'staffSave', row: row, role: m.role, name: name, active: m.active })
                         .then(function (j) {
@@ -348,7 +348,7 @@
             var b = this;
             var r = mode;
             var name = String(document.getElementById('new-name').value || '').replace(/\s+/g, ' ').trim();
-            if (!name) { setMsg(L('Type a name.', 'اكتبي الاسم.'), false); return; }
+            if (!name) { setMsg(L('Type a name.', 'اكتب الاسم.'), false); return; }
             b.disabled = true;
             var req = isNames(mode)
                 ? post({ action: 'add', kind: mode === 'teachers' ? 'teacher' : 'student', name: name })
@@ -360,7 +360,7 @@
                     if (isNames(mode)) {
                         names = j.names || names;
                         render();
-                        setMsg(j.duplicate ? L('That name already exists. Add something to tell them apart.', 'الاسم ده موجود بالفعل. ضيفي حاجة تميّزهم.')
+                        setMsg(j.duplicate ? L('That name already exists. Add something to tell them apart.', 'هذا الاسم موجود بالفعل. أضف ما يميّزه.')
                                            : L('Added.', 'تمت الإضافة.'), true);
                     } else {
                         staff = j.staff || [];

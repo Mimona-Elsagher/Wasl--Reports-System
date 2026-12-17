@@ -482,7 +482,7 @@
             }
             document.getElementById('role-note').textContent = cur
                 ? L('Signed in as: ', 'الدخول باسم: ') + (cur.name ? cur.name + ' (' + roleLabel(cur.role) + ')' : roleLabel(cur.role))
-                : L('Choose a role first to open the reports', 'اختاري الدور الأول عشان تفتحي التقارير');
+                : L('Choose a role first to open the reports', 'اختر الدور أولًا لفتح التقارير');
         }
         function checkRole(role, pass) {
             var url = (window.WASL_CONFIG || {}).SCRIPT_URL;
@@ -707,8 +707,8 @@
                 if (staffWrap0) staffWrap0.classList.remove('open');
                 hideStaffNames();
                 document.getElementById('role-msg').textContent = role === 'student'
-                    ? L('Type the first letters of your name, then pick it from the list.', 'اكتبي أول حروف من اسمك وبعدين اختاريه من القائمة.')
-                    : L('Type your name exactly as it is in the Teacher list.', 'اكتبي اسمك زي ما هو في قائمة المعلمين في الشيت.');
+                    ? L('Type the first letters of your name, then pick it from the list.', 'اكتب أول حروف من اسمك ثم اختره من القائمة.')
+                    : L('Type your name exactly as it is in the Teacher list.', 'اكتب اسمك كما هو في قائمة المعلمين في الشيت.');
             } else {
                 box.type = 'password';
                 box.value = '';
@@ -728,18 +728,18 @@
                     /* her names for this role, picked from a list. Until she has added
                        any, the field stays a plain name field so nobody is locked out. */
                     if (nameWrap) nameWrap.classList.add('open');
-                    document.getElementById('role-msg').textContent = L('Type your name, then the password.', 'اكتبي اسمك وبعدين كلمة السر.');
+                    document.getElementById('role-msg').textContent = L('Type your name, then the password.', 'اكتب اسمك ثم كلمة السر.');
                     loadStaffNames(role).then(function (list) {
                         if (pending !== role) return;
                         if (!list.length) return;
                         if (caret) caret.style.display = 'block';
-                        nameEl.placeholder = L('Pick your name', 'اختاري اسمك');
-                        document.getElementById('role-msg').textContent = L('Pick your name, then type the password.', 'اختاري اسمك وبعدين اكتبي كلمة السر.');
+                        nameEl.placeholder = L('Pick your name', 'اختر اسمك');
+                        document.getElementById('role-msg').textContent = L('Pick your name, then type the password.', 'اختر اسمك ثم اكتب كلمة السر.');
                         showStaffNames('');
                     });
                 } else {
                     document.getElementById('role-msg').textContent = staff
-                        ? L('Technical support and supervision use the same password.', 'الدعم الفني والإشراف ليهم نفس كلمة السر.')
+                        ? L('Technical support and supervision use the same password.', 'للدعم الفني والإشراف كلمة السر نفسها.')
                         : L('The administration password.', 'كلمة سر الإدارة.');
                 }
             }
@@ -779,7 +779,7 @@
             if (isSelf(role)) {
                 var nm = String(typed || '').trim().replace(/\s+/g, ' ');
                 if (!nm) {
-                    document.getElementById('role-err').textContent = L('Type your name.', 'اكتبي الاسم.');
+                    document.getElementById('role-err').textContent = L('Type your name.', 'اكتب الاسم.');
                     return;
                 }
                 var okPick = pickedName && normName(pickedName) === normName(nm);
@@ -790,7 +790,7 @@
                     }
                 }
                 if (!okPick) {
-                    document.getElementById('role-err').textContent = L('Pick your name from the list.', 'الاسم لازم يتختار من القائمة.');
+                    document.getElementById('role-err').textContent = L('Pick your name from the list.', 'يجب اختيار الاسم من القائمة.');
                     showSuggestions(role, nm);
                     return;
                 }
@@ -817,23 +817,23 @@
                             return;
                         }
                         if (m === 'unknown-name') {
-                            document.getElementById('role-err').textContent = L('Pick your name from the list.', 'الاسم لازم يتختار من القائمة.');
+                            document.getElementById('role-err').textContent = L('Pick your name from the list.', 'يجب اختيار الاسم من القائمة.');
                             showSuggestions(role, nm);
                             return;
                         }
-                        document.getElementById('role-err').textContent = L('Cannot sign in right now, try again.', 'مش قادرة أدخّلك دلوقتي، جرّبي تاني.');
+                        document.getElementById('role-err').textContent = L('Cannot sign in right now, try again.', 'تعذّر تسجيل الدخول الآن، حاول مرة أخرى.');
                     });
                 return;
             }
             var pass = String(typed || '').trim();
             if (!pass) {
-                document.getElementById('role-err').textContent = L('Type the password.', 'اكتبي كلمة السر.');
+                document.getElementById('role-err').textContent = L('Type the password.', 'اكتب كلمة السر.');
                 return;
             }
             if (STAFF_ROLES[role]) {
                 var typedName = String(document.getElementById('role-name').value || '').replace(/\s+/g, ' ').trim();
                 if (!typedName) {
-                    document.getElementById('role-err').textContent = L('Type your name.', 'اكتبي اسمك.');
+                    document.getElementById('role-err').textContent = L('Type your name.', 'اكتب اسمك.');
                     return;
                 }
                 var list = staffNames || [];
@@ -842,7 +842,7 @@
                     if (normName(list[k]) === normName(typedName)) { found = list[k]; break; }
                 }
                 if (list.length && !found) {
-                    document.getElementById('role-err').textContent = L('Pick your name from the list.', 'الاسم لازم يتختار من القائمة.');
+                    document.getElementById('role-err').textContent = L('Pick your name from the list.', 'يجب اختيار الاسم من القائمة.');
                     showStaffNames(typedName);
                     return;
                 }
@@ -866,18 +866,18 @@
                             /* the bridge is still the older one: the shared password is enough */
                             checkRole(role, pass)
                                 .then(function (j) { saveRole(role, pass, nmStaff, j.token, j.exp); closeModal(); location.href = 'hub.html'; })
-                                ['catch'](function (e2) { document.getElementById('role-err').textContent = (e2 && e2.message === 'wrong-password') ? L('Wrong password.', 'كلمة السر غلط.') : L('Cannot check right now, try again.', 'مش قادرة أتحقق دلوقتي، جرّبي تاني.'); });
+                                ['catch'](function (e2) { document.getElementById('role-err').textContent = (e2 && e2.message === 'wrong-password') ? L('Wrong password.', 'كلمة السر غير صحيحة.') : L('Cannot check right now, try again.', 'تعذّر التحقق الآن، حاول مرة أخرى.'); });
                             return;
                         }
                         if (m === 'unknown-name') {
-                            document.getElementById('role-err').textContent = L('Pick your name from the list.', 'الاسم لازم يتختار من القائمة.');
+                            document.getElementById('role-err').textContent = L('Pick your name from the list.', 'يجب اختيار الاسم من القائمة.');
                             return;
                         }
                         document.getElementById('role-err').textContent = (m === 'wrong-password')
-                            ? L('Wrong password.', 'كلمة السر غلط.')
+                            ? L('Wrong password.', 'كلمة السر غير صحيحة.')
                             : (m === 'no-password'
-                                ? L('The password is not set yet in the Settings tab.', 'كلمة السر لسه مش متظبطة في تاب Settings في الشيت.')
-                                : L('Cannot check right now, try again.', 'مش قادرة أتحقق دلوقتي، جرّبي تاني.'));
+                                ? L('The password is not set yet in the Settings tab.', 'كلمة السر لم تُهيّأ بعد في تاب Settings في الشيت.')
+                                : L('Cannot check right now, try again.', 'تعذّر التحقق الآن، حاول مرة أخرى.'));
                     });
                 return;
             }
@@ -890,10 +890,10 @@
                 .catch(function (err) {
                     var m = err && err.message;
                     document.getElementById('role-err').textContent = m === 'no-password'
-                        ? L('The password is not set yet in the Settings tab.', 'كلمة السر لسه مش متظبطة في تاب Settings في الشيت.')
+                        ? L('The password is not set yet in the Settings tab.', 'كلمة السر لم تُهيّأ بعد في تاب Settings في الشيت.')
                         : (m === 'wrong-password'
-                            ? L('Wrong password.', 'كلمة السر غلط.')
-                            : L('Cannot check right now, try again.', 'مش قادرة أتحقق دلوقتي، جرّبي تاني.'));
+                            ? L('Wrong password.', 'كلمة السر غير صحيحة.')
+                            : L('Cannot check right now, try again.', 'تعذّر التحقق الآن، حاول مرة أخرى.'));
                 });
         });
         document.getElementById('role-name').addEventListener('input', function () {

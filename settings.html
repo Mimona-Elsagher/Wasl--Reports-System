@@ -167,11 +167,11 @@
 
         function paintStatic() {
             document.getElementById('title').textContent = L('Settings', 'الإعدادات');
-            document.getElementById('sub').textContent = L('Who signs in with what.', 'مين بيدخل بإيه.');
+            document.getElementById('sub').textContent = L('Who signs in with what.', 'من يدخل وبأي كلمة سر.');
             document.getElementById('role-pass-title').textContent = L('The role passwords', 'كلمة سر الدور');
             document.getElementById('role-pass-note').textContent = L(
                 'A person with their own password signs in with that one. Everybody else in the role signs in with the role password.',
-                'اللي عنده كلمة سر خاصة بيه بيدخل بيها، والباقي في الدور بيدخل بكلمة سر الدور.');
+                'من لديه كلمة سر خاصة يدخل بها، والباقي يدخل بكلمة سر الدور.');
             document.getElementById('pass-admin').placeholder = L('New administration password', 'كلمة سر جديدة للإدارة');
             document.getElementById('pass-staff').placeholder = L('New support & supervision password', 'كلمة سر جديدة للدعم والإشراف');
             document.getElementById('back-list').textContent = L('⬅️ Back to the hub', '⬅️ رجوع للقائمة');
@@ -184,15 +184,15 @@
             el.className = 'msg' + (text ? (ok ? ' ok' : ' err') : '');
         }
         function errText(m) {
-            if (m === 'not-admin') return L('Only an administration account can open the settings.', 'الإدارة بس هي اللي تفتح الإعدادات.');
-            if (m === 'unauthorized' || m === 'wrong-password') return L('Your session ended, sign in again.', 'جلستك انتهت، سجّلي الدخول تاني.');
-            if (m === 'missing password') return L('Type the password.', 'اكتبي كلمة السر.');
+            if (m === 'not-admin') return L('Only an administration account can open the settings.', 'الإدارة وحدها تفتح الإعدادات.');
+            if (m === 'unauthorized' || m === 'wrong-password') return L('Your session ended, sign in again.', 'انتهت الجلسة، سجّل الدخول مرة أخرى.');
+            if (m === 'missing password') return L('Type the password.', 'اكتب كلمة السر.');
             if (m === 'short password') return L('That is too short, use at least 4 characters.', 'كلمة السر قصيرة، خليها ٤ حروف على الأقل.');
-            if (m === 'duplicate-password') return L('That password belongs to somebody else, pick another.', 'كلمة السر دي مستخدمة عند حد تاني، اختاري غيرها.');
-            if (m === 'staff not found') return L('That name is gone, reload the page.', 'الاسم مش موجود، حدّثي الصفحة.');
-            if (m === 'last-admin-password') return L('This is the last way into administration, it cannot be removed.', 'دي آخر كلمة سر للإدارة، مش ينفع تتمسح.');
-            if (m === 'unknown action') return L('The sheet bridge needs the new version first.', 'الربط محتاج النسخة الجديدة الأول.');
-            return L('Could not save, try again.', 'مش قادرة أحفظ، جرّبي تاني.');
+            if (m === 'duplicate-password') return L('That password belongs to somebody else, pick another.', 'كلمة السر هذه مستخدمة لحساب آخر، اختر غيرها.');
+            if (m === 'staff not found') return L('That name is gone, reload the page.', 'الاسم غير موجود، حدّث الصفحة.');
+            if (m === 'last-admin-password') return L('This is the last way into administration, it cannot be removed.', 'هذه آخر كلمة سر للإدارة، لا يمكن حذفها.');
+            if (m === 'unknown action') return L('The sheet bridge needs the new version first.', 'يحتاج الربط إلى النسخة الجديدة أولًا.');
+            return L('Could not save, try again.', 'تعذّر الحفظ، حاول مرة أخرى.');
         }
         function post(body) {
             return fetch(CFG.SCRIPT_URL, {
@@ -208,8 +208,8 @@
 
         function stateLine(which, set) {
             return set
-                ? L('Set.', 'مظبوطة.')
-                : L('Not set yet.', 'لسه مش متظبوطة.');
+                ? L('Set.', 'مضبوطة.')
+                : L('Not set yet.', 'لم تُهيّأ بعد.');
         }
 
         function render() {
@@ -222,7 +222,7 @@
                 var rows = staff.filter(function (x) { return x.role === r; });
                 html += '<div class="card"><h3>' + esc(roleLabel(r)) + '</h3>';
                 if (!rows.length) {
-                    html += '<p class="empty">' + L('No names in this list yet.', 'مفيش أسماء في القائمة دي لسه.') + '</p></div>';
+                    html += '<p class="empty">' + L('No names in this list yet.', 'لا توجد أسماء في هذه القائمة بعد.') + '</p></div>';
                     return;
                 }
                 rows.forEach(function (x) {
@@ -280,7 +280,7 @@
                     if (!m) return;
                     /* removing it puts them back on the role password: name the person first */
                     var q = L('Remove the password of ' + m.name + '? They will sign in with the role password again.',
-                              'أشيل كلمة سر ' + m.name + '؟ هيدخل بكلمة سر الدور تاني.');
+                              'أشيل كلمة سر ' + m.name + '؟ هيدخل بكلمة سر الدور مرة أخرى.');
                     if (!window.confirm(q)) return;
                     b.disabled = true;
                     post({ action: 'passClearName', row: row })
@@ -301,7 +301,7 @@
                     var row = Number(b.getAttribute('data-save'));
                     var inp = document.getElementById('np-' + row);
                     var val = inp ? String(inp.value || '') : '';
-                    if (!val) { setMsg(L('Type the password.', 'اكتبي كلمة السر.'), false); return; }
+                    if (!val) { setMsg(L('Type the password.', 'اكتب كلمة السر.'), false); return; }
                     b.disabled = true;
                     post({ action: 'passSetName', row: row, newPass: val })
                         .then(function (j) {
@@ -322,7 +322,7 @@
         function saveRole(which, inputId, button) {
             var inp = document.getElementById(inputId);
             var val = String(inp.value || '');
-            if (!val) { setMsg(L('Type the password.', 'اكتبي كلمة السر.'), false); return; }
+            if (!val) { setMsg(L('Type the password.', 'اكتب كلمة السر.'), false); return; }
             button.disabled = true;
             post({ action: 'passSetRole', which: which, newPass: val })
                 .then(function (j) {

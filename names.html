@@ -83,23 +83,30 @@
         html.wasl-dark .item .mini.del { background: #3a231d; color: #f0b6a8; border-color: #6b3a2c; }
         html.wasl-dark .item .edit input { background: #2a231a; color: #f2e9d8; border-color: #54452f; }
         .msg { font-size: 13px; color: var(--dark-gold); text-align: center; padding: 26px 6px; line-height: 1.8; }
-        .add-row {
-            display: flex; gap: 8px; margin: 0 0 14px;
+        /* the add form: fields stacked, each one a normal horizontal box.
+           the name takes the width of the card and the country sits beside it in a small box. */
+        .add-form { margin: 0 0 14px; }
+        .fld-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 0 0 8px; }
+        .fld-row > * { min-width: 0; }
+        .fld-grow { flex: 1 1 150px; }
+        .fld-small { flex: 0 1 100px; }
+        .fld-row label.fld { display: block; font-size: 11.5px; font-weight: 800; color: #8a7a5c; margin: 0 0 4px; }
+        .add-form input, .add-form select {
+            display: block; width: 100%; box-sizing: border-box;
+            padding: 10px 11px; border-radius: 11px; border: 1px solid #e2d6bd;
+            font-family: inherit; font-size: 15px; background: #fff; color: var(--brown);
         }
-        .add-row input {
-            flex: 1 1 auto; min-width: 0;
-            padding: 11px 12px; border-radius: 12px;
-            border: 1px solid #e2d6bd; font-family: inherit; font-size: 15px;
-            background: #fff; color: var(--brown);
+        .add-form input[type="date"], .add-form input[type="number"] {
+            -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%;
         }
-        .add-row button {
-            flex: 0 0 auto;
-            padding: 11px 16px; border-radius: 12px;
-            border: 1.5px solid #8e733f;
+        .add-form #add-name {
+            display: block; width: 100%; box-sizing: border-box;
+            padding: 11px 16px; border-radius: 12px; border: 1.5px solid #8e733f;
             background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%);
             color: #fff; font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer;
         }
-        .add-row button:disabled { opacity: .6; }
+        .add-form #add-name:disabled { opacity: .6; }
+        @media (max-width: 344px) { .fld-small { flex: 1 1 100%; } }
         .add-msg { font-size: 12.5px; margin: -6px 0 12px; min-height: 16px; font-weight: 700; }
         .add-msg.err { color: #c0392b; }
         .add-msg.ok { color: #2f7a4d; }
@@ -124,27 +131,44 @@
         </div>
         <h1 id="title"></h1>
         <p class="sub" id="sub"></p>
-        <div class="add-row">
-            <input type="text" id="new-name" autocomplete="off" autocapitalize="words" spellcheck="false">
-            <input type="text" id="new-zone" list="zone-list" autocomplete="off" style="margin-top:8px"
-                   placeholder="مصر / السعودية / EST / كاليفورنيا">
-            <input type="number" id="new-age" min="0" max="120" inputmode="numeric" style="margin-top:8px" placeholder="العمر">
+        <div class="add-form">
+            <div class="fld-row">
+                <div class="fld-grow">
+                    <label class="fld" id="lbl-new-name"></label>
+                    <input type="text" id="new-name" autocomplete="off" autocapitalize="words" spellcheck="false">
+                </div>
+                <div class="fld-small">
+                    <label class="fld" id="lbl-new-zone"></label>
+                    <input type="text" id="new-zone" list="zone-list" autocomplete="off" placeholder="Egypt / EST">
+                </div>
+            </div>
+            <div class="fld-row" id="age-row">
+                <div class="fld-grow">
+                    <label class="fld" id="lbl-new-age"></label>
+                    <input type="number" id="new-age" min="0" max="120" inputmode="numeric" placeholder="">
+                </div>
+            </div>
             <div id="new-rates" style="display:none">
-                <div class="row" style="margin-top:8px">
-                    <div><label class="fld" id="lbl-new-ar"></label>
+                <div class="fld-row">
+                    <div class="fld-grow"><label class="fld" id="lbl-new-ar"></label>
                         <input type="text" id="new-rate-ar" inputmode="decimal" placeholder="100"></div>
-                    <div><label class="fld" id="lbl-new-en"></label>
+                    <div class="fld-grow"><label class="fld" id="lbl-new-en"></label>
                         <input type="text" id="new-rate-en" inputmode="decimal" placeholder="120"></div>
                 </div>
-                <div class="row">
-                    <div><label class="fld" id="lbl-new-from"></label>
+                <div class="fld-row">
+                    <div class="fld-grow"><label class="fld" id="lbl-new-from"></label>
                         <input type="date" id="new-rate-from"></div>
                 </div>
             </div>
-            <select id="new-lang" style="margin-top:8px">
-                <option value="ar">عربي</option>
-                <option value="en">إنجليزي</option>
-            </select>
+            <div class="fld-row">
+                <div class="fld-grow">
+                    <label class="fld" id="lbl-new-lang"></label>
+                    <select id="new-lang">
+                        <option value="ar" data-ar="عربي" data-en="Arabic">عربي</option>
+                        <option value="en" data-ar="إنجليزي" data-en="English">إنجليزي</option>
+                    </select>
+                </div>
+            </div>
             <datalist id="zone-list"></datalist>
             <div class="zone-edit" id="zone-choice" style="display:none">
                 <select id="zone-choice-sel"></select>
@@ -188,6 +212,12 @@
             if (inp) inp.placeholder = isTeachers ? L('New teacher name', 'اسم معلم جديد') : L('New student name', 'اسم طالب جديد');
             var ageBox = document.getElementById('new-age');
             if (ageBox) ageBox.style.display = isTeachers ? 'none' : '';
+            var ageRow = document.getElementById('age-row');
+            if (ageRow) ageRow.style.display = isTeachers ? 'none' : '';
+            document.getElementById('lbl-new-name').textContent = isTeachers ? L('Teacher name', 'اسم المعلم') : L('Student name', 'اسم الطالب');
+            document.getElementById('lbl-new-zone').textContent = L('Country', 'الدولة');
+            document.getElementById('lbl-new-age').textContent = L('Age', 'العمر');
+            document.getElementById('lbl-new-lang').textContent = L('Language', 'اللغة');
             var rateBox = document.getElementById('new-rates');
             if (rateBox) rateBox.style.display = (isTeachers && isAdmin) ? '' : 'none';
             if (isTeachers && isAdmin) {
@@ -233,7 +263,7 @@
             if (r.status === 'unknown') {
                 hideChoice();
                 setMsg(L('I could not tell where that is. Pick from the list, or type a country like Egypt, KSA, California, or a zone like EST.',
-                         'مش عارفة المكان ده فين. اختاري من القائمة، أو اكتبي بلد زي مصر أو السعودية أو كاليفورنيا، أو توقيت زي EST.'), false);
+                         'لم يتم التعرف على المكان. اختر من القائمة، أو اكتب بلدًا مثل مصر أو السعودية أو كاليفورنيا، أو توقيتًا مثل EST.'), false);
                 return;
             }
             /* a place that spans several zones: a short pick, never a guess */
@@ -259,7 +289,7 @@
         function render() {
             var box = document.getElementById('list');
             if (!names.length) {
-                box.innerHTML = '<p class="msg">' + L('No names in the sheet yet.', 'مفيش أسماء في الشيت لسه.') + '</p>';
+                box.innerHTML = '<p class="msg">' + L('No names in the sheet yet.', 'لا توجد أسماء في الشيت بعد.') + '</p>';
                 return;
             }
             document.getElementById('sub').textContent = L(names.length + ' names · from the sheet',
@@ -353,7 +383,7 @@
             .then(function () { render(); })
             .catch(function () {
                 document.getElementById('list').innerHTML = '<p class="msg">'
-                    + L('Could not load the names, try again.', 'مش قادرة أحمّل الأسماء، جرّبي تاني.') + '</p>';
+                    + L('Could not load the names, try again.', 'تعذّر تحميل الأسماء، حاول مرة أخرى.') + '</p>';
             });
 
         function fillAddZone() {
@@ -427,7 +457,7 @@
                                 setMsg(L('Saved.', 'تم الحفظ.'), true);
                                 saveRowRates(name, i);
                             })
-                            .catch(function () { setMsg(L('Could not save, try again.', 'مش قادرة أحفظ، جرّبي تاني.'), false); })
+                            .catch(function () { setMsg(L('Could not save, try again.', 'تعذّر الحفظ، حاول مرة أخرى.'), false); })
                             .then(function () { b.disabled = false; });
                     });
                 });
@@ -444,7 +474,7 @@
                     var i = b.getAttribute('data-save');
                     var from = names[Number(i)];
                     var to = String((document.getElementById('nm-' + i) || {}).value || '').replace(/\s+/g, ' ').trim();
-                    if (!to) { setMsg(L('Type a name first.', 'اكتبي الاسم الأول.'), false); return; }
+                    if (!to) { setMsg(L('Type a name first.', 'اكتب الاسم أولًا.'), false); return; }
                     if (to === from) { render(); return; }
                     b.disabled = true;
                     postName('renameName', { from: from, to: to })
@@ -453,15 +483,15 @@
                             names = clean(j.names || []);
                             render();
                             setMsg(L('Renamed. The name changes in this list from now on; reports already saved keep the name they were saved with.',
-                                      'تم التعديل. الاسم بيتغير في القائمة دي من دلوقتي، والتقارير المحفوظة بتفضل بالاسم اللي اتحفظت بيه.'), true);
+                                      'تم التعديل. يتغيّر الاسم في هذه القائمة من الآن، وتبقى التقارير المحفوظة بالاسم الذي حُفظت به.'), true);
                         })
                         .catch(function (err) {
                             var m = err && err.message;
                             setMsg(m === 'duplicate-name'
-                                ? L('That name already exists. Add something to tell them apart.', 'الاسم ده موجود بالفعل. ضيفي حاجة تميّزهم.')
+                                ? L('That name already exists. Add something to tell them apart.', 'هذا الاسم موجود بالفعل. أضف ما يميّزه.')
                                 : (m === 'not-admin'
-                                    ? L('Only an administration account can rename a name.', 'الإدارة بس هي اللي تقدر تعدّل الاسم.')
-                                    : L('Could not rename, try again.', 'مش قادرة أعدّل الاسم، جرّبي تاني.')), false);
+                                    ? L('Only an administration account can rename a name.', 'الإدارة وحدها تستطيع تعديل الاسم.')
+                                    : L('Could not rename, try again.', 'تعذّر تعديل الاسم، حاول مرة أخرى.')), false);
                         })
                         .then(function () { b.disabled = false; });
                 });
@@ -471,7 +501,7 @@
                     var name = names[Number(b.getAttribute('data-del'))];
                     if (!name) return;
                     if (!window.confirm(L('Delete "' + name + '" from this list? It disappears from the list from now on; reports already saved keep the name they were saved with.',
-                                          'أحذف "' + name + '" من القائمة دي؟ هتختفي من القائمة من دلوقتي، والتقارير المحفوظة بتفضل بالاسم اللي اتحفظت بيه.'))) return;
+                                          'أحذف "' + name + '" من هذه القائمة؟ سيختفي من القائمة من الآن، وتبقى التقارير المحفوظة بالاسم الذي حُفظت به.'))) return;
                     b.disabled = true;
                     postName('deleteName', { name: name })
                         .then(function (j) {
@@ -483,8 +513,8 @@
                         .catch(function (err) {
                             var m = err && err.message;
                             setMsg(m === 'not-admin'
-                                ? L('Only an administration account can delete a name.', 'الإدارة بس هي اللي تقدر تحذف الاسم.')
-                                : L('Could not delete, try again.', 'مش قادرة أحذف الاسم، جرّبي تاني.'), false);
+                                ? L('Only an administration account can delete a name.', 'الإدارة وحدها تستطيع حذف الاسم.')
+                                : L('Could not delete, try again.', 'تعذّر حذف الاسم، حاول مرة أخرى.'), false);
                         })
                         .then(function () { b.disabled = false; });
                 });
@@ -500,16 +530,16 @@
             var old = rates[norm(name)] || {};
             var changed = (ar && ar !== String(old.ar || '')) || (en && en !== String(old.en || ''));
             if (!changed) return;
-            if (!from) { setMsg(L('Pick the date the new rate takes effect.', 'اختاري التاريخ اللي السعر الجديد يبدأ منه.'), false); return; }
+            if (!from) { setMsg(L('Pick the date the new rate takes effect.', 'اختر التاريخ الذي يبدأ منه السعر الجديد.'), false); return; }
             var list = [];
             if (ar && ar !== String(old.ar || '')) list.push({ lang: 'ar', rate: ar });
             if (en && en !== String(old.en || '')) list.push({ lang: 'en', rate: en });
             list.reduce(function (chain, one) {
                 return chain.then(function () { return postName('rateSet', { teacher: name, rate: one.rate, lang: one.lang, from_date: from }); });
             }, Promise.resolve()).then(function () {
-                setMsg(L('The new rate starts on that date; lessons before it keep the old rate.', 'السعر الجديد يسري من التاريخ ده، والحصص اللي قبله بتفضل بالسعر القديم.'), true);
+                setMsg(L('The new rate starts on that date; lessons before it keep the old rate.', 'يسري السعر الجديد من هذا التاريخ، وتبقى الحصص السابقة بالسعر القديم.'), true);
                 return loadRates();
-            }).catch(function () { setMsg(L('The rate did not save.', 'السعر ماتحفظش.'), false); });
+            }).catch(function () { setMsg(L('The rate did not save.', 'لم يتم حفظ السعر.'), false); });
         }
 
         /* the two rates she typed on the add form, each one a dated entry of its own */
@@ -519,7 +549,7 @@
             var en = String((document.getElementById('new-rate-en') || {}).value || '').trim();
             var from = String((document.getElementById('new-rate-from') || {}).value || '').trim();
             if (!ar && !en) return Promise.resolve();
-            if (!from) { setMsg(L('Pick the date the rate takes effect.', 'اختاري التاريخ اللي السعر يبدأ منه.'), false); return Promise.resolve(); }
+            if (!from) { setMsg(L('Pick the date the rate takes effect.', 'اختر التاريخ الذي يبدأ منه السعر.'), false); return Promise.resolve(); }
             var list = [];
             if (ar) list.push({ lang: 'ar', rate: ar });
             if (en) list.push({ lang: 'en', rate: en });
@@ -533,7 +563,7 @@
                 document.getElementById('new-rate-from').value = '';
                 return loadRates();
             }).catch(function () {
-                setMsg(L('The name was added, but the rate did not save.', 'الاسم اتضاف بس السعر ماتحفظش.'), false);
+                setMsg(L('The name was added, but the rate did not save.', 'أُضيف الاسم لكن لم يتم حفظ السعر.'), false);
             });
         }
 
@@ -561,9 +591,9 @@
             var input = document.getElementById('new-name');
             var btn = document.getElementById('add-name');
             var name = String(input.value || '').replace(/\s+/g, ' ').trim();
-            if (!name) { setMsg(L('Type a name first.', 'اكتبي الاسم الأول.'), false); return; }
+            if (!name) { setMsg(L('Type a name first.', 'اكتب الاسم أولًا.'), false); return; }
             var url = (window.WASL_CONFIG || {}).SCRIPT_URL;
-            if (!url) { setMsg(L('The sheet bridge is not set up.', 'الربط بالشيت مش متظبط.'), false); return; }
+            if (!url) { setMsg(L('The sheet bridge is not set up.', 'الربط بالشيت غير مُهيّأ.'), false); return; }
             var zoneEl = document.getElementById('new-zone');
             var ageEl = document.getElementById('new-age');
             resolvePlace(zoneEl ? zoneEl.value : '', function (zone) {
@@ -587,21 +617,21 @@
                         saveNewRates(name);
                         input.value = '';
                         setMsg(j.duplicate
-                            ? L('That name already exists. Add something to tell them apart.', 'الاسم ده موجود بالفعل. ضيفي حاجة تميّزهم.')
+                            ? L('That name already exists. Add something to tell them apart.', 'هذا الاسم موجود بالفعل. أضف ما يميّزه.')
                             : L('Added.', 'تمت الإضافة.'), !j.duplicate);
                         return;
                     }
                     var m = (j && j.error) || '';
                     setMsg(m === 'duplicate-name'
-                        ? L('That name already exists. Add something to tell them apart.', 'الاسم ده موجود بالفعل. ضيفي حاجة تميّزهم.')
+                        ? L('That name already exists. Add something to tell them apart.', 'هذا الاسم موجود بالفعل. أضف ما يميّزه.')
                         : (m === 'wrong-password'
-                        ? L('The password has expired, sign in again.', 'كلمة السر انتهت، سجّلي الدخول تاني.')
+                        ? L('The password has expired, sign in again.', 'انتهت كلمة السر، سجّل الدخول مرة أخرى.')
                         : (m === 'missing name'
-                            ? L('Type a name first.', 'اكتبي الاسم الأول.')
-                            : L('Could not add the name, try again.', 'مش قادرة أضيف الاسم، جرّبي تاني.'))), false);
+                            ? L('Type a name first.', 'اكتب الاسم أولًا.')
+                            : L('Could not add the name, try again.', 'تعذّر إضافة الاسم، حاول مرة أخرى.'))), false);
                 })
                 .catch(function () {
-                    setMsg(L('Could not add the name, try again.', 'مش قادرة أضيف الاسم، جرّبي تاني.'), false);
+                    setMsg(L('Could not add the name, try again.', 'تعذّر إضافة الاسم، حاول مرة أخرى.'), false);
                 })
                 .then(function () { btn.disabled = false; });
             });

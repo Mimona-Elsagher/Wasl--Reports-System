@@ -186,7 +186,7 @@
                 <div>
                     <label class="fld" id="lbl-length"></label>
                     <select id="f-length">
-                        <option value="" data-ar="اختاري المدة" data-en="Pick the length"></option>
+                        <option value="" data-ar="اختر المدة" data-en="Pick the length"></option>
                         <option value="30" data-ar="٣٠ دقيقة" data-en="30 minutes">30</option>
                         <option value="40" data-ar="٤٠ دقيقة" data-en="40 minutes">40</option>
                         <option value="45" data-ar="٤٥ دقيقة" data-en="45 minutes">45</option>
@@ -214,7 +214,6 @@
         </div>
         <div class="card" id="one-card" style="display:none">
             <h3 id="one-title"></h3>
-            <p class="sub" id="one-sub"></p>
             <div class="row">
                 <div>
                     <label class="fld" id="lbl-one-student"></label>
@@ -239,7 +238,7 @@
                 <div>
                     <label class="fld" id="lbl-one-length"></label>
                     <select id="o-length">
-                        <option value="" data-ar="اختاري المدة" data-en="Pick the length"></option>
+                        <option value="" data-ar="اختر المدة" data-en="Pick the length"></option>
                         <option value="30" data-ar="٣٠ دقيقة" data-en="30 minutes">30</option>
                         <option value="40" data-ar="٤٠ دقيقة" data-en="40 minutes">40</option>
                         <option value="45" data-ar="٤٥ دقيقة" data-en="45 minutes">45</option>
@@ -299,7 +298,7 @@
                 </div>
             </div>
             <div class="row">
-                <button type="button" class="btn" id="lessons-show" data-en="Show these lessons" data-ar="اعرضي دروس الفترة دي">Show these lessons</button>
+                <button type="button" class="btn" id="lessons-show" data-en="Show these lessons" data-ar="اعرض دروس هذه الفترة">Show these lessons</button>
                 <button type="button" class="btn plain" id="lessons-make" data-en="Make the lessons" data-ar="توليد الدروس">Make the lessons</button>
             </div>
             <p class="msg" id="lessons-count"></p>
@@ -415,9 +414,6 @@
                 document.getElementById('one-title').textContent = trialMode
                     ? L('Add a trial session', 'إضافة حصة تجريبية')
                     : L('Add a single session', 'إضافة حصة');
-                document.getElementById('one-sub').textContent = trialMode
-                    ? L('A trial never counts for money, whatever its status.', 'الحصة التجريبية مش بتتحسب في الفلوس، مهما كانت حالتها.')
-                    : L('One lesson on its own, outside any schedule.', 'حصة واحدة لوحدها، برّه أي جدول.');
                 paintStatic();
             }
         }
@@ -427,7 +423,7 @@
             document.getElementById('opt-schedule').textContent = L('Add a schedule', 'إضافة جدول');
             document.getElementById('opt-single').textContent = L('Add a session', 'إضافة حصة');
             document.getElementById('opt-trial').textContent = L('Add a trial', 'إضافة حصة تجريبية');
-            document.getElementById('opt-list').textContent = L('The schedules list', 'القايمة الكاملة');
+            document.getElementById('opt-list').textContent = L('All schedules', 'جميع الجداول');
             document.getElementById('f-back').textContent = L('⬅️ Back to the choices', '⬅️ رجوع للاختيارات');
             document.getElementById('o-back').textContent = L('⬅️ Back to the choices', '⬅️ رجوع للاختيارات');
             document.getElementById('lbl-find-student').textContent = L('Search by student', 'بحث بالطالب');
@@ -435,13 +431,13 @@
             document.getElementById('q-teacher').setAttribute('data-all', L('All teachers', 'كل المعلمين'));
             document.getElementById('lbl-find-teacher').textContent = L('Search by teacher', 'بحث بالمعلم');
             document.getElementById('lbl-find-from').textContent = L('From date', 'من تاريخ');
-            document.getElementById('lbl-find-to').textContent = L('To date', 'لتاريخ');
+            document.getElementById('lbl-find-to').textContent = L('To date', 'إلى تاريخ');
             document.getElementById('q-clear').textContent = L('Clear the search', 'مسح البحث');
             document.getElementById('lbl-one-student').textContent = L('Student', 'الطالب');
             document.getElementById('lbl-one-teacher').textContent = L('Teacher', 'المعلم');
             document.getElementById('lbl-one-date').textContent = L('Date', 'التاريخ');
             document.getElementById('lbl-one-time').textContent = L('Time', 'الوقت');
-            document.getElementById('lbl-one-length').textContent = L('Minutes', 'المدة بالدقايق');
+            document.getElementById('lbl-one-length').textContent = L('Minutes', 'المدة بالدقائق');
             document.getElementById('o-save').textContent = trialMode
                 ? L('Save the trial', 'حفظ الحصة التجريبية')
                 : L('Save the session', 'حفظ الحصة');
@@ -471,7 +467,7 @@
             document.getElementById('lbl-teacher').textContent = L('Teacher', 'المعلم');
             document.getElementById('lbl-days').textContent = L('Days', 'الأيام');
             document.getElementById('lbl-time').textContent = L('Time', 'الوقت');
-            document.getElementById('lbl-length').textContent = L('Minutes', 'المدة بالدقايق');
+            document.getElementById('lbl-length').textContent = L('Minutes', 'المدة بالدقائق');
             document.getElementById('lbl-start').textContent = L('Starts on', 'يبدأ من');
             document.getElementById('lbl-end').textContent = L('Ends on', 'ينتهي في');
             document.getElementById('list-title').textContent = L('The schedules', 'الجداول');
@@ -479,9 +475,9 @@
             document.getElementById('f-cancel').textContent = L('Cancel', 'إلغاء');
             document.getElementById('back-list').textContent = L('⬅️ Back to the hub', '⬅️ رجوع للقائمة');
             document.getElementById('lessons-title').textContent = L('The lessons', 'الدروس');
-            document.getElementById('lessons-sub').textContent = L('Every lesson made from a schedule. Administration can correct one.', 'كل درس اتعمل من جدول. الإدارة بس هي اللي تصحّح درس.');
+            document.getElementById('lessons-sub').textContent = L('Every lesson made from a schedule. Administration can correct one.', 'كل درس يُنشأ من جدول. الإدارة وحدها هي التي تصحّح الدرس.');
             document.getElementById('lessons-make').textContent = L('Make the lessons', 'توليد الدروس');
-            document.getElementById('lessons-show').textContent = L('Show these lessons', 'اعرضي دروس الفترة دي');
+            document.getElementById('lessons-show').textContent = L('Show these lessons', 'اعرض دروس هذه الفترة');
             paintOne();
             document.getElementById('lbl-lfrom').textContent = L('From', 'من');
             document.getElementById('lbl-lto').textContent = L('To', 'إلى');
@@ -511,24 +507,24 @@
             el.className = 'msg' + (text ? (ok ? ' ok' : ' err') : '');
         }
         function errText(m) {
-            if (m === 'not-admin') return L('Only administration and support can change schedules.', 'الإدارة والدعم الفني بس هما اللي يعدّلوا الجداول.');
-            if (m === 'unauthorized' || m === 'wrong-password') return L('Your session ended, sign in again.', 'جلستك انتهت، سجّلي الدخول تاني.');
-            if (m === 'missing student') return L('Pick the student.', 'اختاري الطالب.');
-            if (m === 'missing teacher') return L('Pick the teacher.', 'اختاري المعلم.');
-            if (m === 'missing days') return L('Pick at least one day.', 'اختاري يوم واحد على الأقل.');
-            if (m === 'missing time') return L('Set the time.', 'حددي الوقت.');
-            if (m === 'missing start date') return L('Set the start date.', 'حددي تاريخ البداية.');
-            if (m === 'bad length') return L('The length must be between 15 and 240 minutes.', 'المدة لازم تكون بين ١٥ و٢٤٠ دقيقة.');
-            if (m === 'bad period') return L('Pick how often it repeats.', 'حددي التكرار.');
-            if (m === 'bad end date') return L('The end date must come after the start date.', 'تاريخ النهاية لازم يكون بعد البداية.');
-            if (m === 'missing date') return L('Pick the date.', 'اختاري التاريخ.');
-            if (m === 'missing student') return L('Pick the student.', 'اختاري الطالب.');
-            if (m === 'missing teacher') return L('Pick the teacher.', 'اختاري المعلم.');
-            if (m === 'duplicate-lesson') return L('That lesson is already there for that student at that time.', 'الحصة دي موجودة بالفعل للطالب في نفس الوقت.');
-            if (m === 'duplicate-schedule') return L('This student already has that teacher at that time on those days.', 'الطالب عنده نفس المعلم في نفس الوقت في الأيام دي.');
-            if (m === 'schedule not found') return L('That schedule is gone, reload the page.', 'الجدول مش موجود، حدّثي الصفحة.');
-            if (m === 'unknown action') return L('The sheet bridge needs the new version first.', 'الربط محتاج النسخة الجديدة الأول.');
-            return L('Could not save, try again.', 'مش قادرة أحفظ، جرّبي تاني.');
+            if (m === 'not-admin') return L('Only administration and support can change schedules.', 'الإدارة والدعم الفني وحدهما يعدّلان الجداول.');
+            if (m === 'unauthorized' || m === 'wrong-password') return L('Your session ended, sign in again.', 'انتهت الجلسة، سجّل الدخول مرة أخرى.');
+            if (m === 'missing student') return L('Pick the student.', 'اختر الطالب.');
+            if (m === 'missing teacher') return L('Pick the teacher.', 'اختر المعلم.');
+            if (m === 'missing days') return L('Pick at least one day.', 'اختر يومًا واحدًا على الأقل.');
+            if (m === 'missing time') return L('Set the time.', 'حدّد الوقت.');
+            if (m === 'missing start date') return L('Set the start date.', 'حدّد تاريخ البداية.');
+            if (m === 'bad length') return L('The length must be between 15 and 240 minutes.', 'يجب أن تكون المدة بين ١٥ و٢٤٠ دقيقة.');
+            if (m === 'bad period') return L('Pick how often it repeats.', 'حدّد التكرار.');
+            if (m === 'bad end date') return L('The end date must come after the start date.', 'يجب أن يكون تاريخ النهاية بعد البداية.');
+            if (m === 'missing date') return L('Pick the date.', 'اختر التاريخ.');
+            if (m === 'missing student') return L('Pick the student.', 'اختر الطالب.');
+            if (m === 'missing teacher') return L('Pick the teacher.', 'اختر المعلم.');
+            if (m === 'duplicate-lesson') return L('That lesson is already there for that student at that time.', 'هذه الحصة موجودة بالفعل للطالب في الوقت نفسه.');
+            if (m === 'duplicate-schedule') return L('This student already has that teacher at that time on those days.', 'الطالب لديه المعلم نفسه في الوقت نفسه في هذه الأيام.');
+            if (m === 'schedule not found') return L('That schedule is gone, reload the page.', 'الجدول غير موجود، حدّث الصفحة.');
+            if (m === 'unknown action') return L('The sheet bridge needs the new version first.', 'يحتاج الربط إلى النسخة الجديدة أولًا.');
+            return L('Could not save, try again.', 'تعذّر الحفظ، حاول مرة أخرى.');
         }
         function post(body) {
             return fetch(CFG.SCRIPT_URL, {
@@ -596,7 +592,7 @@
                     all.textContent = input.getAttribute('data-all');
                     panel.appendChild(all);
                 }
-                if (!list.length) { panel.innerHTML += '<div class="pick-none">' + L('Nothing matches', 'مفيش نتائج') + '</div>'; }
+                if (!list.length) { panel.innerHTML += '<div class="pick-none">' + L('Nothing matches', 'لا توجد نتائج') + '</div>'; }
                 if (input.__sel) {
                     [].forEach.call(panel.querySelectorAll('.pick-item'), function (el) {
                         if (input.__sel.indexOf(el.getAttribute('data-name')) > -1) el.classList.add('sel');
@@ -767,12 +763,12 @@
                 if (to && x.date > to) return false;
                 return true;
             }).sort(function (a, b) { return String(a.date + ' ' + a.time).localeCompare(String(b.date + ' ' + b.time)); });
-            if (!mine.length) return '<div class="sess"><div class="sess-none">' + L('No sessions in that range.', 'مفيش حصص في الفترة دي.') + '</div></div>';
+            if (!mine.length) return '<div class="sess"><div class="sess-none">' + L('No sessions in that range.', 'لا توجد حصص في هذه الفترة.') + '</div></div>';
             return '<div class="sess">' + mine.map(function (x) {
                 return '<div class="sess-one">'
                     + kv(L('Date', 'التاريخ'), dayNameOf(x.date) + ' ' + String(x.date))
                     + kv(L('Time and length', 'الوقت والمدة'), String(x.time) + ' · ' + String(x.length) + ' ' + L('min', 'دقيقة'))
-                    + kv(L('Status', 'الحالة'), x.status ? statusWord(x.status) : L('Still scheduled', 'لسه مجدولة'))
+                    + kv(L('Status', 'الحالة'), x.status ? statusWord(x.status) : L('Still scheduled', 'مجدولة'))
                     + '</div>';
             }).join('') + '</div>';
         }
@@ -780,18 +776,18 @@
         function render() {
             var box = document.getElementById('list');
             if (!schedules.length) {
-                box.innerHTML = '<p class="empty">' + L('No schedules yet.', 'مفيش جداول لسه.') + '</p>';
+                box.innerHTML = '<p class="empty">' + L('No schedules yet.', 'لا توجد جداول بعد.') + '</p>';
                 return;
             }
             /* the list opens empty: nothing shows until she picks a student, a teacher, a date or a month */
             if (!anyFilter()) {
                 box.innerHTML = '<p class="empty">' + L('Pick a student, a teacher, or a date range to see the schedules.',
-                    'اختاري طالب أو معلم أو فترة من تاريخ لتاريخ عشان تظهر الجداول.') + '</p>';
+                    'اختر طالبًا أو معلمًا أو فترة من تاريخ إلى تاريخ لتظهر الجداول.') + '</p>';
                 return;
             }
             var found = searched();
             if (!found.length) {
-                box.innerHTML = '<p class="empty">' + L('Nothing matches that search.', 'مفيش حاجة مطابقة للبحث ده.') + '</p>';
+                box.innerHTML = '<p class="empty">' + L('Nothing matches that search.', 'لا يوجد ما يطابق هذا البحث.') + '</p>';
                 return;
             }
             var html = '';
@@ -807,7 +803,7 @@
                     + kv(L('Student', 'الطالب'), s.student)
                     + kv(L('Days', 'الأيام'), daysLabel(s.days))
                     + kv(L('Time and length', 'الوقت والمدة'), String(s.time) + ' · ' + String(s.length) + ' ' + L('min', 'دقيقة'))
-                    + kv(L('Period', 'الفترة'), String(s.start_date) + (s.end_date ? ' ' + L('to', 'لحد') + ' ' + String(s.end_date) : ''))
+                    + kv(L('Period', 'الفترة'), String(s.start_date) + (s.end_date ? ' ' + L('to', 'حتى') + ' ' + String(s.end_date) : ''))
                     + (s.state === 'active' ? '' : '<div class="kv"><span class="k">' + esc(L('State', 'الحالة')) + '</span><span class="v">' + esc(L('stopped', 'موقوف')) + '</span></div>')
                     + '<div class="acts">'
                     + '<button type="button" class="mini gold" data-edit="' + esc(s.schedule_id) + '">' + L('Edit', 'تعديل') + '</button>'
@@ -830,9 +826,9 @@
                     var next = s.state === 'active' ? 'stopped' : 'active';
                     var q = next === 'stopped'
                         ? L('Stop the schedule of ' + s.student + ' with ' + s.teacher + '? No new lessons will be made for it.',
-                            'أوقف جدول ' + s.student + ' مع ' + s.teacher + '؟ مش هيتعمل دروس جديدة عليه.')
+                            'إيقاف جدول ' + s.student + ' مع ' + s.teacher + '؟ لن تُنشأ دروس جديدة عليه.')
                         : L('Restart the schedule of ' + s.student + ' with ' + s.teacher + '?',
-                            'أشغّل جدول ' + s.student + ' مع ' + s.teacher + ' تاني؟');
+                            'تشغيل جدول ' + s.student + ' مع ' + s.teacher + ' مرة أخرى؟');
                     if (!window.confirm(q)) return;
                     b.disabled = true;
                     post({ action: 'scheduleStop', schedule_id: id, state: next })
@@ -892,12 +888,12 @@
                 end_date: document.getElementById('f-end').value,
                 tz: window.WASL_TIME ? WASL_TIME.deviceZone() : ''
             };
-            if (!body.student) { setMsg(L('Pick the student.', 'اختاري الطالب.'), false); return; }
-            if (!body.teacher) { setMsg(L('Pick the teacher.', 'اختاري المعلم.'), false); return; }
-            if (!days) { setMsg(L('Pick at least one day.', 'اختاري يوم على الأقل.'), false); return; }
-            if (!body.time) { setMsg(L('Pick the time.', 'اختاري الوقت.'), false); return; }
-            if (!body.length) { setMsg(L('Pick the length.', 'اختاري المدة.'), false); return; }
-            if (!body.start_date) { setMsg(L('Pick the start date.', 'اختاري تاريخ البداية.'), false); return; }
+            if (!body.student) { setMsg(L('Pick the student.', 'اختر الطالب.'), false); return; }
+            if (!body.teacher) { setMsg(L('Pick the teacher.', 'اختر المعلم.'), false); return; }
+            if (!days) { setMsg(L('Pick at least one day.', 'اختر يومًا على الأقل.'), false); return; }
+            if (!body.time) { setMsg(L('Pick the time.', 'اختر الوقت.'), false); return; }
+            if (!body.length) { setMsg(L('Pick the length.', 'اختر المدة.'), false); return; }
+            if (!body.start_date) { setMsg(L('Pick the start date.', 'اختر تاريخ البداية.'), false); return; }
             if (editing) body.schedule_id = editing.schedule_id;
             btn.disabled = true;
             post(body)
@@ -930,7 +926,7 @@
         function renderLessons() {
             var box = document.getElementById('lessons');
             if (!lessons.length) {
-                box.innerHTML = '<p class="empty">' + L('No lessons made yet.', 'مفيش دروس لسه.') + '</p>';
+                box.innerHTML = '<p class="empty">' + L('No lessons made yet.', 'لا توجد دروس بعد.') + '</p>';
                 return;
             }
             var today = dayKey(new Date());
@@ -967,7 +963,7 @@
                         + '<div class="when">' + esc(window.WASL_TIME ? WASL_TIME.dateOf(x) : x.date) + ' · ' + esc(window.WASL_TIME ? WASL_TIME.timeOf(x) : x.time) + ' · ' + esc(String(x.length)) + ' ' + L('min', 'دقيقة')
                         + ' · ' + esc(statusWord(x.status))
                         + (x.has_report ? ' · ' + L('report saved', 'التقرير محفوظ') : '')
-                        + (x.on_schedule === false ? ' · ' + L('kept from the old schedule', 'محتفظ بيه من الجدول القديم') : '')
+                        + (x.on_schedule === false ? ' · ' + L('kept from the old schedule', 'محتفظ به من الجدول القديم') : '')
                         + '</div>'
                         + '<div class="acts">'
                         + '<button type="button" class="mini gold" data-ledit="' + esc(x.lesson_id) + '">' + L('Edit', 'تعديل') + '</button>'
@@ -1018,7 +1014,7 @@
                     var x = lessons.filter(function (y) { return y.lesson_id === id; })[0];
                     if (!x) return;
                     var q = L('Delete the lesson of ' + x.student + ' on ' + x.date + ' at ' + x.time + '? It will be gone for good.',
-                              'حذف درس ' + x.student + ' يوم ' + x.date + ' الساعة ' + x.time + '؟ هيتشال خالص.');
+                              'حذف درس ' + x.student + ' يوم ' + x.date + ' الساعة ' + x.time + '؟ سيُحذف نهائيًا.');
                     if (!window.confirm(q)) return;
                     b.disabled = true;
                     post({ action: 'lessonDelete', lesson_id: id })
@@ -1124,21 +1120,21 @@
                 trial: trialMode,
                 tz: window.WASL_TIME ? WASL_TIME.deviceZone() : ''
             };
-            if (!body.student) { setMsg(L('Pick the student.', 'اختاري الطالب.'), false); return; }
-            if (!body.teacher) { setMsg(L('Pick the teacher.', 'اختاري المعلم.'), false); return; }
-            if (!body.date) { setMsg(L('Pick the date.', 'اختاري التاريخ.'), false); return; }
-            if (!body.time) { setMsg(L('Pick the time.', 'اختاري الوقت.'), false); return; }
-            if (!body.length) { setMsg(L('Pick the length.', 'اختاري المدة.'), false); return; }
+            if (!body.student) { setMsg(L('Pick the student.', 'اختر الطالب.'), false); return; }
+            if (!body.teacher) { setMsg(L('Pick the teacher.', 'اختر المعلم.'), false); return; }
+            if (!body.date) { setMsg(L('Pick the date.', 'اختر التاريخ.'), false); return; }
+            if (!body.time) { setMsg(L('Pick the time.', 'اختر الوقت.'), false); return; }
+            if (!body.length) { setMsg(L('Pick the length.', 'اختر المدة.'), false); return; }
             if (trialMode) {
                 var q = L('Add a trial session for ' + body.student + ' with ' + body.teacher + ' on ' + body.date + '? It will never count for money.',
-                          'إضافة حصة تجريبية لـ' + body.student + ' مع ' + body.teacher + ' يوم ' + body.date + '؟ مش هتتحسب في الفلوس خالص.');
+                          'إضافة حصة تجريبية لـ' + body.student + ' مع ' + body.teacher + ' يوم ' + body.date + '؟ لن تُحتسب في المال إطلاقًا.');
                 if (!window.confirm(q)) return;
             }
             b.disabled = true;
             post(body)
                 .then(function (j) {
                     if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
-                    setMsg(trialMode ? L('Trial saved.', 'الحصة التجريبية اتحفظت.') : L('Session saved.', 'الحصة اتحفظت.'), true);
+                    setMsg(trialMode ? L('Trial saved.', 'تم حفظ الحصة التجريبية.') : L('Session saved.', 'تم حفظ الحصة.'), true);
                     go('list');
                     return loadLessons(true);
                 })
@@ -1157,7 +1153,7 @@
             post({ action: 'generateLessons' })
                 .then(function (j) {
                     if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
-                    setMsg(L('Lessons are up to date.', 'الدروس محدّثة.'), true);
+                    setMsg(L('Lessons are up to date.', 'تم تحديث الدروس.'), true);
                     return loadLessons(true);
                 })
                 .catch(function (e) { setMsg(errText(e && e.message), false); })
