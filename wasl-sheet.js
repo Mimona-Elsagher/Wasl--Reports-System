@@ -513,6 +513,16 @@
       + '.wr-btn.primary{background:linear-gradient(135deg,#b4975a 0%,#8e733f 100%);color:#fff;border-color:#8e733f}'
       + '.wr-btn.plain{border-color:#e2d6bd;color:#3d2c1d;background:#f7f2e8}'
       + '.wr-btn:disabled{opacity:.6}'
+      /* --- both pages fill the screen: the card reaches the bottom edge and the
+             page's own action button sits at the bottom of it --- */
+      + '.max-w-xl{min-height:calc(100dvh - 48px);display:flex;flex-direction:column}'
+      + '.app-shell{min-height:calc(100dvh - 24px)}'
+      + '.app-inner{flex:1 1 auto}'
+      + '#page-1,#page-2,#page-3,#page-4{flex:1 1 auto}'
+      + '.page-container.active{flex:1 1 auto}'
+      + '#page-1 > *:last-child,#page-2 > *:last-child,#page-3 > *:last-child,#page-4 > *:last-child{margin-top:auto}'
+      + '.page-scroll{flex:1 1 auto;display:flex;flex-direction:column}'
+      + '.page-scroll > *:last-child{margin-top:auto}'
       /* --- wide screens: use the width instead of a narrow phone column --- */
       + '@media (min-width:1024px){'
       + '.max-w-xl{max-width:56rem !important}'
@@ -715,6 +725,7 @@
     if (!host || !host.parentNode) return;
     var bar = document.createElement('div');
     bar.id = 'wasl-saved-bar';
+    bar.className = 'wasl-saved-bar';
     bar.innerHTML = '<button type="button" id="wasl-saved-open" class="wasl-saved-btn">'
       + '<span class="wasl-saved-ico">📁</span><span class="wasl-saved-txt"></span></button>'
       + '<button type="button" id="wasl-save-btn" class="wasl-saved-btn primary">'
