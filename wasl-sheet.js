@@ -21,7 +21,8 @@
      credential the bridge checks on every call. */
   var ROLE = (function () {
     try {
-      var r = JSON.parse(sessionStorage.getItem('wasl_role_v1') || 'null');
+      var r = window.WASL_SESSION ? WASL_SESSION.read()
+            : JSON.parse(sessionStorage.getItem('wasl_role_v1') || 'null');
       if (r && r.role) return { role: String(r.role), pass: String(r.pass || ''), name: String(r.name || '') };
     } catch (e) {}
     return { role: 'guest', pass: '', name: '' };

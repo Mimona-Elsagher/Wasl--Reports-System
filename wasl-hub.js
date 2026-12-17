@@ -17,12 +17,12 @@
         student: ['Student', 'الطالب']
     };
 
-    var role = null;
-    try { role = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) {}
+    var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
     if (!role || !role.role) {
         location.replace('index.html');
         return;
     }
+    var isStaffRole = role.role === 'admin' || role.role === 'support' || role.role === 'supervision';
 
     function lang() {
         return window.WASL_LANG ? WASL_LANG.get() : 'en';
@@ -61,8 +61,14 @@
         });
     }
 
-    document.getElementById('switch-name').addEventListener('click', function () {
-        try { sessionStorage.removeItem(KEY); } catch (e) {}
+    /* one clear way out: a teacher/student changes their name, staff sign out */
+    var out = document.getElementById('switch-name');
+    out.setAttribute('data-en', isStaffRole ? 'Sign out' : 'Change name');
+    out.setAttribute('data-ar', isStaffRole ? 'تسجيل الخروج' : 'تغيير الاسم');
+    if (window.WASL_LANG) WASL_LANG.apply(WASL_LANG.get());
+    out.addEventListener('click', function () {
+        if (window.WASL_SESSION) WASL_SESSION.clear();
+        else { try { sessionStorage.removeItem(KEY); } catch (e) {} }
         location.href = 'index.html';
     });
 })();
