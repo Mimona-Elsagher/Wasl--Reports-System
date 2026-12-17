@@ -160,16 +160,18 @@
             if (hint) hint.textContent = L('Passwords do not change here: everyone in a role signs in with the one password for that role, and picks their name.', 'كلمات السر مش بتتغير من هنا: كل واحد في الدور بيدخل بكلمة سر الدور الواحدة، وبيختار اسمه.');
             document.getElementById('back-list').textContent = L('⬅️ Back to list', '⬅️ رجوع للقائمة');
             var sel = document.getElementById('new-role');
+            /* support and supervision are never offered the administration list */
+            if (!isAdmin) {
+                for (var k = sel.options.length - 1; k >= 0; k--) {
+                    if (sel.options[k].value === 'admin') sel.remove(k);
+                }
+            }
             for (var i = 0; i < sel.options.length; i++) {
                 var o = sel.options[i];
                 o.textContent = o.getAttribute(window.WASL_LANG && WASL_LANG.get() === 'ar' ? 'data-ar' : 'data-en');
             }
         }
         paintStatic();
-        if (!isAdmin) {
-            var card = document.getElementById('add-title');
-            if (card && card.parentNode) card.parentNode.style.display = 'none';
-        }
         if (onlyRole) {
             document.getElementById('title').textContent = roleLabel(onlyRole);
             document.getElementById('sub').textContent = isAdmin

@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 23;
+var VERSION = 24;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -475,8 +475,14 @@ function staffLogin(body) {
 
 /* the Team page: add, rename, deactivate or reset a staff member */
 function staffSave(body) {
-  checkAdmin(body);
+  /* administration may touch any row; support and supervision may add or change
+     their own roles only, and never the administration list */
+  var caller = String((body && body.__role) || '');
+  if (!caller) { var me = staffByPass(body && body.pass); caller = me ? me.role : ''; }
+  if (caller !== 'admin' && caller !== 'support' && caller !== 'supervision') throw new Error('not-admin');
+  var isAdmin = caller === 'admin';
   var role = String(body.role || '').toLowerCase();
+  if (!isAdmin && role === 'admin') throw new Error('not-admin');
   var name = cleanName(body.name);
   if (STAFF_ROLES.indexOf(role) < 0) throw new Error('unknown role');
   if (!name) throw new Error('missing name');
@@ -497,6 +503,7 @@ function staffSave(body) {
     var target = null;
     for (var j = 0; j < rows.length; j++) if (rows[j].row === row) target = rows[j];
     if (!target) throw new Error('staff not found');
+    if (!isAdmin && target.role === 'admin') throw new Error('not-admin');
     sh.getRange(row, 1, 1, 3).setValues([[role, name, active ? 'نعم' : 'لا']]);
     return { ok: true, version: VERSION, updated: true, staff: publicStaff() };
   } finally {
