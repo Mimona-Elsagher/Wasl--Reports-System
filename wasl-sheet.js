@@ -200,9 +200,9 @@
                list: [], items: [], idx: -1 };
     input.__waslDD = dd;
 
-    /* a student list is a suggestion list: it opens once a letter is typed, not on tap */
+    /* staff see the whole student list on tap; a teacher gets suggestions only after typing */
     function mayOpen() {
-      if (dd.kind === 'student' && !String(dd.input.value || '').trim()) return false;
+      if (dd.kind === 'student' && !isStaff() && !String(dd.input.value || '').trim()) return false;
       return true;
     }
     dd.mayOpen = mayOpen;
