@@ -817,7 +817,10 @@
       if (/^👦/.test(L)) { out.student = afterColon(L); continue; }
       if (/^📅/.test(L)) { out.date = afterColon(L); continue; }
       if (/^📖/.test(L)) { cur = { type: 'subject', label: L, body: [] }; secs.push(cur); continue; }
-      if (/^(📝|🔗|🌟|🎯)/.test(L)) { cur = { type: L.charAt(0), label: L, body: [] }; secs.push(cur); continue; }
+      if (/^📝/.test(L)) { cur = { type: 'hw', label: L, body: [] }; secs.push(cur); continue; }
+      if (/^🔗/.test(L)) { cur = { type: 'links', label: L, body: [] }; secs.push(cur); continue; }
+      if (/^🌟/.test(L)) { cur = { type: 'note', label: L, body: [] }; secs.push(cur); continue; }
+      if (/^🎯/.test(L)) { cur = { type: 'goal', label: L, body: [] }; secs.push(cur); continue; }
       if (/^(📄|🖼️|📚|📋)/.test(L)) { cur = null; continue; }
       if (/:\s*[★☆]/.test(L)) { out.stars.push(L); cur = null; continue; }
       if (/🏅/.test(L)) { out.badge = L; continue; }
@@ -831,13 +834,13 @@
         if (!nm) continue;
         out.subjects.push(nm);
         out.notes[nm] = body;
-      } else if (s.type === '📝') {
+      } else if (s.type === 'hw') {
         out.hw = body;
-      } else if (s.type === '🔗') {
+      } else if (s.type === 'links') {
         out.links = body;
-      } else if (s.type === '🌟') {
+      } else if (s.type === 'note') {
         out.note = body;
-      } else if (s.type === '🎯') {
+      } else if (s.type === 'goal') {
         var t = body.match(/(?:^|\n)\s*(?:•\s*)?(?:Target|الهدف)\s*:\s*([\s\S]*?)(?:\n\s*•\s*(?:Plan|الخطة)|$)/i);
         var p = body.match(/(?:^|\n)\s*(?:•\s*)?(?:Plan|الخطة)\s*:\s*([\s\S]*)$/i);
         if (t || p) {
