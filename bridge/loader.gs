@@ -119,6 +119,12 @@ function fallbackHandler_() {
   /* The names, the reports and the settings can each live in their own spreadsheet.
      Until the split runs they all point at the original file, so nothing changes. */
   var SPLIT_PROP = 'wasl_split_v1';
+  /* the two files the first attempt made before it stopped: a retry reuses them
+     rather than leaving more copies in her Drive */
+  var KNOWN_HALF_FILES = {
+    reports: '1KMAniRoth3lb_mk0vh8ulaEVSEMFh9ZyjkqGr129_NI',
+    settings: '1WfgvvO_w2eXOxOaueTRnvKV0xhg6faaBcMcfeKblTho'
+  };
   var SPLIT_AUTO_PROP = 'wasl_split_auto';
 
   function props() { return PropertiesService.getScriptProperties(); }
@@ -610,7 +616,12 @@ function fallbackHandler_() {
      instead of leaving more copies behind */
   function pendingFiles() {
     var raw = props().getProperty('wasl_split_pending');
-    if (!raw) return null;
+    if (!raw) {
+      if (KNOWN_HALF_FILES.reports && KNOWN_HALF_FILES.settings) {
+        try { SpreadsheetApp.openById(KNOWN_HALF_FILES.reports); SpreadsheetApp.openById(KNOWN_HALF_FILES.settings); return KNOWN_HALF_FILES; } catch (e) { return null; }
+      }
+      return null;
+    }
     try {
       var v = JSON.parse(raw);
       if (v && v.reports && v.settings) return v;
@@ -724,6 +735,7 @@ function fallbackHandler_() {
     var sh = src.getSheetByName(srcName);
     var out = destSs.getSheetByName(destName);
     if (!out) out = destSs.insertSheet(destName);
+    else if (out.getLastRow() > 0) out.clear();
     if (!sh || sh.getLastRow() === 0) { prepare(out); return; }
     var last = sh.getLastRow();
     var width = Math.max(cols, sh.getLastColumn());
