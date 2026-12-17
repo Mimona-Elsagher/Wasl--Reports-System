@@ -25,16 +25,18 @@ const SUP_LESSONS = LESSONS.map(l => {
 });
 
 const EARNINGS_ADMIN = {
-  ok: true, version: 33, from: plus(-30), to: plus(0),
+  ok: true, version: 36, from: plus(-30), to: plus(0),
   teachers: [
-    { teacher: 'Menna Nour', paid: 6, paid_minutes: 360, amount: 600, done: 5, absent: 1, apologized: 2, waiting: 3, unpaid_done: 1, trial: 1, no_rate: 0 },
-    { teacher: 'Aziza Elnelly', paid: 4, paid_minutes: 240, amount: 320, done: 4, absent: 0, apologized: 1, waiting: 2, unpaid_done: 0, trial: 0, no_rate: 0 }
+    { teacher: 'Menna Nour', paid: 2, paid_minutes: 120, amount: 220, done: 1, absent: 1, apologized: 0, waiting: 0,
+      unpaid_done: 0, trial: 0, no_rate: 0, arabic: 1, english: 1, needs_two_rates: false },
+    { teacher: 'Aziza Elnelly', paid: 2, paid_minutes: 120, amount: 180, done: 0, absent: 2, apologized: 0, waiting: 0,
+      unpaid_done: 0, trial: 0, no_rate: 0, arabic: 1, english: 1, needs_two_rates: true }
   ],
-  total: { paid: 10, paid_minutes: 600, amount: 920 },
+  total: { paid: 4, paid_minutes: 240, amount: 400 },
   rates: [
-    { teacher: 'Menna Nour', rate: 100, from_date: '2026-01-01', created_at: '', created_by: 'Mimona Elsagher' },
-    { teacher: 'Menna Nour', rate: 120, from_date: '2026-12-01', created_at: '', created_by: 'Mimona Elsagher' },
-    { teacher: 'Aziza Elnelly', rate: 80, from_date: '2026-06-01', created_at: '', created_by: 'Mimona Elsagher' }
+    { teacher: 'Menna Nour', lang: 'ar', rate: 100, from_date: '2026-01-01', created_at: '', created_by: 'Mimona Elsagher' },
+    { teacher: 'Menna Nour', lang: 'en', rate: 120, from_date: '2026-01-01', created_at: '', created_by: 'Mimona Elsagher' },
+    { teacher: 'Aziza Elnelly', lang: 'ar', rate: 90, from_date: '2026-06-01', created_at: '', created_by: 'Mimona Elsagher' }
   ]
 };
 
@@ -68,6 +70,18 @@ const server = http.createServer((req, res) => {
   if (!file.startsWith(ROOT) || !fs.existsSync(file)) { res.writeHead(404); res.end('no'); return; }
   let body = fs.readFileSync(file, 'utf8');
   const who = u.searchParams.get('who') || 'admin';
+  if (u.searchParams.get('act') === 'money') {
+    body = body.replace('</body>', `<script>setTimeout(function(){
+      var lines = [].slice.call(document.querySelectorAll('#lines .line')).map(function (e) { return e.textContent.replace(/\s+/g,' ').trim(); });
+      var flags = [].slice.call(document.querySelectorAll('#lines .flag')).map(function (e) { return e.textContent.trim(); });
+      var rates = [].slice.call(document.querySelectorAll('#rates .rate')).map(function (e) { return e.textContent.replace(/\s+/g,' ').trim(); });
+      var d = document.createElement('div');
+      d.id = 'probe';
+      d.textContent = JSON.stringify({ total: (document.getElementById('total-amount')||{}).textContent,
+        sub: (document.getElementById('total-sub')||{}).textContent, lines: lines, flags: flags, rates: rates });
+      document.body.appendChild(d);
+    }, 2200);</script></body>`);
+  }
   const sess = {
     admin: { role: 'admin', name: 'Mimona Elsagher' },
     support: { role: 'support', name: 'Rabab' },
@@ -93,14 +107,45 @@ function shoot(url, shot, width, height) {
   });
 }
 
+function dump(url) {
+  return new Promise(resolve => {
+    execFile('/usr/bin/google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--dump-dom',
+      '--virtual-time-budget=12000', 'http://127.0.0.1:' + PORT + url], { timeout: 60000, maxBuffer: 40 * 1024 * 1024 }, (err, so) => {
+      const m = String(so || '').match(/<div id="probe">([\s\S]*?)<\/div>/);
+      let parsed = null;
+      if (m) { try { parsed = JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&')); } catch (e) { parsed = { err: String(e) }; } }
+      resolve(parsed);
+    });
+  });
+}
+
+let fails = 0;
+function ok(label, cond, extra) {
+  console.log((cond ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : ''));
+  if (!cond) fails++;
+}
+
 (async () => {
   await new Promise(r => server.listen(PORT, '127.0.0.1', r));
+
+  const cash = await dump('/money.html?who=admin&act=money');
+  console.log('money page: ' + JSON.stringify(cash));
+  ok('the overall total is the sum of the two rates', !!cash && cash.total === '400.00', cash && cash.total);
+  ok('each teacher line shows the amount and the languages',
+     !!cash && cash.lines.length === 2 && cash.lines[0].indexOf('220.00') > -1 && cash.lines[0].indexOf('عربي 1') > -1
+     && cash.lines[0].indexOf('إنجليزي 1') > -1, JSON.stringify(cash && cash.lines));
+  ok('the teacher with one rate is flagged on the page',
+     !!cash && cash.flags.length === 1 && cash.flags[0].indexOf('سعر واحد') > -1, JSON.stringify(cash && cash.flags));
+  ok('the rate history shows which language each rate is for',
+     !!cash && cash.rates.length === 3 && cash.rates.filter(r => r.indexOf('إنجليزي') > -1).length === 1,
+     JSON.stringify(cash && cash.rates));
   const shots = [];
   shots.push(await shoot('/supervision.html?who=supervision', '/downloads/pages-supervision.png', 390, 1200));
   shots.push(await shoot('/teacher-log.html?who=teacher', '/downloads/pages-teacher-log.png', 390, 1300));
   shots.push(await shoot('/money.html?who=admin', '/downloads/pages-money-admin.png', 390, 1400));
   shots.push(await shoot('/money.html?who=teacher', '/downloads/pages-money-teacher.png', 390, 1000));
   shots.push(await shoot('/hub.html?who=student', '/downloads/pages-hub-student.png', 390, 1400));
+  console.log(fails ? '\n' + fails + ' FAILED' : '\nmoney checks passed');
   console.log('shots: ' + shots.map(s => s.shot).join(' '));
   shots.forEach(s => { if (s.err) console.log('error ' + s.shot + ': ' + s.err); });
   server.close();

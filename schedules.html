@@ -93,6 +93,16 @@
             border: 1.5px solid #e2d6bd; background: #f7f2e8; color: var(--brown); font-weight: 800;
             font-family: inherit; cursor: pointer;
         }
+        .pick-wrap { position: relative; }
+        .pick-panel {
+            display: none; position: absolute; z-index: 40; inset-inline: 0; top: calc(100% + 4px);
+            max-height: 210px; overflow: auto; background: #fff; border: 1px solid #e2d6bd;
+            border-radius: 12px; box-shadow: 0 12px 26px rgba(142,115,63,.18);
+        }
+        .pick-panel.open { display: block; }
+        .pick-item { padding: 10px 12px; font-size: 14px; font-weight: 700; color: var(--brown); cursor: pointer; }
+        .pick-item.on, .pick-item:hover { background: #f7f2e8; }
+        .pick-none { padding: 10px 12px; font-size: 12.5px; color: #a08a5f; }
         .menu-col { display: flex; flex-direction: column; gap: 10px; }
         .menu-btn {
             display: block; width: 100%; padding: 15px 16px; border-radius: 15px;
@@ -120,7 +130,6 @@
             <button type="button" class="pill" id="lang-btn" data-en="العربية" data-ar="English">العربية</button>
         </div>
         <h1 id="title"></h1>
-        <p class="sub" id="sub"></p>
 
         <div class="card" id="menu-card">
             <h3 id="menu-title"></h3>
@@ -138,11 +147,11 @@
             <div class="row">
                 <div>
                     <label class="fld" id="lbl-student"></label>
-                    <select id="f-student"></select>
+                    <input type="text" id="f-student" autocomplete="off" data-pick="student">
                 </div>
                 <div>
                     <label class="fld" id="lbl-teacher"></label>
-                    <select id="f-teacher"></select>
+                    <input type="text" id="f-teacher" autocomplete="off" data-pick="teacher">
                 </div>
             </div>
             <label class="fld" id="lbl-days"></label>
@@ -155,10 +164,12 @@
                 <div>
                     <label class="fld" id="lbl-length"></label>
                     <select id="f-length">
-                        <option value="30">30</option>
-                        <option value="45">45</option>
-                        <option value="60">60</option>
-                        <option value="90">90</option>
+                        <option value="30" data-ar="٣٠ دقيقة" data-en="30 minutes">30</option>
+                        <option value="40" data-ar="٤٠ دقيقة" data-en="40 minutes">40</option>
+                        <option value="45" data-ar="٤٥ دقيقة" data-en="45 minutes">45</option>
+                        <option value="60" data-ar="ساعة" data-en="One hour">60</option>
+                        <option value="90" data-ar="ساعة ونص" data-en="An hour and a half">90</option>
+                        <option value="120" data-ar="ساعتين" data-en="Two hours">120</option>
                     </select>
                 </div>
             </div>
@@ -173,12 +184,6 @@
                 </div>
             </div>
             <div class="row">
-                <div>
-                    <label class="fld" id="lbl-period"></label>
-                    <select id="f-period"></select>
-                </div>
-            </div>
-            <div class="row">
                 <button type="button" class="btn" id="f-save" data-en="Save the schedule" data-ar="حفظ الجدول">Save the schedule</button>
                 <button type="button" class="btn plain" id="f-cancel" data-en="Cancel" data-ar="إلغاء">Cancel</button>
             </div>
@@ -190,11 +195,11 @@
             <div class="row">
                 <div>
                     <label class="fld" id="lbl-one-student"></label>
-                    <select id="o-student"></select>
+                    <input type="text" id="o-student" autocomplete="off" data-pick="student">
                 </div>
                 <div>
                     <label class="fld" id="lbl-one-teacher"></label>
-                    <select id="o-teacher"></select>
+                    <input type="text" id="o-teacher" autocomplete="off" data-pick="teacher">
                 </div>
             </div>
             <div class="row">
@@ -211,10 +216,12 @@
                 <div>
                     <label class="fld" id="lbl-one-length"></label>
                     <select id="o-length">
-                        <option value="30">30</option>
-                        <option value="45">45</option>
-                        <option value="60">60</option>
-                        <option value="90">90</option>
+                        <option value="30" data-ar="٣٠ دقيقة" data-en="30 minutes">30</option>
+                        <option value="40" data-ar="٤٠ دقيقة" data-en="40 minutes">40</option>
+                        <option value="45" data-ar="٤٥ دقيقة" data-en="45 minutes">45</option>
+                        <option value="60" data-ar="ساعة" data-en="One hour">60</option>
+                        <option value="90" data-ar="ساعة ونص" data-en="An hour and a half">90</option>
+                        <option value="120" data-ar="ساعتين" data-en="Two hours">120</option>
                     </select>
                 </div>
             </div>
@@ -244,8 +251,12 @@
                     <input type="date" id="q-date">
                 </div>
                 <div>
-                    <button type="button" class="btn plain" id="q-clear"></button>
+                    <label class="fld" id="lbl-find-month"></label>
+                    <input type="month" id="q-month">
                 </div>
+            </div>
+            <div class="row">
+                <button type="button" class="btn plain" id="q-clear"></button>
             </div>
             <div id="list"></div>
         </div>
@@ -324,6 +335,21 @@
         var mode = 'menu';
         var trialMode = false;
 
+        /* every move between the screens is a history step, so the phone's own back
+           button comes back one screen and lands on the choices, not out of the app */
+        function go(m) {
+            if (mode === m) { setMode(m); return; }
+            setMode(m);
+            try { history.pushState({ waslView: m }, '', '#' + m); } catch (e) {}
+        }
+
+        function back() {
+            try {
+                if (history.state && history.state.waslView && history.state.waslView !== 'menu') { history.back(); return; }
+            } catch (e) {}
+            go('menu');
+        }
+
         function setMode(m) {
             mode = m;
             trialMode = (m === 'trial');
@@ -339,14 +365,6 @@
             document.getElementById('lessons-card').style.display = isLessons ? '' : 'none';
             document.getElementById('msg').style.display = isMenu ? 'none' : '';
             document.getElementById('back-list').style.display = isMenu ? '' : 'none';
-            document.getElementById('sub').textContent = isMenu
-                ? L('Add a schedule, add a session, add a trial, or look at the list.',
-                    'إضافة جدول، أو حصة، أو حصة تجريبية، أو القايمة الكاملة.')
-                : (isList
-                    ? L('Every schedule, searched by student, teacher or date.', 'كل الجداول، بالبحث بالطالب أو المعلم أو التاريخ.')
-                    : (isLessons
-                        ? L('Every lesson made from a schedule.', 'كل درس اتعمل من جدول.')
-                        : L('Who studies with whom, and when.', 'مين بيدرس مع مين، وامتى.')));
             if (isOne) {
                 fillSelect('o-student', students, document.getElementById('o-student').value || '');
                 fillSelect('o-teacher', teachers, document.getElementById('o-teacher').value || '');
@@ -374,6 +392,7 @@
             document.getElementById('lbl-find-student').textContent = L('Search by student', 'بحث بالطالب');
             document.getElementById('lbl-find-teacher').textContent = L('Search by teacher', 'بحث بالمعلم');
             document.getElementById('lbl-find-date').textContent = L('On a date', 'في تاريخ معين');
+            document.getElementById('lbl-find-month').textContent = L('Or a month', 'أو شهر كامل');
             document.getElementById('q-clear').textContent = L('Clear the search', 'مسح البحث');
             document.getElementById('lbl-one-student').textContent = L('Student', 'الطالب');
             document.getElementById('lbl-one-teacher').textContent = L('Teacher', 'المعلم');
@@ -386,7 +405,20 @@
             document.getElementById('o-cancel').textContent = L('Cancel', 'إلغاء');
         }
 
+        /* the six durations, in the words she uses */
+        function paintLengths() {
+            ['f-length', 'o-length'].forEach(function (id) {
+                var sel = document.getElementById(id);
+                if (!sel) return;
+                [].forEach.call(sel.options, function (o) {
+                    var ar = o.getAttribute('data-ar'), en = o.getAttribute('data-en');
+                    if (ar && en) o.textContent = L(en, ar);
+                });
+            });
+        }
+
         function paintStatic() {
+            paintLengths();
             document.getElementById('title').textContent = L('Schedules', 'الجداول');
             document.getElementById('form-title').textContent = editing ? L('Edit the schedule', 'تعديل الجدول') : L('Add a schedule', 'إضافة جدول');
             document.getElementById('lbl-student').textContent = L('Student', 'الطالب');
@@ -396,7 +428,6 @@
             document.getElementById('lbl-length').textContent = L('Minutes', 'المدة بالدقايق');
             document.getElementById('lbl-start').textContent = L('Starts on', 'يبدأ من');
             document.getElementById('lbl-end').textContent = L('Ends on', 'ينتهي في');
-            document.getElementById('lbl-period').textContent = L('Repeats', 'التكرار');
             document.getElementById('list-title').textContent = L('The schedules', 'الجداول');
             document.getElementById('f-save').textContent = editing ? L('Save changes', 'حفظ التعديل') : L('Save the schedule', 'حفظ الجدول');
             document.getElementById('f-cancel').textContent = L('Cancel', 'إلغاء');
@@ -409,13 +440,6 @@
             document.getElementById('lbl-lfrom').textContent = L('From', 'من');
             document.getElementById('lbl-lto').textContent = L('To', 'إلى');
 
-            var per = document.getElementById('f-period');
-            per.innerHTML = '';
-            PERIODS.forEach(function (p) {
-                var o = document.createElement('option');
-                o.value = p.v; o.textContent = L(p.en, p.ar);
-                per.appendChild(o);
-            });
             paintDays();
             setMode(mode);
         }
@@ -469,19 +493,74 @@
             }).then(function (r) { return r.json(); });
         }
 
+        /* a person picker: type a letter or two and the matching names appear */
+        var pickers = {};
+        function attachPicker(input, getItems) {
+            if (!input || input.__waslPick) return;
+            input.__waslPick = true;
+            var wrap = document.createElement('div');
+            wrap.className = 'pick-wrap';
+            input.parentNode.insertBefore(wrap, input);
+            wrap.appendChild(input);
+            var panel = document.createElement('div');
+            panel.className = 'pick-panel';
+            wrap.appendChild(panel);
+            pickers[input.id] = { input: input, panel: panel, items: getItems, idx: -1 };
+
+            function paint() {
+                var q = String(input.value || '').trim().toLowerCase();
+                var list = (getItems() || []).filter(function (n) {
+                    return !q || String(n).toLowerCase().indexOf(q) > -1;
+                }).slice(0, 60);
+                panel.innerHTML = '';
+                if (!list.length) { panel.innerHTML = '<div class="pick-none">' + L('Nothing matches', 'مفيش نتائج') + '</div>'; }
+                list.forEach(function (n) {
+                    var d = document.createElement('div');
+                    d.className = 'pick-item';
+                    d.setAttribute('data-name', n);
+                    d.textContent = n;
+                    panel.appendChild(d);
+                });
+                pickers[input.id].idx = -1;
+                panel.classList.add('open');
+            }
+            input.addEventListener('focus', paint);
+            input.addEventListener('input', paint);
+            input.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape') { panel.classList.remove('open'); return; }
+                var items = panel.querySelectorAll('.pick-item');
+                if (!items.length) return;
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    var st = pickers[input.id];
+                    st.idx = e.key === 'ArrowDown' ? Math.min(st.idx + 1, items.length - 1) : Math.max(st.idx - 1, 0);
+                    [].forEach.call(items, function (el, i) { el.classList.toggle('on', i === st.idx); });
+                } else if (e.key === 'Enter') {
+                    var st2 = pickers[input.id];
+                    if (st2.idx > -1 && items[st2.idx]) { e.preventDefault(); input.value = items[st2.idx].getAttribute('data-name'); panel.classList.remove('open'); }
+                }
+            });
+            panel.addEventListener('mousedown', function (e) {
+                e.preventDefault();
+                var t = e.target;
+                if (t && t.getAttribute && t.getAttribute('data-name')) {
+                    input.value = t.getAttribute('data-name');
+                    panel.classList.remove('open');
+                }
+            });
+            input.addEventListener('blur', function () { setTimeout(function () { panel.classList.remove('open'); }, 180); });
+        }
+
+        function setPicker(id, value) {
+            var el = document.getElementById(id);
+            if (el) el.value = value || '';
+        }
+
         function fillSelect(id, items, selected) {
             var el = document.getElementById(id);
-            el.innerHTML = '';
-            var first = document.createElement('option');
-            first.value = '';
-            first.textContent = L('Choose', 'اختاري');
-            el.appendChild(first);
-            items.forEach(function (it) {
-                var o = document.createElement('option');
-                o.value = it; o.textContent = it;
-                if (selected && selected === it) o.selected = true;
-                el.appendChild(o);
-            });
+            if (!el) return;
+            el.__items = (items || []).slice();
+            if (selected !== undefined && selected !== null) el.value = selected;
         }
 
         /* a schedule covers a date when the date is inside its period and its weekday is one of
@@ -503,14 +582,34 @@
             return true;
         }
 
+        /* a month covers a schedule when any day of that month falls inside it */
+        function coversMonth(s, month) {
+            if (!month) return true;
+            var p = String(month).split('-');
+            if (p.length !== 2) return true;
+            var y = Number(p[0]), m = Number(p[1]);
+            var last = new Date(y, m, 0).getDate();
+            for (var d = 1; d <= last; d++) {
+                if (coversDate(s, y + '-' + (m < 10 ? '0' + m : m) + '-' + (d < 10 ? '0' + d : d))) return true;
+            }
+            return false;
+        }
+
+        function anyFilter() {
+            return !!(document.getElementById('q-student').value || document.getElementById('q-teacher').value
+                || document.getElementById('q-date').value || document.getElementById('q-month').value);
+        }
+
         function searched() {
             var student = document.getElementById('q-student').value;
             var teacher = document.getElementById('q-teacher').value;
             var date = document.getElementById('q-date').value;
+            var month = document.getElementById('q-month').value;
             return schedules.filter(function (s) {
                 if (student && s.student !== student) return false;
                 if (teacher && s.teacher !== teacher) return false;
-                if (!coversDate(s, date)) return false;
+                if (date && !coversDate(s, date)) return false;
+                if (month && !coversMonth(s, month)) return false;
                 return true;
             });
         }
@@ -535,6 +634,12 @@
             var box = document.getElementById('list');
             if (!schedules.length) {
                 box.innerHTML = '<p class="empty">' + L('No schedules yet.', 'مفيش جداول لسه.') + '</p>';
+                return;
+            }
+            /* the list opens empty: nothing shows until she picks a student, a teacher, a date or a month */
+            if (!anyFilter()) {
+                box.innerHTML = '<p class="empty">' + L('Pick a student, a teacher, a date or a month to see the schedules.',
+                    'اختاري طالب أو معلم أو تاريخ أو شهر عشان تظهر الجداول.') + '</p>';
                 return;
             }
             var found = searched();
@@ -594,6 +699,7 @@
         function startEdit(id) {
             var s = schedules.filter(function (x) { return x.schedule_id === id; })[0];
             if (!s) return;
+            go('schedule');
             editing = s;
             picked = {};
             String(s.days || '').split(',').forEach(function (d) { if (d !== '') picked[Number(d)] = true; });
@@ -603,7 +709,6 @@
             document.getElementById('f-length').value = String(s.length || 45);
             document.getElementById('f-start').value = s.start_date || '';
             document.getElementById('f-end').value = s.end_date || '';
-            document.getElementById('f-period').value = s.period || 'weekly';
             paintStatic();
             document.getElementById('form-title').scrollIntoView({ block: 'start' });
         }
@@ -618,7 +723,6 @@
             var today = new Date();
             document.getElementById('f-start').value = dayKey(today);
             document.getElementById('f-end').value = dayKey(new Date(today.getFullYear() + 1, today.getMonth(), today.getDate()));
-            document.getElementById('f-period').value = 'weekly';
             paintStatic();
         }
 
@@ -634,7 +738,6 @@
                 length: Number(document.getElementById('f-length').value),
                 start_date: document.getElementById('f-start').value,
                 end_date: document.getElementById('f-end').value,
-                period: document.getElementById('f-period').value,
                 tz: window.WASL_TIME ? WASL_TIME.deviceZone() : ''
             };
             if (editing) body.schedule_id = editing.schedule_id;
@@ -817,21 +920,23 @@
             document.getElementById(id).addEventListener('change', function () { datesTouched = true; });
         });
 
-        document.getElementById('opt-schedule').addEventListener('click', function () { setMode('schedule'); setMsg(''); });
-        document.getElementById('opt-single').addEventListener('click', function () { setMode('single'); setMsg(''); });
-        document.getElementById('opt-trial').addEventListener('click', function () { setMode('trial'); setMsg(''); });
-        document.getElementById('opt-list').addEventListener('click', function () { setMode('list'); setMsg(''); render(); });
-        document.getElementById('opt-lessons').addEventListener('click', function () { setMode('lessons'); setMsg(''); loadLessons(true); });
-        document.getElementById('o-cancel').addEventListener('click', function () { setMode('menu'); setMsg(''); });
-        document.getElementById('o-back').addEventListener('click', function () { setMode('menu'); setMsg(''); });
-        document.getElementById('f-back').addEventListener('click', function () { setMode('menu'); setMsg(''); });
+        document.getElementById('opt-schedule').addEventListener('click', function () { setMsg(''); go('schedule'); });
+        document.getElementById('opt-single').addEventListener('click', function () { setMsg(''); go('single'); });
+        document.getElementById('opt-trial').addEventListener('click', function () { setMsg(''); go('trial'); });
+        document.getElementById('opt-list').addEventListener('click', function () { setMsg(''); go('list'); render(); });
+        document.getElementById('opt-lessons').addEventListener('click', function () { setMsg(''); go('lessons'); loadLessons(true); });
+        document.getElementById('o-cancel').addEventListener('click', function () { setMsg(''); back(); });
+        document.getElementById('o-back').addEventListener('click', function () { setMsg(''); back(); });
+        document.getElementById('f-back').addEventListener('click', function () { setMsg(''); back(); });
+        document.getElementById('f-cancel').addEventListener('click', function () { setMsg(''); clearForm(); back(); });
         document.getElementById('q-clear').addEventListener('click', function () {
             document.getElementById('q-student').value = '';
             document.getElementById('q-teacher').value = '';
             document.getElementById('q-date').value = '';
+            document.getElementById('q-month').value = '';
             render();
         });
-        ['q-student', 'q-teacher', 'q-date'].forEach(function (id) {
+        ['q-student', 'q-teacher', 'q-date', 'q-month'].forEach(function (id) {
             document.getElementById(id).addEventListener('change', render);
             document.getElementById(id).addEventListener('input', render);
         });
@@ -860,7 +965,7 @@
                 .then(function (j) {
                     if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                     setMsg(trialMode ? L('Trial saved.', 'الحصة التجريبية اتحفظت.') : L('Session saved.', 'الحصة اتحفظت.'), true);
-                    setMode('list');
+                    go('list');
                     return loadLessons(true);
                 })
                 .catch(function (e) { setMsg(errText(e && e.message), false); })
@@ -889,12 +994,18 @@
             var url = CFG.SCRIPT_URL + (CFG.SCRIPT_URL.indexOf('?') > -1 ? '&' : '?') + 'action=list&kind=student&t=' + Date.now();
             fetch(url, { cache: 'no-store' })
                 .then(function (r) { return r.json(); })
-                .then(function (j) { students = (j && j.names) || []; fillSelect('f-student', students, ''); fillSearchSelect('q-student', students); })
+                .then(function (j) {
+                    students = (j && j.names) || [];
+                    fillSelect('f-student', students, '');
+                    fillSelect('o-student', students, '');
+                    fillSearchSelect('q-student', students);
+                })
                 .catch(function () { students = []; });
             post({ action: 'teacherPeople' })
                 .then(function (j) {
                     teachers = (j && j.people || []).map(function (p) { return p.name; });
                     fillSelect('f-teacher', teachers, '');
+                    fillSelect('o-teacher', teachers, '');
                     fillSearchSelect('q-teacher', teachers);
                 })
                 .catch(function () { teachers = []; });
@@ -925,7 +1036,19 @@
         });
 
         clearForm();
+        attachPicker(document.getElementById('f-student'), function () { return students; });
+        attachPicker(document.getElementById('f-teacher'), function () { return teachers; });
+        attachPicker(document.getElementById('o-student'), function () { return students; });
+        attachPicker(document.getElementById('o-teacher'), function () { return teachers; });
+
+        try { history.replaceState({ waslView: 'menu' }, '', '#menu'); } catch (e) {}
         setMode('menu');
+        window.addEventListener('popstate', function (e) {
+            var v = (e.state && e.state.waslView) || 'menu';
+            setMode(v);
+            if (v === 'list') render();
+            if (v === 'lessons') loadLessons(true);
+        });
         load();
         loadLessons(true);
     })();

@@ -229,17 +229,19 @@ function fixture() {
   ok('the lesson opens for its own teacher', one.ok && one.lesson.lesson_id === second.lesson_id);
   ok('another teacher cannot open it', err(() => ctx.lessonGet({ __role: 'teacher', name: 'Nobody Else', lesson_id: second.lesson_id })) === 'not-admin');
 
-  /* a two-weekly schedule skips alternate weeks */
+  /* there is no interval any more: every schedule is weekly from its start to its end */
   const { ctx: ctx2 } = fixture();
-  ctx2.scheduleSave(Object.assign({ __role: 'admin' }, {
+  const made2 = ctx2.scheduleSave(Object.assign({ __role: 'admin' }, {
     student: 'Muhammad Abdullah', teacher: 'Aziza Elnelly', days: '0,1,2,3,4,5,6',
     time: '10:00', length: 30, start_date: daysAgo(14), period: 'biweekly'
   }));
-  const g2 = { created: ctx2.lessonList({ __role: 'admin' }).lessons.length };
   const l2 = ctx2.lessonList({ __role: 'admin' }).lessons;
-  const perWeek = {};
-  l2.forEach(l => { const w = Math.floor((new Date(l.date) - new Date(l2[l2.length - 1].date)) / (7 * 24 * 3600 * 1000)); perWeek[w] = (perWeek[w] || 0) + 1; });
-  ok('every two weeks makes about half as many lessons', g2.created > 0 && g2.created <= 200, 'created ' + g2.created);
+  const week1 = l2.filter(l => l.date >= daysAgo(0) && l.date <= daysAhead(6)).length;
+  const week2 = l2.filter(l => l.date >= daysAhead(7) && l.date <= daysAhead(13)).length;
+  ok('a schedule is weekly, whatever interval is sent', made2.ok === true && week1 === 7 && week2 === 7,
+     'this week ' + week1 + ', next week ' + week2);
+  ok('the schedule stores itself as weekly',
+     ctx2.scheduleList({ __role: 'admin' }).schedules[0].period === 'weekly');
 
   /* administration removes a lesson that should not be there */
   const all = ctx.lessonList({ __role: 'admin' }).lessons;
@@ -471,6 +473,62 @@ function fixture() {
     const les = ctx8.lessonList(A).lessons.filter(l => l.student === 'Salem KSA')[0];
     ok('the lesson knows the student zone', les.student_zone === 'Asia/Qatar', les.student_zone);
     ok('the lesson keeps its own instant', les.start_utc === '2027-03-01T15:00:00Z', les.start_utc);
+  }
+
+  /* two languages, two rates: the student's language picks the rate */
+  {
+    const { ctx: ctx9 } = fixture();
+    const A = { __role: 'admin' };
+    const T = { __role: 'teacher', name: 'Menna Nour' };
+
+    /* an Arab student and a foreign one */
+    ctx9.addName({ __role: 'admin', kind: 'student', name: 'Arab Student', zone: 'Africa/Cairo', lang: 'ar' });
+    ctx9.addName({ __role: 'admin', kind: 'student', name: 'Foreign Student', zone: 'America/New_York', lang: 'en' });
+    ok('a student keeps the language she is given',
+       ctx9.zoneList(A).zones.filter(z => z.name === 'Foreign Student')[0].lang === 'en');
+    ok('a student with nothing set is Arabic',
+       ctx9.zoneList(A).zones.filter(z => z.name === 'Arab Student')[0].lang === 'ar');
+
+    /* 100 for Arabic, 120 for English, from the same date */
+    ctx9.rateSet({ __role: 'admin', teacher: 'Menna Nour', rate: 100, from_date: '2026-01-01', lang: 'ar' });
+    ctx9.rateSet({ __role: 'admin', teacher: 'Menna Nour', rate: 120, from_date: '2026-01-01', lang: 'en' });
+
+    const put = (date, time, student) => {
+      const r = ctx9.lessonAdd({ __role: 'admin', date: date, time: time, length: 60, teacher: 'Menna Nour', student: student });
+      ctx9.lessonMark(Object.assign({}, T, { lesson_id: r.lesson_id, status: 'absent' }));
+      return r;
+    };
+    put('2026-12-02', '10:00', 'Arab Student');
+    put('2026-12-03', '10:00', 'Foreign Student');
+
+    const dec = ctx9.earnings(Object.assign({ __role: 'admin' }, { from: '2026-12-01', to: '2026-12-31' }));
+    ok('the Arabic lesson is paid the Arabic rate and the English one the English rate',
+       dec.total.amount === 220, JSON.stringify(dec.total));
+    ok('the teacher total says how many of each', dec.teachers[0].arabic === 1 && dec.teachers[0].english === 1,
+       JSON.stringify(dec.teachers[0]));
+    ok('a teacher priced for both languages is not flagged', dec.teachers[0].needs_two_rates === false);
+
+    /* a newer rate for English only, from December: history stays per language */
+    ctx9.rateSet({ __role: 'admin', teacher: 'Menna Nour', rate: 150, from_date: '2026-12-01', lang: 'en' });
+    const dec2 = ctx9.earnings(Object.assign({ __role: 'admin' }, { from: '2026-12-01', to: '2026-12-31' }));
+    ok('the English rate changed and the Arabic one did not', dec2.total.amount === 250, JSON.stringify(dec2.total));
+
+    /* a teacher with one rate only covers both languages, and is flagged when she teaches both */
+    ctx9.rateSet({ __role: 'admin', teacher: 'Aziza Elnelly', rate: 90, from_date: '2026-01-01', lang: 'ar' });
+    const az = (date, time, student) => {
+      const r = ctx9.lessonAdd({ __role: 'admin', date: date, time: time, length: 60, teacher: 'Aziza Elnelly', student: student });
+      ctx9.lessonMark({ __role: 'teacher', name: 'Aziza Elnelly', lesson_id: r.lesson_id, status: 'absent' });
+    };
+    az('2026-12-04', '11:00', 'Arab Student');
+    az('2026-12-05', '11:00', 'Foreign Student');
+    const both = ctx9.earnings(Object.assign({ __role: 'admin' }, { from: '2026-12-01', to: '2026-12-31' }));
+    const azRow = both.teachers.filter(t => t.teacher === 'Aziza Elnelly')[0];
+    ok('a teacher with only one rate is paid it for both languages', azRow.amount === 180, JSON.stringify(azRow));
+    ok('and is flagged rather than silently paid one rate', azRow.needs_two_rates === true, JSON.stringify(azRow));
+
+    /* the teacher sees her own total the same way */
+    const mine = ctx9.earnings(Object.assign({}, T, { from: '2026-12-01', to: '2026-12-31' }));
+    ok('the teacher own total uses both rates', mine.total.amount === 250, JSON.stringify(mine.total));
   }
 
   /* stopping a schedule stops new lessons */

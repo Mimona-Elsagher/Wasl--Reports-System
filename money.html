@@ -37,6 +37,7 @@
         .line .small { font-size: 11.5px; color: #a08a5f; font-weight: 600; }
         .rate { display: flex; justify-content: space-between; border-top: 1px solid #f2e8d6; padding: 8px 2px; font-size: 13px; }
         .rate:first-child { border-top: 0; }
+        .flag { margin-top: 4px; font-size: 11.5px; font-weight: 800; color: #c0392b; line-height: 1.45; }
         .empty { font-size: 13px; color: #a08a5f; padding: 12px 2px; text-align: center; }
         .note { font-size: 11.5px; color: #a08a5f; margin: 8px 2px 0; line-height: 1.5; }
     </style>
@@ -92,9 +93,18 @@
             </div>
             <div class="row">
                 <div>
+                    <label class="fld" id="lbl-rate-lang"></label>
+                    <select id="r-lang">
+                        <option value="ar">عربي</option>
+                        <option value="en">إنجليزي</option>
+                    </select>
+                </div>
+                <div>
                     <label class="fld" id="lbl-rate"></label>
                     <input type="text" id="r-rate" inputmode="decimal" placeholder="100">
                 </div>
+            </div>
+            <div class="row">
                 <div>
                     <label class="fld" id="lbl-rate-from"></label>
                     <input type="date" id="r-from">
@@ -151,6 +161,7 @@
             document.getElementById('total-title').textContent = L('The total', 'الإجمالي');
             document.getElementById('rates-title').textContent = L('The hourly rate', 'سعر الساعة');
             document.getElementById('lbl-rate-teacher').textContent = L('Teacher', 'المعلم');
+            document.getElementById('lbl-rate-lang').textContent = L('Teaching in', 'التدريس بـ');
             document.getElementById('lbl-rate').textContent = L('Rate per hour', 'سعر الساعة');
             document.getElementById('lbl-rate-from').textContent = L('Takes effect on', 'يبدأ من');
             document.getElementById('r-save').textContent = L('Save the rate', 'حفظ السعر');
@@ -199,8 +210,14 @@
                 if (t.unpaid_done) bits.push(L('done without a report ' + t.unpaid_done, 'تم بدون تقرير ' + t.unpaid_done));
                 if (t.trial) bits.push(L('trials ' + t.trial, 'تجريبية ' + t.trial));
                 if (t.no_rate) bits.push(L('no rate set ' + t.no_rate, 'مفيش سعر ' + t.no_rate));
+                if (t.arabic) bits.push(L('Arabic ' + t.arabic, 'عربي ' + t.arabic));
+                if (t.english) bits.push(L('English ' + t.english, 'إنجليزي ' + t.english));
+                var flag = t.needs_two_rates
+                    ? '<div class="flag">' + L('Teaches Arabic and English students but has only one rate. Set a rate for each language.',
+                                               'بتدرّس لطلاب عربي وإنجليزي بس عندها سعر واحد. حددي سعر لكل لغة.') + '</div>'
+                    : '';
                 return '<div class="line"><div><div class="who">' + esc(t.teacher) + '</div><div class="small">'
-                    + esc(bits.join(' · ')) + '</div></div><div class="num">' + money(t.amount) + '</div></div>';
+                    + esc(bits.join(' · ')) + '</div>' + flag + '</div><div class="num">' + money(t.amount) + '</div></div>';
             }).join('');
             document.getElementById('lines').innerHTML = lines || '<div class="empty">' + L('Nothing in that period.', 'مفيش حاجة في الفترة دي.') + '</div>';
         }
@@ -213,7 +230,8 @@
             }
             box.innerHTML = rates.slice().sort(function (a, b) { return String(b.from_date).localeCompare(String(a.from_date)); })
                 .map(function (r) {
-                    return '<div class="rate"><span>' + esc(r.teacher) + ' · ' + esc(r.from_date) + '</span><b>' + money(r.rate) + '</b></div>';
+                    var lg = r.lang === 'en' ? L('English', 'إنجليزي') : (r.lang === 'ar' ? L('Arabic', 'عربي') : L('Both', 'الاتنين'));
+                    return '<div class="rate"><span>' + esc(r.teacher) + ' · ' + esc(lg) + ' · ' + esc(r.from_date) + '</span><b>' + money(r.rate) + '</b></div>';
                 }).join('');
         }
 
@@ -241,6 +259,7 @@
                     action: 'rateSet',
                     teacher: document.getElementById('r-teacher').value,
                     rate: document.getElementById('r-rate').value,
+                    lang: document.getElementById('r-lang').value,
                     from_date: document.getElementById('r-from').value
                 };
                 if (!body.teacher) { setMsg(L('Pick the teacher.', 'اختاري المعلم.'), false); return; }

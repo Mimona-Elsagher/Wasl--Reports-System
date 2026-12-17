@@ -159,6 +159,10 @@ function snap(tag){
            html0: html0.slice(0, 160) };
 }
 setTimeout(function(){
+  /* the page opens on the choices: walk into add-a-schedule first */
+  var opt = document.getElementById('opt-schedule');
+  if (opt) opt.click();
+  setTimeout(function(){
   var out = { start: snap('loaded') };
   /* fill the form and save */
   document.getElementById('f-student').value = 'Haroun Alqirsh';
@@ -168,10 +172,10 @@ setTimeout(function(){
   document.getElementById('f-time').value = '17:30';
   document.getElementById('f-length').value = '45';
   document.getElementById('f-start').value = '2026-12-20';
-  document.getElementById('f-period').value = 'weekly';
   document.getElementById('f-save').click();
   setTimeout(function(){
     out.afterSave = snap('after save');
+    /* editing happens from the list, which is where the save left us */
     var edit = document.querySelector('#list [data-edit]');
     if (edit) edit.click();
     setTimeout(function(){
@@ -188,7 +192,8 @@ setTimeout(function(){
       }, 900);
     }, 500);
   }, 900);
-}, 1600);
+  }, 400);
+}, 1200);
 </script>
 </head>`);
   }

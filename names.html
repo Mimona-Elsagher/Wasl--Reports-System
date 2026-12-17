@@ -129,6 +129,10 @@
             <input type="text" id="new-zone" list="zone-list" autocomplete="off" style="margin-top:8px"
                    placeholder="مصر / السعودية / EST / كاليفورنيا">
             <input type="number" id="new-age" min="0" max="120" inputmode="numeric" style="margin-top:8px" placeholder="العمر">
+            <select id="new-lang" style="margin-top:8px">
+                <option value="ar">عربي</option>
+                <option value="en">إنجليزي</option>
+            </select>
             <datalist id="zone-list"></datalist>
             <div class="zone-edit" id="zone-choice" style="display:none">
                 <select id="zone-choice-sel"></select>
@@ -178,6 +182,7 @@
         var names = [];
         var zones = {};   /* a person's place, by name */
         var ages = {};    /* their age, by name */
+        var langs = {};   /* their language, by name */
         function norm(s) { return String(s || '').trim().replace(/\s+/g, ' ').toLowerCase(); }
         function ar() { return !!(window.WASL_LANG && WASL_LANG.get() === 'ar'); }
 
@@ -241,11 +246,14 @@
                     + '<span class="item-top">' + esc(names[i]) + '</span>'
                     + '<span class="zone-line">' + esc(L('Where they are: ', 'مكانهم: ')) + esc(zlab)
                     + (ages[norm(names[i])] ? ' ' + esc(L('· Age: ', '· العمر: ')) + esc(ages[norm(names[i])]) : '')
+                    + ' ' + esc(L('· Language: ', '· اللغة: ')) + esc(langs[norm(names[i])] === 'en' ? L('English', 'إنجليزي') : L('Arabic', 'عربي'))
                     + (isAdmin ? ' <button type="button" class="mini" data-zone="' + i + '" aria-label="' + L('Change the place', 'تغيير المكان') + '">🌍</button>' : '')
                     + '</span>'
                     + (isAdmin ? '<div class="zone-edit" id="ze-' + i + '" style="display:none">'
                           + '<input type="text" id="zs-' + i + '" list="zone-list" value="' + esc(zlab) + '" autocomplete="off">'
                           + '<input type="number" id="za-' + i + '" min="0" max="120" inputmode="numeric" value="' + esc(ages[norm(names[i])] || '') + '" placeholder="' + L('Age', 'العمر') + '">'
+                          + '<select id="zl-' + i + '"><option value="ar"' + (langs[norm(names[i])] === 'en' ? '' : ' selected') + '>عربي</option>'
+                          + '<option value="en"' + (langs[norm(names[i])] === 'en' ? ' selected' : '') + '>إنجليزي</option></select>'
                           + '<button type="button" class="mini" data-zsave="' + i + '">' + L('Save', 'حفظ') + '</button></div>' : '')
                     + (isAdmin
                         ? '<span class="acts">'
@@ -327,9 +335,11 @@
                 .then(function (j) {
                     zones = {};
                     ages = {};
+                    langs = {};
                     ((j && (j.zones || j.places)) || []).forEach(function (z) {
                         if (z.zone) zones[norm(z.name)] = z.zone;
                         if (z.age) ages[norm(z.name)] = z.age;
+                        langs[norm(z.name)] = z.lang === 'en' ? 'en' : 'ar';
                     });
                 })
                 .catch(function () { zones = {}; });
@@ -369,14 +379,17 @@
                     var name = names[Number(i)];
                     var sel = document.getElementById('zs-' + i);
                     var ageEl = document.getElementById('za-' + i);
+                    var langEl = document.getElementById('zl-' + i);
                     if (!name || !sel) return;
                     resolvePlace(sel.value, function (zone) {
                         b.disabled = true;
-                        postName('zoneSet', { name: name, role: kind, zone: zone, age: ageEl ? ageEl.value : '' })
+                        postName('zoneSet', { name: name, role: kind, zone: zone, age: ageEl ? ageEl.value : '',
+                                              lang: langEl ? langEl.value : '' })
                             .then(function (j) {
                                 if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                                 zones[norm(name)] = zone;
                                 if (ageEl && ageEl.value !== '') ages[norm(name)] = ageEl.value;
+                                if (langEl) langs[norm(name)] = langEl.value;
                                 render();
                                 setMsg(L('Saved.', 'تم الحفظ.'), true);
                             })
@@ -466,7 +479,8 @@
                 method: 'POST',
                 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                 body: JSON.stringify({ action: 'add', kind: kind, name: name, pass: String(role.pass || ''),
-                                       zone: zone, age: ageEl ? ageEl.value : '' })
+                                       zone: zone, age: ageEl ? ageEl.value : '',
+                                       lang: (document.getElementById('new-lang') || {}).value || '' })
             })
                 .then(function (r) { return r.json(); })
                 .then(function (j) {
@@ -474,6 +488,7 @@
                         names = clean(j.names || []);
                         if (j.zone) zones[norm(name)] = j.zone;
                         if (j.age !== '' && j.age !== undefined && j.age !== null) ages[norm(name)] = j.age;
+                        if (j.lang) langs[norm(name)] = j.lang;
                         render();
                         input.value = '';
                         setMsg(j.duplicate

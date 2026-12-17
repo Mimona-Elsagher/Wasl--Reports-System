@@ -17,6 +17,7 @@ function nextWeekday(want) {
   while (d.getDay() !== want) d.setDate(d.getDate() + 1);
   return dk(d);
 }
+const THIS_MONTH = (() => { const d = new Date(); return d.getFullYear() + '-' + two(d.getMonth() + 1); })();
 const SUNDAY = nextWeekday(0);
 const MONDAY = nextWeekday(1);
 
@@ -45,8 +46,8 @@ const server = http.createServer((req, res) => {
       try { body = JSON.parse(b || '{}'); } catch (e) {}
       const action = body.action || u.searchParams.get('action') || '';
       if (action === 'scheduleList') return send({ ok: true, version: 33, schedules: SCHEDULES });
-      if (action === 'teacherPeople') return send({ ok: true, version: 33, people: [{ name: 'Menna Nour' }, { name: 'Aziza Elnelly' }] });
-      if (action === 'list') return send({ ok: true, version: 33, names: ['Haroun Alqirsh', 'Malak Ibrahim'] });
+      if (action === 'teacherPeople') return send({ ok: true, version: 33, people: [{ name: 'Menna Nour' }, { name: 'Aziza Elnelly' }, { name: 'منة نور' }] });
+      if (action === 'list') return send({ ok: true, version: 33, names: ['Haroun Alqirsh', 'Malak Ibrahim', 'ملك إبراهيم', 'منة الله'] });
       if (action === 'lessonList') return send({ ok: true, version: 33, lessons: [
         { lesson_id: 'L1', schedule_id: 'S1', date: plus(0), time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: '', has_report: false, on_schedule: true }
       ] });
@@ -90,6 +91,11 @@ const server = http.createServer((req, res) => {
           hasTeacherSearch: !!document.getElementById('q-teacher') && vis('q-teacher'),
           hasDateSearch: !!document.getElementById('q-date') && vis('q-date'),
           rows: rows,
+          lengths: [].slice.call((document.getElementById('f-length') || {options: []}).options).map(function (o) { return [o.value, o.textContent.trim()]; }),
+          oneLengths: [].slice.call((document.getElementById('o-length') || {options: []}).options).map(function (o) { return [o.value, o.textContent.trim()]; }),
+          hasSub: !!document.getElementById('sub'),
+          hasPeriod: !!document.getElementById('f-period'),
+          bodyText: document.body.textContent.replace(/\s+/g, ' ').slice(0, 400),
           extra: extra || null
         });
         document.body.appendChild(d);
@@ -98,8 +104,35 @@ const server = http.createServer((req, res) => {
       var pick = function (id) { var el = document.getElementById(id); if (el) el.click(); };
       if (act === 'menu') { probe('menu'); }
       if (act === 'list') { pick('opt-list'); setTimeout(function () { probe('list'); }, 700); }
+      if (act === 'month') {
+        pick('opt-list');
+        setTimeout(function () {
+          var m = document.getElementById('q-month');
+          m.value = ${JSON.stringify(THIS_MONTH)};
+          m.dispatchEvent(new Event('change', { bubbles: true }));
+          setTimeout(function () { probe('month', m.value); }, 500);
+        }, 700);
+      }
+      if (act === 'pick') {
+        pick('opt-schedule');
+        setTimeout(function () {
+          var inp = document.getElementById('f-student');
+          inp.focus();
+          inp.value = 'مل';
+          inp.dispatchEvent(new Event('input', { bubbles: true }));
+          var items = [].slice.call(document.querySelectorAll('.pick-panel.open .pick-item')).map(function (e) { return e.textContent.trim(); });
+          var d = document.createElement('div');
+          d.id = 'probe';
+          var card = document.querySelector('.app-shell').getBoundingClientRect();
+          d.textContent = JSON.stringify({ name: 'pick', suggestions: items,
+            scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth,
+            cardRight: Math.round(card.right), cardLeft: Math.round(card.left), win: window.innerWidth });
+          document.body.appendChild(d);
+        }, 700);
+      }
       if (act === 'lessons') { pick('opt-lessons'); setTimeout(function () { probe('lessons'); }, 700); }
       if (act === 'form') { pick('opt-schedule'); setTimeout(function () { probe('form'); }, 700); }
+      if (act === 'formshot') { pick('opt-schedule'); }
       if (act === 'student') {
         pick('opt-list');
         setTimeout(function () {
@@ -136,6 +169,32 @@ const server = http.createServer((req, res) => {
           setTimeout(function () { probe('monday', d.value); }, 500);
         }, 700);
       }
+      if (act === 'back1' || act === 'back2' || act === 'back3' || act === 'backlessons') {
+        var depth = act === 'back1' ? 1 : (act === 'back2' ? 2 : 1);
+        var target = act === 'backlessons' ? 'opt-lessons' : 'opt-list';
+        pick(target);
+        setTimeout(function () {
+          if (act === 'back2') { pick('opt-schedule'); }
+          setTimeout(function () {
+            var before = { url: location.hash, menu: !!document.getElementById('menu-card') && document.getElementById('menu-card').offsetParent !== null };
+            history.back();
+            setTimeout(function () {
+              var d = document.createElement('div');
+              d.id = 'probe';
+              d.textContent = JSON.stringify({
+                name: act,
+                before: before,
+                afterHash: location.hash,
+                menuVisible: document.getElementById('menu-card').offsetParent !== null,
+                listVisible: document.getElementById('list-card').offsetParent !== null,
+                formVisible: document.getElementById('sched-card').offsetParent !== null,
+                lessonsVisible: document.getElementById('lessons-card').offsetParent !== null
+              });
+              document.body.appendChild(d);
+            }, 500);
+          }, 500);
+        }, 700);
+      }
       if (act === 'hub') {
         setTimeout(function () {
           var items = [].slice.call(document.querySelectorAll('#hub-menu .menu-btn, #hub-menu .hub-users')).map(function (e) { return e.textContent.trim(); });
@@ -152,9 +211,10 @@ const server = http.createServer((req, res) => {
   res.end(body);
 });
 
-function dump(url) {
+function dump(url, width) {
   return new Promise(resolve => {
     const args = ['--headless=new', '--no-sandbox', '--disable-gpu', '--dump-dom',
+      '--window-size=' + (width || 390) + ',900',
       '--virtual-time-budget=9000', 'http://127.0.0.1:' + PORT + url];
     execFile('/usr/bin/google-chrome', args, { timeout: 60000, maxBuffer: 40 * 1024 * 1024 }, (err, so) => {
       if (process.env.DUMPTEXT) {
@@ -191,11 +251,25 @@ function ok(label, cond, extra) {
   const form = await dump('/schedules.html?who=admin&act=form');
   ok('picking add-a-schedule opens the form alone', !!form && form.formVisible === true && form.menuVisible === false);
 
+  const lens = (form && form.lengths) || [];
+  console.log('durations: ' + JSON.stringify(lens));
+  ok('the durations are exactly the six she named',
+     JSON.stringify(lens.map(l => l[0])) === JSON.stringify(['30', '40', '45', '60', '90', '120']), JSON.stringify(lens.map(l => l[0])));
+  ok('the three long ones read as words, not minutes',
+     lens.length === 6 && lens[3][1] === 'ساعة' && lens[4][1] === 'ساعة ونص' && lens[5][1] === 'ساعتين',
+     JSON.stringify(lens.slice(3)));
+  ok('the single session and the trial offer the same six',
+     !!form && JSON.stringify((form.oneLengths || []).map(l => l[0])) === JSON.stringify(['30', '40', '45', '60', '90', '120']),
+     JSON.stringify(form && form.oneLengths));
+  ok('the sentence above the form is gone',
+     !!form && form.hasSub === false && String(form.bodyText || '').indexOf('مين بيدرس مع مين') < 0);
+  ok('the repetition interval is gone from the form', !!form && form.hasPeriod === false);
+
   const list = await dump('/schedules.html?who=admin&act=list');
   ok('the full list opens with all three searches', !!list && list.listVisible === true
      && list.hasStudentSearch && list.hasTeacherSearch && list.hasDateSearch,
      JSON.stringify(list && { s: list.hasStudentSearch, t: list.hasTeacherSearch, d: list.hasDateSearch }));
-  ok('the list starts with every schedule', !!list && list.rows.length === 3, JSON.stringify(list && list.rows));
+  ok('the list opens empty, showing nothing until she filters', !!list && list.rows.length === 0, JSON.stringify(list && list.rows));
 
   const byStudent = await dump('/schedules.html?who=admin&act=student');
   ok('searching by student narrows the list', !!byStudent && byStudent.rows.length === 1
@@ -213,8 +287,36 @@ function ok(label, cond, extra) {
   ok('another date shows the other schedule', !!byMonday && byMonday.rows.length === 1
      && byMonday.rows[0].indexOf('Malak Ibrahim') > -1, JSON.stringify(byMonday && byMonday.rows));
 
+  const byMonth = await dump('/schedules.html?who=admin&act=month');
+  ok('a month narrows the list to the schedules that fall in it', !!byMonth && byMonth.rows.length >= 1,
+     JSON.stringify(byMonth && byMonth.rows));
+
+  const picked = await dump('/schedules.html?who=admin&act=pick', 360);
+  console.log('pick probe: ' + JSON.stringify(picked));
+  ok('nothing runs past the edge at phone width',
+     !!picked && picked.scrollWidth <= picked.clientWidth, JSON.stringify(picked && [picked.scrollWidth, picked.clientWidth]));
+  ok('the person picker suggests Arabic names as she types',
+     !!picked && (picked.suggestions || []).indexOf('ملك إبراهيم') > -1, JSON.stringify(picked && picked.suggestions));
+
   const lessons = await dump('/schedules.html?who=admin&act=lessons');
   ok('the lessons option opens the lessons on their own', !!lessons && lessons.lessonsVisible === true && lessons.listVisible === false);
+
+  /* the phone's own back button walks back one screen at a time */
+  const b1 = await dump('/schedules.html?who=admin&act=back1');
+  console.log('back from the list: ' + JSON.stringify(b1));
+  ok('back from the list lands on the choices, not out of the app',
+     !!b1 && b1.afterHash === '#menu' && b1.menuVisible === true && b1.listVisible === false);
+
+  const b2 = await dump('/schedules.html?who=admin&act=back2');
+  console.log('back from the form: ' + JSON.stringify(b2));
+  /* the form was opened from the list, so one back returns to the list, one screen at a time */
+  ok('back from the add-a-schedule form goes back exactly one screen',
+     !!b2 && b2.before.menu === false && b2.afterHash === '#list' && b2.listVisible === true && b2.formVisible === false);
+
+  const b3 = await dump('/schedules.html?who=admin&act=backlessons');
+  console.log('back from the lessons: ' + JSON.stringify(b3));
+  ok('back from the lessons lands on the choices',
+     !!b3 && b3.afterHash === '#menu' && b3.menuVisible === true && b3.lessonsVisible === false);
 
   const hub = await dump('/hub.html?who=admin&act=hub');
   const items = (hub && hub.items) || [];
@@ -228,12 +330,16 @@ function ok(label, cond, extra) {
   ok('supervision keeps its lessons entry, it has no schedules box', supItems.indexOf('الدروس') > -1);
 
   if (process.env.SHOTS) {
-    const shoot = (url, shot, h) => new Promise(r => {
+    const shoot = (url, shot, h, w) => new Promise(r => {
       execFile('/usr/bin/google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars',
-        '--window-size=390,' + (h || 1100), '--screenshot=' + shot, '--virtual-time-budget=9000',
+        '--window-size=' + (w || 390) + ',' + (h || 1100), '--screenshot=' + shot, '--virtual-time-budget=9000',
         'http://127.0.0.1:' + PORT + url], { timeout: 60000 }, () => setTimeout(r, 300));
     });
     await shoot('/schedules.html?who=admin', '/downloads/sched-menu.png', 900);
+    await shoot('/schedules.html?who=admin&act=formshot', '/downloads/sched-form.png', 1400);
+    await shoot('/schedules.html?who=admin&act=formshot', '/downloads/sched-form-360.png', 1200, 360);
+    await shoot('/schedules.html?who=admin&act=formshot', '/downloads/sched-form-320.png', 1200, 320);
+    await shoot('/schedules.html?who=admin&act=pick', '/downloads/sched-pick-360.png', 1000, 360);
     await shoot('/schedules.html?who=admin&act=date', '/downloads/sched-list-date.png', 1500);
     await shoot('/schedules.html?who=admin&act=lessons', '/downloads/sched-lessons.png', 1200);
     console.log('shots written');

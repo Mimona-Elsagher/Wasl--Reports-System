@@ -171,14 +171,17 @@ function addName(body) {
   /* the row carries the place beside the name when the page picked one */
   var zone = String(body.zone || '').trim();
   var age = (body.age === undefined || body.age === null || body.age === '') ? '' : Number(body.age);
+  var lang = String(body.lang || '').trim().toLowerCase();
+  if (lang && LANGS.indexOf(lang) < 0) lang = '';
   var goodZone = zone && /^[A-Za-z]+\/[A-Za-z_]+$|^UTC$/.test(zone) && isKnownZone(zone);
-  if (goodZone || (age !== '' && age >= 0 && age <= 120)) {
+  if (goodZone || (age !== '' && age >= 0 && age <= 120) || lang) {
     personTab(kind);
-    sh.appendRow([name, goodZone ? zone : '', (age !== '' && age >= 0 && age <= 120) ? age : '']);
+    sh.appendRow([name, goodZone ? zone : '', (age !== '' && age >= 0 && age <= 120) ? age : '',
+                  lang ? (lang === 'en' ? 'إنجليزي' : 'عربي') : '']);
   } else {
     sh.appendRow([name]);
   }
-  return { ok: true, kind: kind, name: name, zone: goodZone ? zone : '', age: age, names: readNames(kind) };
+  return { ok: true, kind: kind, name: name, zone: goodZone ? zone : '', age: age, lang: lang || '', names: readNames(kind) };
   /* the People tab is generated from these lists, so it is rebuilt with them */
   try { ensurePeople(); } catch (e) {}
 }
@@ -765,7 +768,8 @@ function scheduleSave(body) {
   var time = cleanTime(body.time);
   var length = Number(body.length || 0) || 0;
   var start = normDate(body.start_date);
-  var period = String(body.period || 'weekly').trim().toLowerCase();
+  /* a schedule is weekly from its start date to its end date; there is no interval to pick */
+  var period = 'weekly';
   var end = normDate(body.end_date);
   var id = String(body.schedule_id || '').trim();
   if (!student) throw new Error('missing student');
@@ -774,7 +778,6 @@ function scheduleSave(body) {
   if (!time) throw new Error('missing time');
   if (length < 15 || length > 240) throw new Error('bad length');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) throw new Error('missing start date');
-  if (SCHEDULE_PERIODS.indexOf(period) < 0) throw new Error('bad period');
   /* a schedule runs to the end date she sets; a year is the default when she leaves it out */
   if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) end = dateKey(addDays(parseDay(start), 365));
   if (end < start) throw new Error('bad end date');
@@ -997,10 +1000,6 @@ function lessonsWanted(schedule, fromDate, toDate) {
        d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
     if (d < start) continue;
     if (days.indexOf(d.getDay()) < 0) continue;
-    if (schedule.period === 'biweekly') {
-      var weeks = Math.floor((d - start) / (7 * 24 * 3600 * 1000));
-      if (weeks % 2 !== 0) continue;
-    }
     out.push(dateKey(d));
   }
   return out;
@@ -1230,6 +1229,8 @@ function lessonAdd(body) {
 /* ---------- where each person is and how old they are: two columns beside the name ---------- */
 var ZONE_HEADER = 'المنطقة';
 var AGE_HEADER = 'العمر';
+var LANG_HEADER = 'اللغة';
+var LANGS = ['ar', 'en'];
 var DEFAULT_ZONE = 'Africa/Cairo';
 
 /* the Student and Teacher tabs carry the place and the age beside the name */
@@ -1245,6 +1246,11 @@ function personTab(kind) {
     sh.getRange(1, 3).setFontWeight('bold').setBackground('#f4ecdc');
     sh.setColumnWidth(3, 80);
   }
+  if (!String(sh.getRange(1, 4).getValue() || '').trim()) {
+    sh.getRange(1, 4).setValue(LANG_HEADER);
+    sh.getRange(1, 4).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setColumnWidth(4, 100);
+  }
   return sh;
 }
 
@@ -1254,14 +1260,29 @@ function readPlaces() {
     var sh = personTab(kind);
     var last = sh.getLastRow();
     if (last < 2) return;
-    var v = sh.getRange(2, 1, last - 1, 3).getDisplayValues();
+    var v = sh.getRange(2, 1, last - 1, 4).getDisplayValues();
     for (var i = 0; i < v.length; i++) {
       var name = cleanName(v[i][0]);
       if (!name) continue;
-      out.push({ name: name, role: kind, zone: String(v[i][1] || '').trim(), age: String(v[i][2] || '').trim() });
+      out.push({ name: name, role: kind, zone: String(v[i][1] || '').trim(), age: String(v[i][2] || '').trim(),
+                 lang: cleanLang(v[i][3]) });
     }
   });
   return out;
+}
+
+function cleanLang(v) {
+  var t = String(v || '').trim().toLowerCase();
+  if (t === 'en' || t === 'english' || t === 'إنجليزي' || t === 'انجليزي' || t === 'foreign' || t === 'أجنبي' || t === 'اجنبي') return 'en';
+  return 'ar';
+}
+
+/* a student's language: Arabic unless the sheet says English */
+function langOf(places, name) {
+  for (var i = 0; i < places.length; i++) {
+    if (normText(places[i].name) === normText(name) && places[i].role === 'student') return places[i].lang || 'ar';
+  }
+  return 'ar';
 }
 
 function zoneMap(places) {
@@ -1286,7 +1307,7 @@ function isKnownZone(zone) {
 }
 
 /* writes one person's place and age in the row that carries their name */
-function personWrite_(name, kind, zone, age, who) {
+function personWrite_(name, kind, zone, age, lang, who) {
   var sh = personTab(kind);
   var last = sh.getLastRow();
   if (last < 2) return false;
@@ -1295,6 +1316,7 @@ function personWrite_(name, kind, zone, age, who) {
     if (normText(v[i][0]) === normText(name)) {
       if (zone !== null && zone !== undefined && zone !== '') sh.getRange(i + 2, 2).setValue(zone);
       if (age !== null && age !== undefined && age !== '') sh.getRange(i + 2, 3).setValue(Number(age));
+      if (lang === 'ar' || lang === 'en') sh.getRange(i + 2, 4).setValue(lang === 'en' ? 'إنجليزي' : 'عربي');
       return true;
     }
   }
@@ -1308,14 +1330,16 @@ function zoneSet(body) {
   var role = String(body.role || 'student').trim().toLowerCase();
   var zone = String(body.zone || '').trim();
   var age = (body.age === undefined || body.age === null || body.age === '') ? '' : Number(body.age);
+  var lang = String(body.lang || '').trim().toLowerCase();
   if (!name) throw new Error('missing name');
   if (role !== 'student' && role !== 'teacher') throw new Error('bad role');
+  if (lang && LANGS.indexOf(lang) < 0) throw new Error('bad language');
   if (zone && (!/^[A-Za-z]+\/[A-Za-z_]+$|^UTC$/.test(zone) || !isKnownZone(zone))) throw new Error('bad zone');
   if (age !== '' && (!(age >= 0) || age > 120)) throw new Error('bad age');
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    if (!personWrite_(name, role, zone, age, cleanName(body.__staff) || cleanName(body.actor))) throw new Error('missing name');
+    if (!personWrite_(name, role, zone, age, lang, cleanName(body.__staff) || cleanName(body.actor))) throw new Error('missing name');
     return { ok: true, version: VERSION, places: readPlaces() };
   } finally {
     lock.releaseLock();
@@ -1338,7 +1362,7 @@ function zoneList(body) {
 
 /* ---------- money: each teacher's hourly rate, and when it took effect ---------- */
 var RATE_TAB = 'Rates';
-var RATE_HEADERS = ['teacher', 'rate', 'from_date', 'created_at', 'created_by'];
+var RATE_HEADERS = ['teacher', 'lang', 'rate', 'from_date', 'created_at', 'created_by'];
 
 function rateTab() {
   var ss = openSettings();
@@ -1361,25 +1385,53 @@ function readRates() {
   var out = [];
   for (var i = 0; i < v.length; i++) {
     var teacher = cleanName(v[i][0]);
-    var rate = Number(String(v[i][1] || '').replace(',', '.')) || 0;
-    var from = String(v[i][2] || '').trim();
+    var rawLang = String(v[i][1] || '').trim().toLowerCase();
+    var lang = (rawLang === 'ar' || rawLang === 'en') ? rawLang : 'both';
+    var rate = Number(String(v[i][2] || '').replace(',', '.')) || 0;
+    var from = String(v[i][3] || '').trim();
     if (!teacher || !/^\d{4}-\d{2}-\d{2}$/.test(from)) continue;
-    out.push({ row: i + 2, teacher: teacher, rate: rate, from_date: from,
-               created_at: String(v[i][3] || '').trim(), created_by: cleanName(v[i][4]) });
+    out.push({ row: i + 2, teacher: teacher, lang: lang, rate: rate, from_date: from,
+               created_at: String(v[i][4] || '').trim(), created_by: cleanName(v[i][5]) });
   }
   return out;
 }
 
 /* the rate that was in force on a lesson's date: the latest one that started on or before it */
-function rateOn(rates, teacher, date) {
-  var best = null;
+function rateOn(rates, teacher, date, lang) {
+  var mine = [];
   for (var i = 0; i < rates.length; i++) {
     var r = rates[i];
     if (normText(r.teacher) !== normText(teacher)) continue;
     if (r.from_date > date) continue;
-    if (!best || r.from_date > best.from_date) best = r;
+    mine.push(r);
   }
-  return best;
+  if (!mine.length) return null;
+  function latest(list) {
+    var best = null;
+    for (var j = 0; j < list.length; j++) if (!best || list[j].from_date > best.from_date) best = list[j];
+    return best;
+  }
+  /* the rate for that language, if she set one */
+  var exact = latest(mine.filter(function (x) { return x.lang === (lang || 'ar'); }));
+  if (exact) return exact;
+  /* a rate set for both languages covers either */
+  var both = latest(mine.filter(function (x) { return x.lang === 'both'; }));
+  if (both) return both;
+  /* only one language is priced: it is the rate she has, and the money page says so */
+  var langs = {};
+  mine.forEach(function (x) { langs[x.lang] = 1; });
+  if (Object.keys(langs).length === 1) return latest(mine);
+  return null;
+}
+
+/* true when the teacher is priced for one language only */
+function singleRate(rates, teacher) {
+  var langs = {};
+  for (var i = 0; i < rates.length; i++) {
+    if (normText(rates[i].teacher) !== normText(teacher)) continue;
+    langs[rates[i].lang] = 1;
+  }
+  return Object.keys(langs).length === 1;
 }
 
 /* administration sets a rate, and the date it takes effect, so an old month keeps its own rate */
@@ -1388,6 +1440,8 @@ function rateSet(body) {
   var teacher = cleanName(body.teacher);
   var rate = Number(String(body.rate === undefined || body.rate === null ? '' : body.rate).replace(',', '.'));
   var from = normDate(body.from_date);
+  var lang = String(body.lang || '').trim().toLowerCase();
+  if (lang !== 'ar' && lang !== 'en') lang = 'both';
   if (!teacher) throw new Error('missing teacher');
   if (!(rate >= 0)) throw new Error('bad rate');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) throw new Error('missing from date');
@@ -1398,13 +1452,14 @@ function rateSet(body) {
     var rows = readRates();
     var target = null;
     for (var i = 0; i < rows.length; i++) {
-      if (normText(rows[i].teacher) === normText(teacher) && rows[i].from_date === from) target = rows[i];
+      if (normText(rows[i].teacher) === normText(teacher) && rows[i].from_date === from
+          && rows[i].lang === lang) target = rows[i];
     }
     if (target) {
-      sh.getRange(target.row, 2, 1, 1).setValues([[rate]]);
+      sh.getRange(target.row, 3, 1, 1).setValues([[rate]]);
     } else {
       var last = sh.getLastRow();
-      var row = [teacher, rate, from, nowStamp(), cleanName(body.__staff) || cleanName(body.actor)];
+      var row = [teacher, lang, rate, from, nowStamp(), cleanName(body.__staff) || cleanName(body.actor)];
       if (last < 2) sh.getRange(2, 1, 1, RATE_HEADERS.length).setValues([row]);
       else sh.getRange(last + 1, 1, 1, RATE_HEADERS.length).setValues([row]);
     }
@@ -1428,14 +1483,14 @@ function rateList(body) {
 
 /* what a set of lessons is worth: a done lesson pays only with its report, an absence pays,
    an apology does not, and a trial never pays. Each lesson uses the rate of its own date. */
-function earningsOf(lessons, rates, teacher) {
+function earningsOf(lessons, rates, teacher, places) {
   var withReport = {};
   try {
     var d = findReports('daily', {});
     for (var i = 0; i < d.length; i++) if (d[i].lesson_id) withReport[d[i].lesson_id] = 1;
   } catch (e) {}
   var out = { teacher: teacher, paid: 0, paid_minutes: 0, amount: 0, absent: 0, done: 0, apologized: 0,
-              waiting: 0, trial: 0, unpaid_done: 0, no_rate: 0 };
+              waiting: 0, trial: 0, unpaid_done: 0, no_rate: 0, arabic: 0, english: 0, needs_two_rates: false };
   for (var j = 0; j < lessons.length; j++) {
     var l = lessons[j];
     if (l.trial) { out.trial++; continue; }
@@ -1453,13 +1508,18 @@ function earningsOf(lessons, rates, teacher) {
       continue;
     }
     if (!pays) continue;
-    var r = rateOn(rates, l.teacher || teacher, l.date);
+    /* the student's language decides which of the teacher's rates applies */
+    var lang = langOf(places || [], l.student);
+    if (lang === 'en') out.english++; else out.arabic++;
+    var r = rateOn(rates, l.teacher || teacher, l.date, lang);
     if (!r) { out.no_rate++; continue; }
     out.paid++;
     out.paid_minutes += l.length;
     out.amount += (l.length / 60) * r.rate;
   }
   out.amount = Math.round(out.amount * 100) / 100;
+  /* flagged, not silently paid at one rate: she teaches both languages with a single price */
+  out.needs_two_rates = !!(out.arabic && out.english) && singleRate(rates, teacher);
   return out;
 }
 
@@ -1473,10 +1533,11 @@ function earnings(body) {
   if (to < from) { var t = from; from = to; to = t; }
   var want = cleanName(body.teacher);
   var rates = readRates();
+  var places = readPlaces();
   var lessons = readLessons().filter(function (x) { return x.date >= from && x.date <= to; });
   if (role === 'teacher') {
     lessons = lessons.filter(function (x) { return normText(x.teacher) === normText(me); });
-    var mine = earningsOf(lessons, rates, me);
+    var mine = earningsOf(lessons, rates, me, readPlaces());
     return { ok: true, version: VERSION, from: from, to: to, teachers: [mine],
              total: { paid: mine.paid, paid_minutes: mine.paid_minutes, amount: mine.amount } };
   }
@@ -1493,14 +1554,15 @@ function earnings(body) {
   var total = { paid: 0, paid_minutes: 0, amount: 0 };
   for (var n = 0; n < names.length; n++) {
     var mineLessons = lessons.filter(function (x) { return normText(x.teacher) === normText(names[n]); });
-    var e = earningsOf(mineLessons, rates, names[n]);
+    var e = earningsOf(mineLessons, rates, names[n], places);
     rows.push(e);
     total.paid += e.paid;
     total.paid_minutes += e.paid_minutes;
     total.amount += e.amount;
   }
   total.amount = Math.round(total.amount * 100) / 100;
-  return { ok: true, version: VERSION, from: from, to: to, teachers: rows, total: total, rates: rates };
+  return { ok: true, version: VERSION, from: from, to: to, teachers: rows, total: total, rates: rates,
+           students: places.filter(function (p) { return p.role === 'student'; }) };
 }
 
 function lessonMark(body) {
