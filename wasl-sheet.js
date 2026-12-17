@@ -1071,7 +1071,7 @@
     var bk = document.getElementById('wasl-sv-back');
     if (bk) bk.textContent = T2('⬅️ رجوع للتقرير', '⬅️ Back to the report');
     var hm = document.querySelector('#wasl-saved-page .wasl-sv-home');
-    if (hm) hm.textContent = T2('🏠 الرئيسية', '🏠 Home');
+    if (hm) hm.textContent = T2('⬅️ رجوع للقائمة', '⬅️ Back to list');
     var d = document.getElementById('wr-title');
     if (d) d.textContent = T2('التقارير المحفوظة', 'Saved reports');
   }
