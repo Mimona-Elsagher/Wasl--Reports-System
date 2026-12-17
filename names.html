@@ -64,13 +64,33 @@
         }
         .item-top { font-size: 14px; font-weight: 800; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .msg { font-size: 13px; color: var(--dark-gold); text-align: center; padding: 26px 6px; line-height: 1.8; }
+        .add-row {
+            display: flex; gap: 8px; margin: 0 0 14px;
+        }
+        .add-row input {
+            flex: 1 1 auto; min-width: 0;
+            padding: 11px 12px; border-radius: 12px;
+            border: 1px solid #e2d6bd; font-family: inherit; font-size: 15px;
+            background: #fff; color: var(--brown);
+        }
+        .add-row button {
+            flex: 0 0 auto;
+            padding: 11px 16px; border-radius: 12px;
+            border: 1.5px solid #8e733f;
+            background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%);
+            color: #fff; font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer;
+        }
+        .add-row button:disabled { opacity: .6; }
+        .add-msg { font-size: 12.5px; margin: -6px 0 12px; min-height: 16px; font-weight: 700; }
+        .add-msg.err { color: #c0392b; }
+        .add-msg.ok { color: #2f7a4d; }
         .back-list {
             width: 100%; margin-top: 14px; padding: 12px; border-radius: 14px; font-size: 13.5px;
             border: 1.5px solid #e2d6bd; background: #f7f2e8; color: var(--brown); font-weight: 800;
             font-family: inherit; cursor: pointer;
         }
     </style>
-    <link rel="stylesheet" href="wasl-dark.css?v=7">
+    <link rel="stylesheet" href="wasl-dark.css?v=8">
 </head>
 <body>
 
@@ -81,6 +101,11 @@
         </div>
         <h1 id="title"></h1>
         <p class="sub" id="sub"></p>
+        <div class="add-row">
+            <input type="text" id="new-name" autocomplete="off" autocapitalize="words" spellcheck="false">
+            <button type="button" id="add-name" data-en="Add" data-ar="إضافة">Add</button>
+        </div>
+        <p class="add-msg" id="add-msg"></p>
         <div id="list"></div>
         <button type="button" class="back-list" id="back-list" data-en="⬅️ Back to list" data-ar="⬅️ رجوع للقائمة">⬅️ Back to list</button>
     </div>
@@ -106,6 +131,8 @@
 
         function paintStatic() {
             document.getElementById('title').textContent = isTeachers ? L('Teachers', 'المعلمون') : L('Students', 'الطلاب');
+            var inp = document.getElementById('new-name');
+            if (inp) inp.placeholder = isTeachers ? L('New teacher name', 'اسم معلم جديد') : L('New student name', 'اسم طالب جديد');
             document.getElementById('sub').textContent = L('From the sheet', 'من الشيت');
             document.getElementById('back-list').textContent = L('⬅️ Back to list', '⬅️ رجوع للقائمة');
         }
@@ -180,6 +207,54 @@
                 document.getElementById('list').innerHTML = '<p class="msg">'
                     + L('Could not load the names, try again.', 'مش قادرة أحمّل الأسماء، جرّبي تاني.') + '</p>';
             });
+
+        /* ---------------- adding a name ---------------- */
+        function setMsg(text, ok) {
+            var el = document.getElementById('add-msg');
+            el.textContent = text || '';
+            el.className = 'add-msg' + (text ? (ok ? ' ok' : ' err') : '');
+        }
+        function addName() {
+            var input = document.getElementById('new-name');
+            var btn = document.getElementById('add-name');
+            var name = String(input.value || '').replace(/\s+/g, ' ').trim();
+            if (!name) { setMsg(L('Type a name first.', 'اكتبي الاسم الأول.'), false); return; }
+            var url = (window.WASL_CONFIG || {}).SCRIPT_URL;
+            if (!url) { setMsg(L('The sheet bridge is not set up.', 'الربط بالشيت مش متظبط.'), false); return; }
+            btn.disabled = true;
+            setMsg('');
+            fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ action: 'add', kind: kind, name: name, pass: String(role.pass || '') })
+            })
+                .then(function (r) { return r.json(); })
+                .then(function (j) {
+                    if (j && j.ok) {
+                        names = clean(j.names || []);
+                        render();
+                        input.value = '';
+                        setMsg(j.duplicate
+                            ? L('That name is already in the list.', 'الاسم ده موجود في القائمة بالفعل.')
+                            : L('Added.', 'تمت الإضافة.'), !j.duplicate);
+                        return;
+                    }
+                    var m = (j && j.error) || '';
+                    setMsg(m === 'wrong-password'
+                        ? L('The password has expired, sign in again.', 'كلمة السر انتهت، سجّلي الدخول تاني.')
+                        : (m === 'missing name'
+                            ? L('Type a name first.', 'اكتبي الاسم الأول.')
+                            : L('Could not add the name, try again.', 'مش قادرة أضيف الاسم، جرّبي تاني.')), false);
+                })
+                .catch(function () {
+                    setMsg(L('Could not add the name, try again.', 'مش قادرة أضيف الاسم، جرّبي تاني.'), false);
+                })
+                .then(function () { btn.disabled = false; });
+        }
+        document.getElementById('add-name').addEventListener('click', addName);
+        document.getElementById('new-name').addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') { e.preventDefault(); addName(); }
+        });
 
         document.getElementById('back').addEventListener('click', function () { location.href = 'hub.html'; });
         document.getElementById('back-list').addEventListener('click', function () { location.href = 'hub.html'; });
