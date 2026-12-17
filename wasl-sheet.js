@@ -498,8 +498,12 @@
       + 'font-family:inherit;font-size:16px;background:#fcfaf7;color:#3d2c1d;box-sizing:border-box}'
       + '.wr-filters .wasl-dd{min-width:0}'
       + '.wr-body{flex:1 1 auto;overflow-y:auto;padding:0 16px 16px}'
-      + '.wr-item{display:block;width:100%;text-align:start;background:#fff;border:1px solid #efe4cf;'
-      + 'border-radius:14px;padding:10px 12px;margin-bottom:8px;font-family:inherit;cursor:pointer}'
+      + '.wr-item{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid #efe4cf;'
+      + 'border-radius:14px;padding:6px 8px 6px 12px;margin-bottom:8px}'
+      + '.wr-item-main{flex:1 1 auto;min-width:0;text-align:start;border:none;background:none;padding:6px 0;'
+      + 'font-family:inherit;cursor:pointer}'
+      + '.wr-item-edit{flex:0 0 auto;border:1px solid #e2d6bd;background:#f7f2e8;border-radius:11px;'
+      + 'padding:8px 10px;font-size:15px;line-height:1;cursor:pointer}'
       + '.wr-item:active{background:#faf5ea}'
       + '.wr-item-top{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:800;color:#3d2c1d}'
       + '.wr-item-top .wr-date{font-weight:700;color:#8e733f;font-size:12.5px;white-space:nowrap}'
@@ -771,6 +775,151 @@
     if (copyText(text)) toast(T2('تم النسخ ✅', 'Copied ✅'));
   }
 
+  /* ---------------- open a saved report back in the form ---------------- */
+  var editingRow = 0;
+  var editingKeys = null;
+
+  function setVal(id, v) {
+    var el = document.getElementById(id);
+    if (el) el.value = v === null || v === undefined ? '' : String(v);
+  }
+
+  function afterColon(s) {
+    var i = String(s).indexOf(':');
+    return i > -1 ? String(s).slice(i + 1).trim() : '';
+  }
+
+  function subjectLists() {
+    try { if (typeof allSubjects !== 'undefined' && allSubjects) return allSubjects; } catch (e) {}
+    return null;
+  }
+
+  function canonSubject(label) {
+    var name = String(label || '').replace(/^📖\s*/, '').replace(/:\s*$/, '').trim();
+    var lists = subjectLists();
+    if (!lists) return name;
+    var en = lists.en || [], ar = lists.ar || [];
+    var i = en.indexOf(name);
+    if (i > -1) return en[i];
+    i = ar.indexOf(name);
+    if (i > -1) return en[i];
+    return name;
+  }
+
+  function parseReport(text) {
+    var lines = String(text || '').split(/\r?\n/);
+    var out = { teacher: '', student: '', date: '', subjects: [], notes: {}, hw: '', links: '',
+                note: '', plan: '', target: '', stars: [], badge: '' };
+    var secs = [], cur = null, i, L;
+    for (i = 0; i < lines.length; i++) {
+      L = lines[i];
+      if (/^👨‍🏫/.test(L)) { out.teacher = afterColon(L); continue; }
+      if (/^👦/.test(L)) { out.student = afterColon(L); continue; }
+      if (/^📅/.test(L)) { out.date = afterColon(L); continue; }
+      if (/^📖/.test(L)) { cur = { type: 'subject', label: L, body: [] }; secs.push(cur); continue; }
+      if (/^(📝|🔗|🌟|🎯)/.test(L)) { cur = { type: L.charAt(0), label: L, body: [] }; secs.push(cur); continue; }
+      if (/^(📄|🖼️|📚|📋)/.test(L)) { cur = null; continue; }
+      if (/:\s*[★☆]/.test(L)) { out.stars.push(L); cur = null; continue; }
+      if (/🏅/.test(L)) { out.badge = L; continue; }
+      if (cur) cur.body.push(L);
+    }
+    for (i = 0; i < secs.length; i++) {
+      var s = secs[i];
+      var body = s.body.join('\n').replace(/^\s+|\s+$/g, '');
+      if (s.type === 'subject') {
+        var nm = canonSubject(s.label);
+        if (!nm) continue;
+        out.subjects.push(nm);
+        out.notes[nm] = body;
+      } else if (s.type === '📝') {
+        out.hw = body;
+      } else if (s.type === '🔗') {
+        out.links = body;
+      } else if (s.type === '🌟') {
+        out.note = body;
+      } else if (s.type === '🎯') {
+        var t = body.match(/(?:^|\n)\s*(?:•\s*)?(?:Target|الهدف)\s*:\s*([\s\S]*?)(?:\n\s*•\s*(?:Plan|الخطة)|$)/i);
+        var p = body.match(/(?:^|\n)\s*(?:•\s*)?(?:Plan|الخطة)\s*:\s*([\s\S]*)$/i);
+        if (t || p) {
+          out.target = t ? t[1].trim() : '';
+          out.plan = p ? p[1].trim() : '';
+        } else {
+          out.plan = body;
+        }
+      }
+    }
+    var ratings = [];
+    for (i = 0; i < out.stars.length; i++) {
+      var line = out.stars[i];
+      var n = (line.match(/★/g) || []).length;
+      if (/attendance|commitment|الحضور|الالتزام/i.test(line)) out.attendance = n;
+      else if (/interaction|performance|التفاعل|الأداء/i.test(line)) out.performance = n;
+      else ratings.push(n);
+    }
+    if (out.attendance === undefined && ratings.length) out.attendance = ratings.shift();
+    if (out.performance === undefined && ratings.length) out.performance = ratings.shift();
+    if (out.badge) {
+      var b = afterColon(out.badge).replace(/🏅/g, '').trim();
+      out.badge = (/^(no badge|بدون شارة|بدون)$/i.test(b)) ? '' : canonSubject(b);
+    }
+    return out;
+  }
+
+  function fillForm(item) {
+    var p = parseReport(item.report);
+    var ok = true;
+    try {
+      setVal('teacher-name', p.teacher || item.teacher);
+      setVal('student-name', p.student || item.student);
+      if (KIND === 'daily') {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(item.date || '')) setVal('report-date', item.date);
+        activeSubjects = p.subjects.slice();
+        subjectNotes = {};
+        p.subjects.forEach(function (s) { subjectNotes[s] = p.notes[s] || ''; });
+        if (typeof renderCheckboxes === 'function') renderCheckboxes();
+        if (typeof renderLessonReview === 'function') renderLessonReview();
+        setVal('report-hw', p.hw);
+        setVal('report-links', p.links);
+        setVal('report-note', p.note);
+        setVal('report-plan', p.plan);
+      } else {
+        var mm = /^(\d{4})-(\d{2})$/.exec(item.date || '');
+        if (mm) {
+          var idx = Number(mm[2]) - 1;
+          var mi = document.getElementById('report-month');
+          var yi = document.getElementById('report-year');
+          if (mi) { mi.__monthIdx = idx; mi.value = monthNames()[idx] || ''; }
+          if (yi) yi.value = mm[1];
+        }
+        activeAccomplishments = p.subjects.slice();
+        accomplishmentNotes = {};
+        p.subjects.forEach(function (s) { accomplishmentNotes[s] = p.notes[s] || ''; });
+        if (typeof renderCheckboxes === 'function') renderCheckboxes();
+        if (typeof renderAccomplishments === 'function') renderAccomplishments();
+        setVal('report-target', p.target);
+        setVal('report-plan', p.plan);
+        setVal('report-note', p.note);
+        attendanceRating = p.attendance || 0;
+        performanceRating = p.performance || 0;
+        selectedBadge = p.badge || '';
+        if (typeof renderStarRow === 'function') {
+          renderStarRow('attendance-stars', attendanceRating, 'attendance');
+          renderStarRow('performance-stars', performanceRating, 'performance');
+        }
+        if (typeof renderBadgeSelector === 'function') renderBadgeSelector();
+        if (typeof renderBadgePreview === 'function') renderBadgePreview();
+      }
+    } catch (e) { ok = false; }
+    editingRow = item.row || 0;
+    editingKeys = { date: item.date, teacher: item.teacher, student: item.student };
+    closeSaved();
+    try { if (typeof goToPage === 'function') goToPage(1); } catch (e) {}
+    toast(ok ? T2('التقرير اتفتح في النموذج. عدّلي اللي تحبيه وبعدها اضغطي حفظ.',
+                  'The report is back in the form. Change anything, then save.')
+             : T2('مقدرتش أملأ كل الخانات، بس التقرير محفوظ زي ما هو.',
+                  'Could not fill every field; the saved report is unchanged.'));
+  }
+
   function bridgeUrl(action, params) {
     var q = 'action=' + action;
     for (var k in params) if (params.hasOwnProperty(k)) q += '&' + k + '=' + encodeURIComponent(params[k] || '');
@@ -833,8 +982,10 @@
     }
     if (btn && btn.disabled) return;
     if (btn) btn.disabled = true;
-    bridgeSave({ kind: KIND, date: date, teacher: teacher, student: student, report: text })
+    bridgeSave({ kind: KIND, date: date, teacher: teacher, student: student, report: text,
+                 row: editingRow || 0, original: editingKeys || null })
       .then(function (j) {
+        if (j && j.row) { editingRow = j.row; editingKeys = { date: date, teacher: teacher, student: student }; }
         toast(j.updated ? T2('تم تحديث التقرير المحفوظ ✅', 'Saved report updated ✅')
                         : T2('تم حفظ التقرير ✅', 'Report saved ✅'));
       })
@@ -936,19 +1087,31 @@
     var html = '';
     for (var i = 0; i < savedList.length; i++) {
       var it = savedList[i];
-      html += '<button type="button" class="wr-item" data-i="' + i + '">'
+      html += '<div class="wr-item">'
+        + '<button type="button" class="wr-item-main" data-i="' + i + '">'
         + '<div class="wr-item-top"><span>' + esc(it.student || '—') + '</span>'
         + '<span class="wr-date">' + esc(it.date || '') + '</span></div>'
         + '<div class="wr-item-sub">' + esc(it.teacher || '') + ' · ' + esc(snippet(it.report)) + '</div>'
-        + '</button>';
+        + '</button>'
+        + '<button type="button" class="wr-item-edit" data-edit="' + i + '" aria-label="'
+        + T2('فتح في النموذج للتعديل', 'Open in the form to edit') + '">✏️</button>'
+        + '</div>';
     }
     body.innerHTML = html;
-    var items = body.querySelectorAll('.wr-item');
+    var items = body.querySelectorAll('.wr-item-main');
     for (var j = 0; j < items.length; j++) {
       items[j].addEventListener('click', function () {
         var idx = Number(this.getAttribute('data-i'));
         savedItem = savedList[idx] || null;
         if (savedItem) renderItem();
+      });
+    }
+    var pens = body.querySelectorAll('.wr-item-edit');
+    for (var k = 0; k < pens.length; k++) {
+      pens[k].addEventListener('click', function () {
+        var idx = Number(this.getAttribute('data-edit'));
+        var it = savedList[idx];
+        if (it) fillForm(it);
       });
     }
   }
@@ -1009,6 +1172,18 @@
     });
   }
 
+  function watchReset() {
+    var orig = window.resetForm;
+    if (typeof orig !== 'function' || orig.__waslWrapped) return;
+    var wrapped = function () {
+      editingRow = 0;
+      editingKeys = null;
+      return orig.apply(this, arguments);
+    };
+    wrapped.__waslWrapped = true;
+    window.resetForm = wrapped;
+  }
+
   function watchSavedLanguage() {
     var orig = window.toggleLanguage;
     if (typeof orig !== 'function' || orig.__waslWrapped) return;
@@ -1038,6 +1213,7 @@
     buildSavedBar();
     buildSavedDialog();
     watchSavedLanguage();
+    watchReset();
     loadAll();
   }
 
@@ -1048,4 +1224,5 @@
   }
 
   window.WaslNames = { load: load, loadAll: loadAll, add: add, names: state };
+  window.WaslSaved = { parse: parseReport, fill: fillForm, open: openSaved, find: runFind };
 })();
