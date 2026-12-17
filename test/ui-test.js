@@ -88,7 +88,8 @@ function bootstrap(act) {
     load: 'setTimeout(go, 1400);',
     set: "setTimeout(function(){ var m=[].slice.call(document.querySelectorAll('.member')).filter(function(e){return e.querySelector('.nm').textContent.trim()==='رباب';})[0]; m.querySelector('[data-open]').click(); setTimeout(function(){ var r=m.getAttribute?null:null; var inp=document.querySelector('#people input[type=password]'); inp.value='rabab999'; var card=inp.closest('.member'); card.querySelector('[data-save]').click(); setTimeout(go, 1200); }, 300); }, 1400);",
     role: "setTimeout(function(){ document.getElementById('pass-admin').value='newadmin9'; document.getElementById('save-admin').click(); setTimeout(go, 1200); }, 1400);",
-    support: 'setTimeout(go, 2000);'
+    support: 'setTimeout(go, 2000);',
+    measure: 'setTimeout(function(){ var nav=document.getElementById("wasl-nav"); var card=document.querySelector(".app-shell"); var cs=getComputedStyle(document.body); var nr=nav?nav.getBoundingClientRect():null; var cr=card.getBoundingClientRect(); fetch("/report",{method:"POST",body:JSON.stringify({url:location.pathname,bodyPad:[cs.paddingTop,cs.paddingLeft,cs.paddingRight],nav:nr?[Math.round(nr.left),Math.round(nr.top),Math.round(nr.right),Math.round(nr.bottom)]:null,card:[Math.round(cr.left),Math.round(cr.top),Math.round(cr.right),Math.round(cr.bottom)],win:[window.innerWidth,window.innerHeight]})}); }, 1600);'
   }[act] || 'setTimeout(go, 1400);';
   const go = `
     function go(){
@@ -127,6 +128,15 @@ const server = http.createServer((req, res) => {
     let body = '';
     req.on('data', c => { body += c; });
     req.on('end', () => { lastReport = JSON.parse(body); res.end('ok'); });
+    return;
+  }
+  if (u.pathname === '/frame.html') {
+    /* a real 390px viewport: Chrome refuses a window narrower than 500, an iframe does not */
+    const w = Number(u.searchParams.get('w') || 390), h = Number(u.searchParams.get('h') || 844);
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end('<!DOCTYPE html><html><body style="margin:0;background:#ddd">'
+      + '<iframe src="/settings.html?demo=1&act=measure" style="width:' + w + 'px;height:' + h + 'px;border:0;display:block"></iframe>'
+      + '</body></html>');
     return;
   }
   if (u.pathname === '/wasl-config.js') {
@@ -171,6 +181,19 @@ function run(act, width, page) {
 
 (async () => {
   await new Promise(r => server.listen(PORT, '127.0.0.1', r));
+
+  if (process.argv[2] === 'measure') {
+    for (const w of [320, 360, 390, 430]) {
+      await run('measure', 900, '/frame.html?w=' + w);
+      console.log('iframe ' + w + ' -> ' + JSON.stringify(lastReport));
+    }
+    for (const w of [768, 1400]) {
+      await run('measure', w);
+      console.log('window ' + w + ' -> ' + JSON.stringify(lastReport));
+    }
+    server.close();
+    return;
+  }
 
   /* 1: the page as an admin opens it */
   const a = await run('load');
