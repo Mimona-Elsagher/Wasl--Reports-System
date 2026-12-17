@@ -5,7 +5,7 @@
                 Until then the lists stay empty and adding is switched off. */
 window.WASL_CONFIG = {
   SHEET_ID: "1IzDsDzX43tLz3dqsP8jl1cmuNWedZ6juCsKnWTZcUoU",
-  SCRIPT_URL: "",
+  SCRIPT_URL: "https://script.google.com/macros/s/AKfycbzGGzhMoRVMIe9jbGU_1R9BdEzX6iQvIPMbqYANbIhG7fz-zdjDj6FGB4ckUeNouMyE/exec",
   TEACHER_TAB: "Teacher",
   STUDENT_TAB: "Student"
 };
