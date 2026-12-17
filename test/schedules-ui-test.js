@@ -153,8 +153,8 @@ function snap(tag){
   var html0 = (document.querySelector('#list .sch') || {}).innerHTML || '';
   return { tag: tag, cards: cards, msg: (document.getElementById('msg')||{}).textContent || '',
            days: document.querySelectorAll('#f-days .day').length,
-           students: document.querySelectorAll('#f-student option').length - 1,
-           teachers: document.querySelectorAll('#f-teacher option').length - 1,
+           students: ((document.getElementById('f-student')||{}).__items||[]).length,
+           teachers: ((document.getElementById('f-teacher')||{}).__items||[]).length,
            title: (document.getElementById('title')||{}).textContent || '',
            html0: html0.slice(0, 160) };
 }
@@ -174,8 +174,12 @@ setTimeout(function(){
   document.getElementById('f-start').value = '2026-12-20';
   document.getElementById('f-save').click();
   setTimeout(function(){
+    var qs = document.getElementById('q-student');
+    if (qs) { qs.value = 'Haroun Alqirsh'; qs.dispatchEvent(new Event('change', { bubbles: true })); }
     out.afterSave = snap('after save');
     /* editing happens from the list, which is where the save left us */
+    var qs2 = document.getElementById('q-student');
+    if (qs2) { qs2.value = 'Haroun Alqirsh'; qs2.dispatchEvent(new Event('change', { bubbles: true })); }
     var edit = document.querySelector('#list [data-edit]');
     if (edit) edit.click();
     setTimeout(function(){
