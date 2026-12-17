@@ -478,6 +478,7 @@
       + '.wasl-end-row .wasl-saved-btn{flex:1 1 0}'
       + '.wasl-saved-btn.plain{background:#f7f2e8;border-color:#e2d6bd;color:#3d2c1d}'
       + '.wasl-saved-bar{display:flex;gap:8px;margin:0 0 12px}'
+      + '.wasl-saved-top{display:flex;width:100%;margin:0 0 10px}'
       + '.wasl-saved-btn{flex:1 1 0;display:flex;align-items:center;justify-content:center;gap:6px;'
       + 'padding:11px 10px;border-radius:14px;border:1.5px solid #b4975a;background:#fff;color:#8e733f;'
       + 'font-family:inherit;font-size:14px;font-weight:700;cursor:pointer;line-height:1.2}'
@@ -731,30 +732,41 @@
     if (document.getElementById('wasl-end-actions')) return;
     var copyBtn = document.getElementById('btn-copy');
     if (!copyBtn || !copyBtn.parentNode) return;
+
     var box = document.createElement('div');
     box.id = 'wasl-end-actions';
     box.className = 'wasl-end-actions';
-    box.innerHTML = '<div class="wasl-end-row">'
-      + '<button type="button" id="wasl-save-btn" class="wasl-saved-btn primary">'
-      + '<span class="wasl-saved-ico">💾</span><span class="wasl-saved-txt"></span></button>'
-      + '<button type="button" id="wasl-share-btn" class="wasl-saved-btn">'
-      + '<span class="wasl-saved-ico">📤</span><span class="wasl-share-txt"></span></button>'
-      + '</div>'
-      + '<button type="button" id="wasl-saved-open" class="wasl-saved-btn plain">'
-      + '<span class="wasl-saved-ico">📁</span><span class="wasl-open-txt"></span></button>';
+    box.innerHTML = '<button type="button" id="wasl-share-save" class="wasl-saved-btn primary">'
+      + '<span class="wasl-saved-ico">📤</span><span class="wasl-share-save-txt"></span></button>'
+      + '<button type="button" id="wasl-copy-save" class="wasl-saved-btn">'
+      + '<span class="wasl-saved-ico">📋</span><span class="wasl-copy-save-txt"></span></button>';
     copyBtn.parentNode.insertBefore(box, copyBtn);
     copyBtn.style.display = 'none';
-    document.getElementById('wasl-saved-open').addEventListener('click', openSaved);
-    document.getElementById('wasl-save-btn').addEventListener('click', function () { saveCurrent(this); });
-    document.getElementById('wasl-share-btn').addEventListener('click', shareReport);
+    var pdfBtn = document.getElementById('btn-pdf');
+    if (pdfBtn) pdfBtn.style.display = 'none';
+
+    document.getElementById('wasl-share-save').addEventListener('click', function () { saveThen(this, 'share'); });
+    document.getElementById('wasl-copy-save').addEventListener('click', function () { saveThen(this, 'copy'); });
+
+    var openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.id = 'wasl-saved-open';
+    openBtn.className = 'wasl-saved-btn plain wasl-saved-top';
+    openBtn.innerHTML = '<span class="wasl-saved-ico">📁</span><span class="wasl-open-txt"></span>';
+    openBtn.addEventListener('click', openSaved);
+    var label = document.getElementById('lbl-teacher');
+    var host = label && label.parentNode ? label.parentNode : null;
+    if (host) host.insertBefore(openBtn, host.firstChild);
+    else if (copyBtn.parentNode) copyBtn.parentNode.insertBefore(openBtn, copyBtn);
+
     refreshSavedLabels();
   }
 
   function refreshSavedLabels() {
-    var a = document.querySelector('#wasl-save-btn .wasl-saved-txt');
-    if (a) a.textContent = T2('حفظ التقرير', 'Save report');
-    var b = document.querySelector('#wasl-share-btn .wasl-share-txt');
-    if (b) b.textContent = T2('مشاركة', 'Share');
+    var a = document.querySelector('#wasl-share-save .wasl-share-save-txt');
+    if (a) a.textContent = T2('مشاركة وحفظ', 'Share & Save');
+    var b = document.querySelector('#wasl-copy-save .wasl-copy-save-txt');
+    if (b) b.textContent = T2('نسخ وحفظ', 'Copy & Save');
     var c = document.querySelector('#wasl-saved-open .wasl-open-txt');
     if (c) c.textContent = T2('التقارير المحفوظة', 'Saved reports');
     var d = document.getElementById('wr-title');
@@ -974,7 +986,15 @@
     return ok;
   }
 
-  function saveCurrent(btn) {
+  function sharePdf() {
+    var fn = KIND === 'monthly' ? window.generatePDFReport : window.downloadPDFReport;
+    if (typeof fn === 'function') {
+      try { fn(); return; } catch (e) {}
+    }
+    shareReport();
+  }
+
+  function saveThen(btn, mode) {
     var teacher = txt('teacher-name');
     var student = txt('student-name');
     var date = reportDate();
@@ -991,6 +1011,8 @@
         if (j && j.row) { editingRow = j.row; editingKeys = { date: date, teacher: teacher, student: student }; }
         toast(j.updated ? T2('تم تحديث التقرير المحفوظ ✅', 'Saved report updated ✅')
                         : T2('تم حفظ التقرير ✅', 'Report saved ✅'));
+        if (mode === 'share') sharePdf();
+        else if (copyText(text)) toast(T2('تم النسخ ✅', 'Copied ✅'));
       })
       .catch(function (err) { savedError(err); })
       .then(function () { if (btn) btn.disabled = false; });
