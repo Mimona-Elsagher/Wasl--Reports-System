@@ -891,9 +891,7 @@
     }
     setNote();
     fillNameLists();
-    /* a notification link opens the report, not this panel: the two list calls can
-       wait until the panel is actually opened */
-    if (typeof loadAll === 'function' && !isDeepLink()) loadAll().then(fillNameLists);
+    if (typeof loadAll === 'function') loadAll().then(fillNameLists);
   }
 
   /* The panel only adds names. The name rows (and their X delete buttons) live in the
@@ -2352,14 +2350,6 @@
     buildSavedDialog();
     savedItem = null;
     openSavedView();
-    /* ask for that one report: the link carries its date, teacher and student, so the
-       sheet is not searched wide and then filtered in the page */
-    var fDate = document.getElementById('wr-date');
-    var fStudent = document.getElementById('wr-student');
-    var fTeacher = document.getElementById('wr-teacher');
-    if (fDate && want.date) fDate.value = want.date;
-    if (fStudent && want.student) fStudent.value = want.student;
-    if (fTeacher && want.teacher) fTeacher.value = want.teacher;
     var start = findDone;
     runFind();
     var tries = 0;
@@ -2432,18 +2422,14 @@
       });
     }
     if (ROLE.role === 'student') openSavedView(true);
-    /* a notification link needs the one report, not the name lists: the two list
-       calls were two more round trips before the page was finished */
-    if (!isDeepLink()) {
-      loadAll().then(function () {
-        var si = document.getElementById('wr-student');
-        var ti = document.getElementById('wr-teacher');
-        if (si) attachSelect(si, state.student || [], null, 'wr-dd', 200);
-        if (ti) attachSelect(ti, state.teacher || [], null, 'wr-dd', 200);
-        applyRoleFilters();
-        maybeOpenFromLink();
-      });
-    }
+    loadAll().then(function () {
+      var si = document.getElementById('wr-student');
+      var ti = document.getElementById('wr-teacher');
+      if (si) attachSelect(si, state.student || [], null, 'wr-dd', 200);
+      if (ti) attachSelect(ti, state.teacher || [], null, 'wr-dd', 200);
+      applyRoleFilters();
+      maybeOpenFromLink();
+    });
   }
 
   if (document.readyState === 'loading') {
