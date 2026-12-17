@@ -628,6 +628,7 @@
       + '.wr-item-main{flex:1 1 auto;min-width:0;text-align:start;border:none;background:none;padding:6px 0;'
       + 'font-family:inherit;cursor:pointer}'
       + '.wr-item-edit{flex:0 0 auto;border:1px solid #e2d6bd;background:#f7f2e8;border-radius:11px;'
+      + 'padding:8px 10px;font-size:15px;line-height:1;cursor:pointer}'
       + '.wr-item-del{flex:0 0 auto;border:1px solid #edc9c0;background:#fdf1ee;border-radius:11px;'
       + 'padding:8px 10px;font-size:15px;line-height:1;cursor:pointer}'
       + '.wr-item:active{background:#faf5ea}'
