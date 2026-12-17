@@ -15,7 +15,8 @@ const LESSONS = [
   { lesson_id: 'L3', schedule_id: 'S1', date: plus(30), time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: '', marked_at: '', marked_by: '', has_report: false },
   { lesson_id: 'L4', schedule_id: 'S1', date: plus(55), time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Malak Ibrahim', status: '', marked_at: '', marked_by: '', has_report: false },
   { lesson_id: 'L5', schedule_id: 'S1', date: plus(240), time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: '', marked_at: '', marked_by: '', has_report: false, on_schedule: true },
-  { lesson_id: 'L6', schedule_id: 'S1', date: plus(6), time: '12:00', length: 45, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: 'done', marked_at: '2026-12-17 12:10:00', marked_by: 'Menna Nour', has_report: true, on_schedule: false }
+  { lesson_id: 'L6', schedule_id: 'S1', date: plus(6), time: '12:00', length: 45, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: 'done', marked_at: '2026-12-17 12:10:00', marked_by: 'Menna Nour', has_report: true, on_schedule: false },
+  { lesson_id: 'L7', schedule_id: '', date: today, time: '10:00', length: 45, teacher: 'Menna Nour', student: 'Malak Ibrahim', status: '', marked_at: '', marked_by: '', has_report: false, trial: true, on_schedule: false }
 ];
 
 const server = http.createServer((req, res) => {
@@ -53,7 +54,10 @@ const server = http.createServer((req, res) => {
   const sess = u.searchParams.get('who') === 'admin'
     ? { role: 'admin', name: 'Mimona Elsagher', pass: 'p', token: 'tok-admin', exp: Date.now() + 3600000, tokenExp: Date.now() + 3600000 }
     : { role: 'teacher', name: 'Menna Nour', pass: 'p', token: 'tok-teach', exp: Date.now() + 3600000, tokenExp: Date.now() + 3600000 };
-  const seed = '<script>try{localStorage.setItem("wasl_role_v1",' + JSON.stringify(JSON.stringify(sess)) + ');localStorage.setItem("wasl_lang_v1","ar");}catch(e){}</script>\n';
+  let seed = '<script>try{localStorage.setItem("wasl_role_v1",' + JSON.stringify(JSON.stringify(sess)) + ');localStorage.setItem("wasl_lang_v1","ar");}catch(e){}</script>\n';
+  if (u.searchParams.get('act') === 'trial') {
+    seed += '<script>setTimeout(function(){ var b=document.getElementById("tab-trial"); if(b) b.click(); }, 1500);</script>\n';
+  }
   body = body.replace('<head>', '<head>' + seed);
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
   res.end(body);
@@ -73,8 +77,9 @@ function shoot(url, shot, width, height) {
 (async () => {
   await new Promise(r => server.listen(PORT, '127.0.0.1', r));
   const a = await shoot('/hub.html?who=teacher', '/downloads/hub-teacher.png', 390);
-  const b = await shoot('/schedules.html?who=admin', '/downloads/hub-lessons-admin.png', 390, 1800);
-  console.log('shots: ' + a.shot + ' ' + b.shot);
+  const b = await shoot('/schedules.html?who=admin', '/downloads/hub-lessons-admin.png', 390, 2000);
+  const c = await shoot('/schedules.html?who=admin&act=trial', '/downloads/hub-trial-form.png', 390, 900);
+  console.log('shots: ' + a.shot + ' ' + b.shot + ' ' + c.shot);
   if (a.err) console.log('hub error: ' + a.err);
   if (b.err) console.log('schedules error: ' + b.err);
   server.close();

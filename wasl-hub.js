@@ -177,6 +177,13 @@
             when.textContent = prettyTime(les.time) + ' · ' + les.length + ' ' + L('min', 'دقيقة');
             card.appendChild(when);
 
+            if (les.trial) {
+                var tag = document.createElement('div');
+                tag.className = 'trial-tag';
+                tag.textContent = L('Trial lesson, not paid', 'حصة تجريبية، مش بتتحسب');
+                card.insertBefore(tag, card.firstChild);
+            }
+
             var who2 = document.createElement('div');
             who2.className = 'who2';
             who2.textContent = role.role === 'student' ? les.teacher : les.student;

@@ -100,6 +100,7 @@ function doPost(e) {
     if (action === 'staffLogin') return json(staffLogin(body));
     if (action === 'staffSave') return json(staffSave(body));
     if (action === 'lessonList') return json(lessonList(body));
+    if (action === 'lessonAdd') return json(lessonAdd(body));
     if (action === 'lessonMark') return json(lessonMark(body));
     if (action === 'lessonEdit') return json(lessonEdit(body));
     if (action === 'lessonDelete') return json(lessonDelete(body));
@@ -827,7 +828,7 @@ function scheduleStop(body) {
    teacher's mark is final; only administration may change a recorded lesson. */
 var LESSON_TAB = 'Lessons';
 var LESSON_HEADERS = ['lesson_id', 'schedule_id', 'date', 'time', 'length', 'teacher', 'student',
-                      'status', 'marked_at', 'marked_by', 'edited_at', 'edited_by', 'created_at'];
+                      'status', 'marked_at', 'marked_by', 'edited_at', 'edited_by', 'created_at', 'trial'];
 var LESSON_COLS = LESSON_HEADERS.length;
 var LESSON_STATUSES = ['done', 'apologized', 'absent'];
 
@@ -870,6 +871,12 @@ function lessonTab() {
     sh.setFrozenRows(1);
     sh.getRange('C:C').setNumberFormat('@');
   }
+  /* a lesson marked as a trial never counts for money; an older tab gets the column once */
+  if (String(sh.getRange(1, LESSON_COLS).getValue() || '').trim() !== 'trial') {
+    sh.getRange(1, LESSON_COLS).setValue('trial');
+    sh.getRange(1, LESSON_COLS).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setColumnWidth(LESSON_COLS, 90);
+  }
   return sh;
 }
 
@@ -896,7 +903,8 @@ function readLessons() {
       marked_by: cleanName(v[i][9]),
       edited_at: String(v[i][10] || '').trim(),
       edited_by: cleanName(v[i][11]),
-      created_at: String(v[i][12] || '').trim()
+      created_at: String(v[i][12] || '').trim(),
+      trial: String(v[i][13] || '').trim().toLowerCase() === 'yes'
     });
   }
   return out;
@@ -1000,7 +1008,7 @@ function generateLessons_() {
       if (existing[key]) continue;
       existing[key] = 1;
       rows.push([lessonId(), sch.schedule_id, dates[d], sch.time, sch.length, sch.teacher, sch.student,
-                 '', '', '', '', '', nowStamp()]);
+                 '', '', '', '', '', nowStamp(), '']);
     }
   }
   if (rows.length) {
@@ -1100,6 +1108,43 @@ function lessonList(body) {
 }
 
 /* the teacher's tap is final. Administration may correct a recorded lesson. */
+/* A lesson on its own, outside any schedule: a single session, or a trial.
+   A trial never counts for money, whatever its status or its report. */
+function lessonAdd(body) {
+  requireScheduleEditor(body);
+  var date = normDate(body.date);
+  var time = cleanTime(body.time);
+  var length = Number(body.length || 0) || 0;
+  var teacher = cleanName(body.teacher);
+  var student = cleanName(body.student);
+  var trial = !!body.trial;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('missing date');
+  if (!time) throw new Error('missing time');
+  if (length < 15 || length > 240) throw new Error('bad length');
+  if (!teacher) throw new Error('missing teacher');
+  if (!student) throw new Error('missing student');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = lessonTab();
+    var lessons = readLessons();
+    /* the same student, teacher, date and time twice is one lesson, not two */
+    for (var i = 0; i < lessons.length; i++) {
+      var l = lessons[i];
+      if (normText(l.student) === normText(student) && normText(l.teacher) === normText(teacher)
+          && l.date === date && l.time === time) throw new Error('duplicate-lesson');
+    }
+    var id = lessonId();
+    var row = [id, '', date, time, length, teacher, student, '', '', '', '', '', nowStamp(), trial ? 'yes' : ''];
+    var last = sh.getLastRow();
+    if (last < 2) sh.getRange(2, 1, 1, LESSON_COLS).setValues([row]);
+    else sh.getRange(last + 1, 1, 1, LESSON_COLS).setValues([row]);
+    return { ok: true, version: VERSION, lesson_id: id, trial: trial };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function lessonMark(body) {
   var id = String((body && body.lesson_id) || '').trim();
   var status = String((body && body.status) || '').trim().toLowerCase();
@@ -1150,12 +1195,15 @@ function lessonEdit(body) {
     var student = body.student ? cleanName(body.student) : target.student;
     var status = body.status === undefined || body.status === null || body.status === ''
       ? target.status : String(body.status).trim().toLowerCase();
+    var trial = body.trial === undefined || body.trial === null || body.trial === ''
+      ? target.trial : !!body.trial;
     if (status && LESSON_STATUSES.indexOf(status) < 0) throw new Error('bad status');
     if (!date) throw new Error('missing date');
     if (!time) throw new Error('missing time');
     if (!(length >= 15 && length <= 240)) throw new Error('bad length');
     sh.getRange(target.row, 3, 1, 5).setValues([[date, time, length, teacher, student]]);
     sh.getRange(target.row, 8).setValue(status);
+    sh.getRange(target.row, LESSON_COLS).setValue(trial ? 'yes' : '');
     if (status && status !== target.status) {
       sh.getRange(target.row, 9).setValue(nowStamp());
       sh.getRange(target.row, 10).setValue(cleanName(body.__staff) || cleanName(body.actor));
@@ -1201,9 +1249,11 @@ function lessonSummary(body) {
     var d = findReports('daily', {});
     for (var i = 0; i < d.length; i++) if (d[i].lesson_id) withReport[d[i].lesson_id] = 1;
   } catch (e) {}
-  var out = { marked: 0, done: 0, apologized: 0, absent: 0, waiting: 0, paid: 0, paid_minutes: 0, unpaid_done: 0 };
+  var out = { marked: 0, done: 0, apologized: 0, absent: 0, waiting: 0, paid: 0, paid_minutes: 0, unpaid_done: 0, trial: 0 };
   for (var j = 0; j < all.length; j++) {
     var l = all[j];
+    /* a trial lesson is never paid: not for done, not for a report, not for absent */
+    if (l.trial) { out.trial++; continue; }
     if (!l.status) { out.waiting++; continue; }
     out.marked++;
     if (l.status === 'done') {

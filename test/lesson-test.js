@@ -286,6 +286,48 @@ function fixture() {
     ok('nothing is made before today', after.every(l => l.date >= daysAgo(0)));
   }
 
+  /* a one-off lesson, and a trial that never counts for money */
+  {
+    const { ctx: ctx5 } = fixture();
+    const A = { __role: 'admin' };
+    const one = ctx5.lessonAdd(Object.assign({ __role: 'admin' }, {
+      date: daysAhead(2), time: '11:00', length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh'
+    }));
+    ok('administration adds a single session', one.ok === true && one.trial === false);
+    const trial = ctx5.lessonAdd(Object.assign({ __role: 'admin' }, {
+      date: daysAhead(2), time: '13:00', length: 60, teacher: 'Menna Nour', student: 'Muhammad Abdullah', trial: true
+    }));
+    ok('administration adds a trial session', trial.ok === true && trial.trial === true);
+    ok('a trial is marked as one in the list',
+       ctx5.lessonList(A).lessons.filter(l => l.lesson_id === trial.lesson_id)[0].trial === true);
+    ok('support can add a one-off lesson too',
+       ctx5.lessonAdd({ __role: 'support', date: daysAhead(3), time: '15:00', length: 30, teacher: 'Aziza Elnelly', student: 'Haroun Alqirsh' }).ok === true);
+    ok('the same lesson twice is refused',
+       err(() => ctx5.lessonAdd({ __role: 'admin', date: daysAhead(2), time: '11:00', length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh' })) === 'duplicate-lesson');
+
+    /* the ordinary one-off: marked done, report saved, it pays */
+    ctx5.lessonMark({ __role: 'teacher', name: 'Menna Nour', lesson_id: one.lesson_id, status: 'done' });
+    ctx5.saveReport({ __role: 'teacher', name: 'Menna Nour', kind: 'daily', date: daysAhead(2), teacher: 'Menna Nour', student: 'Haroun Alqirsh', report: 'a real report', lesson_id: one.lesson_id });
+    const afterOne = ctx5.lessonSummary(A).summary;
+    ok('an ordinary one-off lesson pays once its report is saved', afterOne.paid === 1 && afterOne.paid_minutes === 60, JSON.stringify(afterOne));
+
+    /* the trial: done and with a report, and still nothing */
+    ctx5.lessonMark({ __role: 'teacher', name: 'Menna Nour', lesson_id: trial.lesson_id, status: 'done' });
+    ctx5.saveReport({ __role: 'teacher', name: 'Menna Nour', kind: 'daily', date: daysAhead(2), teacher: 'Menna Nour', student: 'Muhammad Abdullah', report: 'a real report', lesson_id: trial.lesson_id });
+    const afterTrial = ctx5.lessonSummary(A).summary;
+    ok('a trial marked done with a report adds nothing to the money',
+       afterTrial.paid === 1 && afterTrial.paid_minutes === 60, JSON.stringify(afterTrial));
+    ok('the trial is counted as a trial, not as work', afterTrial.trial === 1 && afterTrial.done === 1, JSON.stringify(afterTrial));
+
+    /* and an absent trial is not paid either */
+    const trial2 = ctx5.lessonAdd(Object.assign({ __role: 'admin' }, {
+      date: daysAhead(4), time: '09:00', length: 45, teacher: 'Menna Nour', student: 'Haroun Alqirsh', trial: true
+    }));
+    ctx5.lessonMark({ __role: 'teacher', name: 'Menna Nour', lesson_id: trial2.lesson_id, status: 'absent' });
+    const afterAbsent = ctx5.lessonSummary(A).summary;
+    ok('an absent trial adds nothing to the money', afterAbsent.paid === 1 && afterAbsent.paid_minutes === 60, JSON.stringify(afterAbsent));
+  }
+
   /* stopping a schedule stops new lessons */
   const before = ctx.generateLessons(admin).created;
   ctx.scheduleStop({ __role: 'admin', schedule_id: sch.schedule_id });
