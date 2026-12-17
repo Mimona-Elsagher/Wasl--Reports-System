@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 25;
+var VERSION = 26;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -139,9 +139,8 @@ function addName(body) {
   if (last > 1) {
     var existing = sh.getRange(2, 1, last - 1, 1).getValues();
     for (var i = 0; i < existing.length; i++) {
-      if (String(existing[i][0]).trim().toLowerCase() === name.toLowerCase()) {
-        return { ok: true, kind: kind, name: name, duplicate: true, names: readNames(kind) };
-      }
+      /* one rule everywhere: trim, collapse repeated spaces, ignore case */
+      if (normText(existing[i][0]) === normText(name)) throw new Error('duplicate-name');
     }
   }
   sh.appendRow([name]);
@@ -283,19 +282,25 @@ function readStaff() {
   if (last < 2) return [];
   var v = sh.getRange(2, 1, last - 1, 4).getDisplayValues();
   var out = [];
+  var seen = {};
   for (var i = 0; i < v.length; i++) {
     var role = String(v[i][0] || '').trim().toLowerCase();
     var name = cleanName(v[i][1]);
     var act = String(v[i][2] || '').trim().toLowerCase();
     var active = !(act === 'false' || act === '0' || act === 'no' || act === 'لا' || act === 'غير مفعل');
     if (!role || !name) continue;
-    out.push({ row: i + 2, role: role, name: name, active: active, added: String(v[i][3] || '').trim() });
+    /* the same name twice in one role, typed by hand: the first row keeps the name,
+       the later ones are marked and never offered at sign-in */
+    var key = role + '|' + normText(name);
+    var dup = !!seen[key];
+    if (!dup) seen[key] = 1;
+    out.push({ row: i + 2, role: role, name: name, active: active, added: String(v[i][3] || '').trim(), duplicate: dup });
   }
   return out;
 }
 
 function activeStaffForRole(role) {
-  return readStaff().filter(function (r) { return r.role === role && r.active; });
+  return readStaff().filter(function (r) { return r.role === role && r.active && !r.duplicate; });
 }
 
 function staffByPass(pass) {
@@ -513,6 +518,10 @@ function staffSave(body) {
     for (var j = 0; j < rows.length; j++) if (rows[j].row === row) target = rows[j];
     if (!target) throw new Error('staff not found');
     if (!isAdmin && target.role === 'admin') throw new Error('not-admin');
+    for (var k = 0; k < rows.length; k++) {
+      if (rows[k].row === row) continue;
+      if (rows[k].role === role && normText(rows[k].name) === normText(name)) throw new Error('duplicate-name');
+    }
     sh.getRange(row, 1, 1, 3).setValues([[role, name, active ? 'نعم' : 'لا']]);
     return { ok: true, version: VERSION, updated: true, staff: publicStaff() };
   } finally {
@@ -523,7 +532,7 @@ function staffSave(body) {
 /* the Team page's list: names and state, never the passwords */
 function publicStaff() {
   return readStaff().map(function (r) {
-    return { row: r.row, role: r.role, name: r.name, active: r.active, added: r.added };
+    return { row: r.row, role: r.role, name: r.name, active: r.active, added: r.added, duplicate: !!r.duplicate };
   });
 }
 
@@ -797,7 +806,7 @@ function readNames(kind) {
   for (var i = 0; i < values.length; i++) {
     var n = String(values[i][0]).trim();
     if (!n) continue;
-    var k = n.toLowerCase();
+    var k = normText(n);
     if (seen[k]) continue;
     seen[k] = 1;
     out.push(n);

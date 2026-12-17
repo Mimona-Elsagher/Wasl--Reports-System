@@ -210,7 +210,7 @@
         function errText(m) {
             if (m === 'not-admin') return L('Only an administration account can change the team.', 'الإدارة بس هي اللي تقدر تعدّل الفريق.');
             if (m === 'wrong-password' || m === 'unauthorized') return L('Your session expired, sign in again.', 'جلستك انتهت، سجّلي الدخول تاني.');
-            if (m === 'duplicate-name') return L('That name is already in this role.', 'الاسم ده موجود بالفعل في الدور ده.');
+            if (m === 'duplicate-name') return L('That name already exists. Add something to tell them apart.', 'الاسم ده موجود بالفعل. ضيفي حاجة تميّزهم.');
             if (m === 'missing password') return L('Type a password.', 'اكتبي كلمة السر.');
             if (m === 'missing name') return L('Type a name.', 'اكتبي الاسم.');
             if (m === 'unknown action') return L('The sheet bridge needs the new version first.', 'الربط محتاج النسخة الجديدة الأول.');
@@ -249,7 +249,9 @@
                 rows.forEach(function (x) {
                     html += '<div class="member' + (x.active ? '' : ' off') + '">'
                         + '<div class="who"><div class="nm">' + esc(x.name) + '</div>'
-                        + '<div class="st">' + (x.active ? L('active', 'مفعّل') : L('switched off', 'موقوف')) + '</div></div>'
+                        + '<div class="st">' + (x.active ? L('active', 'مفعّل') : L('switched off', 'موقوف'))
+                        + (x.duplicate ? ' · ' + L('duplicate name, not offered at sign-in', 'اسم مكرر، مش بيتعرض في الدخول') : '')
+                        + '</div></div>'
                         + (isAdmin
                             ? '<button type="button" class="mini" data-edit="' + x.row + '">' + L('Edit', 'تعديل') + '</button>'
                               + '<button type="button" class="mini" data-toggle="' + x.row + '">' + (x.active ? L('Off', 'إيقاف') : L('On', 'تشغيل')) + '</button>'
@@ -348,7 +350,7 @@
                     if (isNames(mode)) {
                         names = j.names || names;
                         render();
-                        setMsg(j.duplicate ? L('That name is already in the list.', 'الاسم ده موجود في القائمة بالفعل.')
+                        setMsg(j.duplicate ? L('That name already exists. Add something to tell them apart.', 'الاسم ده موجود بالفعل. ضيفي حاجة تميّزهم.')
                                            : L('Added.', 'تمت الإضافة.'), true);
                     } else {
                         staff = j.staff || [];

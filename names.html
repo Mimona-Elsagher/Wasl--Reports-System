@@ -237,16 +237,18 @@
                         render();
                         input.value = '';
                         setMsg(j.duplicate
-                            ? L('That name is already in the list.', 'الاسم ده موجود في القائمة بالفعل.')
+                            ? L('That name already exists. Add something to tell them apart.', 'الاسم ده موجود بالفعل. ضيفي حاجة تميّزهم.')
                             : L('Added.', 'تمت الإضافة.'), !j.duplicate);
                         return;
                     }
                     var m = (j && j.error) || '';
-                    setMsg(m === 'wrong-password'
+                    setMsg(m === 'duplicate-name'
+                        ? L('That name already exists. Add something to tell them apart.', 'الاسم ده موجود بالفعل. ضيفي حاجة تميّزهم.')
+                        : (m === 'wrong-password'
                         ? L('The password has expired, sign in again.', 'كلمة السر انتهت، سجّلي الدخول تاني.')
                         : (m === 'missing name'
                             ? L('Type a name first.', 'اكتبي الاسم الأول.')
-                            : L('Could not add the name, try again.', 'مش قادرة أضيف الاسم، جرّبي تاني.')), false);
+                            : L('Could not add the name, try again.', 'مش قادرة أضيف الاسم، جرّبي تاني.'))), false);
                 })
                 .catch(function () {
                     setMsg(L('Could not add the name, try again.', 'مش قادرة أضيف الاسم، جرّبي تاني.'), false);

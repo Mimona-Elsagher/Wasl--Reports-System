@@ -558,6 +558,7 @@
       .then(function (r) { return r.json(); })
       .then(function (j) {
         if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+        if (j.duplicate) throw new Error('duplicate-name');
         return j;
       });
   }
@@ -988,6 +989,8 @@
           toast(T('الإضافة من هنا لسه مش متفعّلة', 'Adding from here is not on yet'));
           var link = sheetUrl();
           if (link) window.open(link, '_blank', 'noopener');
+        } else if (err && err.message === 'duplicate-name') {
+          toast(T('الاسم ده موجود بالفعل. ضيفي حاجة تميّزهم.', 'That name already exists. Add something to tell them apart.'));
         } else {
           toast(T('ماحصلتش الإضافة، جرّبي تاني', 'Could not add, try again'));
         }
