@@ -92,6 +92,17 @@
                 if (c) c.textContent = open ? '\u25B4' : '\u25BE';
             });
         }
+
+        /* the settings page sits with the administration entries, and only an
+           administration session ever sees it */
+        if (role.role === 'admin') {
+            var set = document.createElement('a');
+            set.className = 'menu-btn';
+            set.id = 'hub-settings';
+            set.href = 'settings.html';
+            set.textContent = L('Settings', 'الإعدادات');
+            menu.appendChild(set);
+        }
     }
 
     paintWho();

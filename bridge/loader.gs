@@ -12,9 +12,9 @@
  *      Version: New version > Deploy. The /exec URL does not change.
  */
 
-var LOADER_VERSION = 29;
+var LOADER_VERSION = 30;
 var REMOTE_URL = 'https://mimona-elsagher.github.io/Wasl--Reports-System/wasl-bridge.js';
-var CACHE_KEY = 'wasl_bridge_code_v16';
+var CACHE_KEY = 'wasl_bridge_code_v17';
 var CACHE_SECONDS = 300;
 
 function doGet(e) { return run_(false, e); }

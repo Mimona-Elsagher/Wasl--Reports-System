@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 29;
+var VERSION = 30;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -99,6 +99,10 @@ function doPost(e) {
     if (action === 'recent') return json(recentAdditions(body));
     if (action === 'staffLogin') return json(staffLogin(body));
     if (action === 'staffSave') return json(staffSave(body));
+    if (action === 'passList') return json(passList(body));
+    if (action === 'passSetName') return json(passSetName(body));
+    if (action === 'passClearName') return json(passClearName(body));
+    if (action === 'passSetRole') return json(passSetRole(body));
     if (action === 'staffList') {
       /* administration sees everybody; support and supervision see everyone but the
          administration list, and can change nothing */
@@ -294,20 +298,29 @@ function checkRole(body) {
 }
 
 /* ---------------- named staff accounts ---------------- */
-/* Staff tab in the settings file: role | name | active | added (no passwords: each role
-   keeps its one shared password, a person is only a name) */
+/* Staff tab in the settings file:
+   role | name | active | added | own password | password changed at
+   A person with their own password signs in with that one; everybody else in the
+   role keeps using the role's shared password from the Settings tab. */
 var STAFF_TAB = 'Staff';
-var STAFF_HEADERS = ['الدور', 'الاسم', 'مفعّل', 'أضيف في'];
+var STAFF_HEADERS = ['الدور', 'الاسم', 'مفعّل', 'أضيف في', 'كلمة المرور', 'كلمة المرور محدثة في'];
 var STAFF_ROLES = ['admin', 'support', 'supervision'];
+var STAFF_COLS = 6;
 
 function staffTab() {
   var ss = openSettings();
   var sh = ss.getSheetByName(STAFF_TAB);
   if (!sh) {
     sh = ss.insertSheet(STAFF_TAB);
-    sh.getRange(1, 1, 1, 4).setValues([STAFF_HEADERS]);
-    sh.getRange(1, 1, 1, 4).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.getRange(1, 1, 1, STAFF_COLS).setValues([STAFF_HEADERS]);
+    sh.getRange(1, 1, 1, STAFF_COLS).setFontWeight('bold').setBackground('#f4ecdc');
     sh.setFrozenRows(1);
+    return sh;
+  }
+  /* a tab made by the older build has four columns: add the two password headers */
+  if (sh.getLastColumn() < STAFF_COLS) {
+    sh.getRange(1, 5, 1, 2).setValues([[STAFF_HEADERS[4], STAFF_HEADERS[5]]]);
+    sh.getRange(1, 5, 1, 2).setFontWeight('bold').setBackground('#f4ecdc');
   }
   return sh;
 }
@@ -316,7 +329,7 @@ function readStaff() {
   var sh = staffTab();
   var last = sh.getLastRow();
   if (last < 2) return [];
-  var v = sh.getRange(2, 1, last - 1, 4).getDisplayValues();
+  var v = sh.getRange(2, 1, last - 1, STAFF_COLS).getDisplayValues();
   var out = [];
   var seen = {};
   for (var i = 0; i < v.length; i++) {
@@ -330,7 +343,13 @@ function readStaff() {
     var key = role + '|' + normText(name);
     var dup = !!seen[key];
     if (!dup) seen[key] = 1;
-    out.push({ row: i + 2, role: role, name: name, active: active, added: String(v[i][3] || '').trim(), duplicate: dup });
+    out.push({
+      row: i + 2, role: role, name: name, active: active,
+      added: String(v[i][3] || '').trim(),
+      pass: String(v[i][4] == null ? '' : v[i][4]).trim(),
+      passAt: String(v[i][5] || '').trim(),
+      duplicate: dup
+    });
   }
   return out;
 }
@@ -507,20 +526,27 @@ function staffLogin(body) {
     return { ok: true, version: VERSION, role: role, name: made0.name, token: made0.token, exp: made0.exp };
   }
   if (STAFF_ROLES.indexOf(role) < 0) throw new Error('unknown role');
-  var real = role === 'admin' ? adminPass() : staffPass();
-  if (!real) throw new Error('no-password');
-  if (pass !== real) throw new Error('wrong-password');
   var rows = activeStaffForRole(role);
+  var person = null;
   if (rows.length) {
-    var found = null;
     for (var i = 0; i < rows.length; i++) {
-      if (normText(rows[i].name) === normText(name)) { found = rows[i].name; break; }
+      if (normText(rows[i].name) === normText(name)) { person = rows[i]; break; }
     }
-    if (!found) throw new Error('unknown-name');
-    name = found;
+    if (!person) throw new Error('unknown-name');
+    name = person.name;
+  }
+  /* one password per person: a name that has its own password answers to that one
+     only, everybody else in the role keeps the role's shared password. The two are
+     checked separately, so changing one never changes the other. */
+  if (person && person.pass) {
+    if (pass !== person.pass) throw new Error('wrong-password');
+  } else {
+    var real = role === 'admin' ? adminPass() : staffPass();
+    if (!real) throw new Error('no-password');
+    if (pass !== real) throw new Error('wrong-password');
   }
   var made = saveToken(name, role);
-  return { ok: true, version: VERSION, role: role, name: made.name, token: made.token, exp: made.exp };
+  return { ok: true, version: VERSION, role: role, name: made.name, token: made.token, exp: made.exp, own: !!(person && person.pass) };
 }
 
 /* the Team page: add, rename, deactivate or reset a staff member */
@@ -572,8 +598,133 @@ function staffSave(body) {
 /* the Team page's list: names and state, never the passwords */
 function publicStaff() {
   return readStaff().map(function (r) {
-    return { row: r.row, role: r.role, name: r.name, active: r.active, added: r.added, duplicate: !!r.duplicate };
+    return { row: r.row, role: r.role, name: r.name, active: r.active, added: r.added, duplicate: !!r.duplicate, hasPass: !!r.pass };
   });
+}
+
+/* ---------------- the Settings page: one password per person ----------------
+   Administration only, and only over the bridge: a support or supervision token is
+   refused here, so the passwords cannot be read or written from their sessions.
+   Nothing here ever returns a password; only whether one is set. */
+
+var PASS_MIN = 4;
+
+function passProblem(pass) {
+  var p = String(pass == null ? '' : pass).trim();
+  if (!p) return 'missing password';
+  if (p.length < PASS_MIN) return 'short password';
+  return '';
+}
+
+/* the same password on two names would make "who did this" a guess, and a personal
+   password equal to a role password would be ambiguous too */
+function passTaken(pass, exceptRow) {
+  var p = String(pass == null ? '' : pass).trim();
+  if (p === adminPass() || p === staffPass() || p === deletePass()) return true;
+  var rows = readStaff();
+  for (var i = 0; i < rows.length; i++) {
+    if (exceptRow && rows[i].row === exceptRow) continue;
+    if (rows[i].pass && rows[i].pass === p) return true;
+  }
+  return false;
+}
+
+function staffTarget(body) {
+  var rows = readStaff();
+  var row = Number((body && body.row) || 0) || 0;
+  if (row) {
+    for (var i = 0; i < rows.length; i++) if (rows[i].row === row) return rows[i];
+    return null;
+  }
+  var role = String((body && body.role) || '').toLowerCase();
+  var name = cleanName(body && body.name);
+  if (!role || !name) return null;
+  for (var j = 0; j < rows.length; j++) {
+    if (rows[j].role === role && normText(rows[j].name) === normText(name)) return rows[j];
+  }
+  return null;
+}
+
+function passState() {
+  return readStaff().map(function (r) {
+    return { row: r.row, role: r.role, name: r.name, active: r.active, duplicate: !!r.duplicate, hasPass: !!r.pass, passAt: r.passAt || '' };
+  });
+}
+
+function passList(body) {
+  checkAdmin(body);
+  return {
+    ok: true, version: VERSION, staff: passState(),
+    rolePass: { admin: !!adminPass(), staff: !!staffPass() }
+  };
+}
+
+function passSetName(body) {
+  checkAdmin(body);
+  /* the new password travels as newPass: body.pass is the session's own password */
+  var pass = String((body && body.newPass) == null ? '' : body.newPass).trim();
+  var bad = passProblem(pass);
+  if (bad) throw new Error(bad);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var target = staffTarget(body);
+    if (!target) throw new Error('staff not found');
+    if (passTaken(pass, target.row)) throw new Error('duplicate-password');
+    var sh = staffTab();
+    sh.getRange(target.row, 5).setNumberFormat('@');
+    sh.getRange(target.row, 5).setValue(pass);
+    sh.getRange(target.row, 6).setValue(nowStamp());
+    return { ok: true, version: VERSION, staff: passState(), rolePass: { admin: !!adminPass(), staff: !!staffPass() } };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function passClearName(body) {
+  checkAdmin(body);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var target = staffTarget(body);
+    if (!target) throw new Error('staff not found');
+    /* taking the last way into administration away would lock everybody out */
+    if (target.role === 'admin' && !adminPass()) {
+      var rows = readStaff();
+      var others = 0;
+      for (var i = 0; i < rows.length; i++) {
+        if (rows[i].row !== target.row && rows[i].role === 'admin' && rows[i].pass) others++;
+      }
+      if (!others) throw new Error('last-admin-password');
+    }
+    var sh = staffTab();
+    sh.getRange(target.row, 5, 1, 2).setValues([['', '']]);
+    return { ok: true, version: VERSION, staff: passState(), rolePass: { admin: !!adminPass(), staff: !!staffPass() } };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* the role password everybody without their own password uses */
+function passSetRole(body) {
+  checkAdmin(body);
+  var which = String((body && body.which) || '').toLowerCase();
+  if (which !== 'admin' && which !== 'staff') throw new Error('unknown role');
+  var pass = String((body && body.newPass) == null ? '' : body.newPass).trim();
+  var bad = passProblem(pass);
+  if (bad) throw new Error(bad);
+  if (passTaken(pass, 0)) throw new Error('duplicate-password');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = settingsTab();
+    var cell = which === 'admin' ? ADMIN_CELL : STAFF_CELL;
+    sh.getRange(cell).setNumberFormat('@');
+    sh.getRange(cell).setValue(pass);
+    return { ok: true, version: VERSION, which: which, staff: passState(), rolePass: { admin: !!adminPass(), staff: !!staffPass() } };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /* deleting a report: the delete password, or an admin session */
