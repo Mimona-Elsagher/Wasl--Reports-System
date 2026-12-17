@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 17;
+var VERSION = 18;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -73,7 +73,14 @@ function doPost(e) {
     ensureSplit();
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var action = body.action || 'add';
-    if (action === 'save') return json(saveReport(body));
+    if (action === 'save') {
+      try {
+        return json(saveReport(body));
+      } catch (errSave) {
+        try { props().setProperty('wasl_save_error', String(errSave && errSave.message ? errSave.message : errSave).slice(0, 300)); } catch (e) {}
+        throw errSave;
+      }
+    }
     if (action === 'delete') return json(deleteReport(body));
     if (action === 'deleteName') return json(deleteName(body));
     if (action === 'checkPass') { checkPass(body.pass); return json({ ok: true, version: VERSION }); }
@@ -146,10 +153,16 @@ function saveReport(body) {
     }
     if (!row) row = findRow(sh, date, teacher, student);
     if (row) {
-      /* an edit keeps the time the report was first added; an older row with no
-         time keeps it blank rather than pretending it was added now */
+      /* an edit keeps the time the report was first added. A row that has no time
+         yet (it was saved before the column existed) gets one now, so it can show
+         up in the bell instead of staying blank for ever. */
       sh.getRange(row, 1, 1, 4).setValues([[date, teacher, student, report]]);
-      return { ok: true, kind: kind, row: row, updated: true };
+      var had = String(sh.getRange(row, 5).getDisplayValue() || '').trim();
+      if (!had) {
+        sh.getRange(row, 5).setNumberFormat('@');
+        sh.getRange(row, 5).setValue(nowStamp());
+      }
+      return { ok: true, kind: kind, row: row, updated: true, addedAt: String(sh.getRange(row, 5).getDisplayValue() || '') };
     }
     sh.appendRow([date, teacher, student, report, nowStamp()]);
     var addedRow = sh.getLastRow();
@@ -696,6 +709,17 @@ function cellText(v) {
   return String(v).replace(/\s+/g, ' ').trim();
 }
 
+/* how many report rows already carry a وقت الإضافة */
+function countTimed(sh) {
+  if (!sh) return 0;
+  var last = sh.getLastRow();
+  if (last < 2) return 0;
+  var vals = sh.getRange(2, 5, last - 1, 1).getDisplayValues();
+  var n = 0;
+  for (var i = 0; i < vals.length; i++) if (String(vals[i][0] || '').trim()) n++;
+  return n;
+}
+
 function countRows(sh) {
   if (!sh) return 0;
   var last = sh.getLastRow();
@@ -721,6 +745,20 @@ function statusReport() {
   if (err) out.splitError = err;
   var loaderErr = props().getProperty('wasl_loader_error');
   if (loaderErr) out.loaderError = loaderErr;
+  var saveErr = props().getProperty('wasl_save_error');
+  if (saveErr) out.saveError = saveErr;
+  try {
+    var rd = reportTab('daily');
+    out.daily = {
+      rows: countRows(rd),
+      timed: countTimed(rd),
+      lastRowDate: String(rd.getLastRow() > 1 ? rd.getRange(rd.getLastRow(), 1).getDisplayValue() : '')
+    };
+    var rm = reportTab('monthly');
+    out.monthly = { rows: countRows(rm), timed: countTimed(rm) };
+  } catch (e3) {
+    out.reportStatsError = String(e3 && e3.message ? e3.message : e3);
+  }
   var pending = props().getProperty('wasl_split_pending');
   if (pending) { try { out.pendingFiles = JSON.parse(pending); } catch (e) {} }
   try {
