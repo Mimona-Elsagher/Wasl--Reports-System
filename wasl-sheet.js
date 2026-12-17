@@ -1353,6 +1353,12 @@
       (tw || teacherEl).style.display = 'none';
     }
     if (namesBox) namesBox.style.gridTemplateColumns = '1fr';
+    /* the teacher's own name is their identity: it is already known, so it is filled and locked */
+    var formTeacher = document.getElementById('teacher-name');
+    if (formTeacher && roleName()) {
+      if (!String(formTeacher.value || '').trim()) formTeacher.value = roleName();
+      formTeacher.setAttribute('readonly', 'readonly');
+    }
   }
 
   function openSaved() {
