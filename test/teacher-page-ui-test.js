@@ -74,6 +74,7 @@ const PROBE = `
 
 const HUB_PROBE = `
 <script>
+window.onerror = function (m, u, l, c, e) { document.body.setAttribute('data-err', String(m) + ' @' + l + ':' + c); };
 (function () {
   var tries = 0;
   function collect() {
@@ -87,9 +88,12 @@ const HUB_PROBE = `
           return { text: a.textContent.replace(/\s+/g, ' ').trim(), href: a.getAttribute('href') };
         }),
         aboveLessons: !!(todayBox && (miss.compareDocumentPosition(todayBox) & Node.DOCUMENT_POSITION_FOLLOWING)),
-        bg: getComputedStyle(miss).backgroundColor,
-        headingColour: getComputedStyle(miss.querySelector('h2')).color
+        bg: miss ? getComputedStyle(miss).backgroundColor : null,
+        headingColour: miss ? getComputedStyle(miss.querySelector('h2')).color : null
       } : null,
+      bellShown: (document.getElementById('teacher-bell') || {}).style ? document.getElementById('teacher-bell').style.display : null,
+      bellCount: (document.getElementById('teacher-bell-count') || {}).textContent,
+      tabBarShown: (document.getElementById('hub-tabs') || {}).style ? document.getElementById('hub-tabs').style.display : null,
       tabs: Array.prototype.map.call(document.querySelectorAll('.hub-tab'), function (b) { return b.textContent.trim(); }),
       menuShown: (document.getElementById('hub-menu') || {}).style ? document.getElementById('hub-menu').style.display : '',
       times: cards.map(function (c) { return ((c.querySelector('.when') || {}).textContent || '').trim(); }),
@@ -110,8 +114,13 @@ const HUB_PROBE = `
     document.body.setAttribute('data-hub', JSON.stringify(out));
   }
   (function again() {
+    /* a teacher's home draws lesson cards; the staff homes draw menu buttons instead, so either
+       one means the page has painted */
+    /* a teacher's home draws lesson cards; the staff homes draw menu buttons and never any cards,
+       so the menu is only accepted once the cards have had their chance */
     if (document.querySelectorAll('.lesson-card').length) return collect();
-    if (tries++ > 200) { document.body.setAttribute('data-hub', JSON.stringify({ failed: 'no cards' })); return; }
+    if (tries > 60 && document.querySelectorAll('#hub-menu .menu-btn').length) return collect();
+    if (tries++ > 200) return collect();
     setTimeout(again, 50);
   })();
 })();
@@ -159,6 +168,7 @@ const server = http.createServer((req, res) => {
   }
   if (u.pathname === '/wasl-session.js') {
     res.writeHead(200, { 'Content-Type': 'application/javascript' });
+    console.log('SESSION ROLE ' + ROLE);
     return res.end('window.WASL_SESSION={read:function(){return {role:"' + ROLE + '",name:"'
       + (ROLE === 'admin' ? 'Mimona Elsagher' : ROLE === 'support' ? 'Rabab' : 'Menna Nour') + '"};}};');
   }
@@ -191,6 +201,8 @@ function dump(page) {
       '--window-size=390,1600', '--virtual-time-budget=9000', '--dump-dom', 'http://127.0.0.1:' + PORT + (page || '/teacher-log.html')];
     execFile('/usr/bin/google-chrome', args, { timeout: 90000, maxBuffer: 40 * 1024 * 1024 }, (err, so) => {
       const m = String(so || '').match(/data-(?:probe|hub)="([^"]*)"/);
+      const e2 = String(so || '').match(/data-err="([^"]*)"/);
+      if (e2) console.log('PAGE ERROR ' + e2[1]);
       const raw = m ? m[1] : '';
       resolve(raw.replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'));
     });
@@ -277,9 +289,12 @@ function dump(page) {
      JSON.stringify([doneCard.stateIcon, apoCard.stateIcon, openCard.stateIcon]));
   ok('the missing reports card reads as an alert, not a neutral card',
      /^rgb\(253, 238, 234\)$/.test(miss.bg || ''), JSON.stringify([miss.bg, miss.headingColour]));
+  ok('the dashboard carries the bell with its count',
+     hub.bellShown === '' && hub.bellCount === '1', JSON.stringify([hub.bellShown, hub.bellCount]));
   ok('the page opens on two options, the dashboard and the menu',
-     JSON.stringify(hub.tabs) === JSON.stringify(['لوحة اليوم', 'القائمة']) && hub.menuShown === 'none',
-     JSON.stringify([hub.tabs, hub.menuShown]));
+     JSON.stringify(hub.tabs) === JSON.stringify(['لوحة اليوم', 'القائمة'])
+       && hub.menuShown === 'none' && hub.tabBarShown === '',
+     JSON.stringify([hub.tabs, hub.menuShown, hub.tabBarShown]));
   ok('the page starts at the top, so the logo and the name are reachable',
      typeof doneCard.shellTop === 'number' && doneCard.shellTop >= 0,
      JSON.stringify([doneCard.bodyAlign, doneCard.shellTop]));
@@ -302,10 +317,11 @@ function dump(page) {
     raw = await dump('/hub.html');
     let staffHub = {};
     try { staffHub = JSON.parse(raw); } catch (e) {}
-    const staffTabs = (staffHub.tabs || []).filter(t => t.length);
     ok('the ' + staffRole + ' home carries no dashboard and menu split',
-       staffTabs.length === 0 && (staffHub.menuShown === '' || staffHub.menuShown === undefined),
-       JSON.stringify([staffTabs, staffHub.menuShown]));
+       staffHub.tabBarShown === 'none' && (staffHub.menuShown === '' || staffHub.menuShown === undefined),
+       JSON.stringify([staffHub.tabBarShown, staffHub.menuShown]));
+    ok('and the teacher bell is not on the ' + staffRole + ' home',
+       staffHub.bellShown === 'none', JSON.stringify(staffHub.bellShown));
   }
   ROLE = 'teacher';
 

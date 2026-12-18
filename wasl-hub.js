@@ -234,7 +234,7 @@
         if (!todayLessons || role.role !== 'teacher') return;
         var missing = todayLessons.filter(function (x) { return insideReportWindow(x); })
             .sort(function (a, b) { return String(lessonDay(a) + lessonTime(a)).localeCompare(String(lessonDay(b) + lessonTime(b))); });
-        if (!missing.length) return;
+        if (!missing.length) { paintBellCount(0); return; }
         var box = document.createElement('div');
         box.id = 'hub-missing';
         box.className = 'missing-card';
@@ -250,9 +250,21 @@
             box.appendChild(a);
         });
         todayBox.parentNode.insertBefore(box, todayBox);
+        paintBellCount(missing.length);
         var tabNow = 'dash';
         try { tabNow = localStorage.getItem(TAB_KEY) || 'dash'; } catch (e) {}
         if (tabNow === 'menu') box.style.display = 'none';
+    }
+
+    /* the bell on the teacher's dashboard is a shortcut to that same card, with its count */
+    function paintBellCount(n) {
+        var btn = document.getElementById('teacher-bell');
+        var badge = document.getElementById('teacher-bell-count');
+        if (!btn) return;
+        btn.style.display = role.role === 'teacher' ? '' : 'none';
+        if (!badge) return;
+        badge.textContent = n ? String(n) : '';
+        badge.className = 'teacher-bell-count' + (n ? ' on' : '');
     }
 
     function paintToday() {
@@ -495,6 +507,15 @@
     renderMenu();
     paintTabs();
     loadToday();
+
+    var bellBtn = document.getElementById('teacher-bell');
+    if (bellBtn) {
+        bellBtn.addEventListener('click', function () {
+            applyTab('dash');
+            var card = document.getElementById('hub-missing');
+            if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+    }
 
     var pill = document.getElementById('lang-btn');
     if (pill) {
