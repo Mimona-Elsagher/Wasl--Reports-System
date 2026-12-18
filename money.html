@@ -216,9 +216,9 @@
                 var counts = [
                     [L('attended', 'حضرها'), num(t.done), ''],
                     [L('absent', 'غياب'), num(t.absent),
-                     num(t.absent_teacher) ? L('of them ' + t.absent_teacher + ' recorded by the teacher', 'منها ' + t.absent_teacher + ' سجّلها المعلم') : ''],
+                     (role.role === 'admin' && num(t.absent_teacher)) ? L('of them ' + t.absent_teacher + ' recorded by the teacher', 'منها ' + t.absent_teacher + ' سجّلها المعلم') : ''],
                     [L('apology', 'اعتذار'), num(t.apologized),
-                     num(t.apologized_teacher) ? L('of them ' + t.apologized_teacher + ' recorded by the teacher', 'منها ' + t.apologized_teacher + ' سجّلها المعلم') : ''],
+                     (role.role === 'admin' && num(t.apologized_teacher)) ? L('of them ' + t.apologized_teacher + ' recorded by the teacher', 'منها ' + t.apologized_teacher + ' سجّلها المعلم') : ''],
                     [L('teacher absence', 'غياب من المعلم'), num(t.teacher_absent), L('outside the money', 'خارج الحساب')],
                     [L('teacher apology', 'اعتذار من المعلم'), num(t.teacher_apology), L('outside the money', 'خارج الحساب')],
                     [L('not recorded', 'لسه من غير حالة'), num(t.waiting), ''],

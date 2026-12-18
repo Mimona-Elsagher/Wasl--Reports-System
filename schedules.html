@@ -941,6 +941,8 @@
             return true;
         }
         function lockedText(j) {
+            /* a teacher hears that the lesson is recorded, never who recorded it */
+            if (iAm() === 'teacher') return markFinalText();
             var by = (j && j.recorded_by) || '';
             var who = (j && j.recorded_role) === 'teacher' ? L('the teacher', 'المعلم')
                 : (j && j.recorded_role) === 'support' ? L('support', 'الدعم الفني')
