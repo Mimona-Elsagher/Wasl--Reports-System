@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 59;
+var VERSION = 60;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -730,8 +730,27 @@ function publicStaff() {
    every two weeks. state is active or stopped; a stopped schedule keeps its history. */
 var SCHEDULE_TAB = 'Schedules';
 var SCHEDULE_HEADERS = ['schedule_id', 'student', 'teacher', 'days', 'time', 'length',
-                        'start_date', 'period', 'state', 'created_at', 'created_by', 'updated_at', 'end_date', 'tz'];
+                        'start_date', 'period', 'state', 'created_at', 'created_by', 'updated_at', 'end_date', 'tz', 'times'];
 var SCHEDULE_COLS = SCHEDULE_HEADERS.length;
+
+/* a column number as a sheet letter: 1 is A, 27 is AA */
+function colLetter_(n) {
+  var out = '';
+  var v = Math.max(1, Number(n) || 1);
+  while (v > 0) {
+    var r = (v - 1) % 26;
+    out = String.fromCharCode(65 + r) + out;
+    v = Math.floor((v - 1) / 26);
+  }
+  return out;
+}
+
+/* a column is found by its name, never by counting from the end */
+function scheduleCol_(name) {
+  var i = SCHEDULE_HEADERS.indexOf(String(name));
+  if (i < 0) throw new Error('no schedule column ' + name);
+  return i + 1;
+}
 var SCHEDULE_PERIODS = ['weekly', 'biweekly'];
 
 function scheduleTab() {
@@ -745,18 +764,29 @@ function scheduleTab() {
   }
   /* the tab is made wide enough for every schedule column before any is written */
   ensureWidth_(sh, SCHEDULE_COLS);
+  ensureWidth_(sh, SCHEDULE_COLS);
+  /* a day may keep its own start time: an older tab gets the column once */
+  var colTimes = scheduleCol_('times');
+  if (String(sh.getRange(1, colTimes).getValue() || '').trim() !== 'times') {
+    sh.getRange(1, colTimes).setValue('times');
+    sh.getRange(1, colTimes).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.getRange(colLetter_(colTimes) + ':' + colLetter_(colTimes)).setNumberFormat('@');
+    sh.setColumnWidth(colTimes, 200);
+  }
   /* a schedule's wall clock belongs to one time zone; an older tab gets the column once */
-  if (String(sh.getRange(1, SCHEDULE_COLS).getValue() || '').trim() !== 'tz') {
-    sh.getRange(1, SCHEDULE_COLS).setValue('tz');
-    sh.getRange(1, SCHEDULE_COLS).setFontWeight('bold').setBackground('#f4ecdc');
-    sh.setColumnWidth(SCHEDULE_COLS, 160);
+  var colTz = scheduleCol_('tz');
+  if (String(sh.getRange(1, colTz).getValue() || '').trim() !== 'tz') {
+    sh.getRange(1, colTz).setValue('tz');
+    sh.getRange(1, colTz).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setColumnWidth(colTz, 160);
   }
   /* a schedule runs to its own end date; a tab made by an older build gets the column once */
-  if (String(sh.getRange(1, SCHEDULE_COLS - 1).getValue() || '').trim() !== 'end_date') {
-    sh.getRange(1, SCHEDULE_COLS).setValue('end_date');
-    sh.getRange(1, SCHEDULE_COLS).setFontWeight('bold').setBackground('#f4ecdc');
-    sh.getRange((SCHEDULE_COLS - 1) + ':' + (SCHEDULE_COLS - 1)).setNumberFormat('@');
-    sh.setColumnWidth(SCHEDULE_COLS - 1, 130);
+  var colEnd = scheduleCol_('end_date');
+  if (String(sh.getRange(1, colEnd).getValue() || '').trim() !== 'end_date') {
+    sh.getRange(1, colEnd).setValue('end_date');
+    sh.getRange(1, colEnd).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.getRange(colLetter_(colEnd) + ':' + colLetter_(colEnd)).setNumberFormat('@');
+    sh.setColumnWidth(colEnd, 130);
   }
   return sh;
 }
@@ -786,7 +816,8 @@ function readSchedules() {
       updated_at: String(v[i][11] || '').trim(),
       end_date: String(v[i][12] || '').trim()
         || (String(v[i][6] || '').trim() ? dateKey(addDays(parseDay(v[i][6]), 365)) : ''),
-      tz: String(v[i][13] || '').trim() || Session.getScriptTimeZone()
+      tz: String(v[i][13] || '').trim() || Session.getScriptTimeZone(),
+      times: String(v[i][14] || '').trim()
     });
   }
   return out;
@@ -810,6 +841,65 @@ function cleanDays(raw) {
   }
   out.sort(function (a, b) { return a - b; });
   return out.join(',');
+}
+
+/* A schedule may keep a different start time for each of its days: {"0":"17:00","4":"19:00"},
+   keyed by weekday (Sunday = 0). With no map, the schedule's own time is the one time. */
+function cleanTimes(raw, days, fallback) {
+  var src = raw;
+  if (typeof src === 'string') { try { src = JSON.parse(src || '{}'); } catch (e) { src = {}; } }
+  if (!src || typeof src !== 'object') src = {};
+  var list = String(days == null ? '' : days).split(',');
+  var map = {};
+  for (var i = 0; i < list.length; i++) {
+    var k = String(list[i]).trim();
+    if (k === '') continue;
+    var t = cleanTime(src[k] || src[Number(k)] || '');
+    if (t) map[k] = t;
+  }
+  for (var j = 0; j < list.length; j++) {
+    var kk = String(list[j]).trim();
+    if (kk !== '' && !map[kk] && fallback) map[kk] = fallback;
+  }
+  return map;
+}
+
+function timesJson_(map) {
+  var keys = Object.keys(map || {}).sort(function (a, b) { return Number(a) - Number(b); });
+  if (!keys.length) return '';
+  var out = {};
+  for (var i = 0; i < keys.length; i++) out[keys[i]] = map[keys[i]];
+  return JSON.stringify(out);
+}
+
+function timesOf_(sch) {
+  var src = sch && sch.times;
+  if (typeof src === 'string') { try { src = JSON.parse(src || '{}'); } catch (e) { src = {}; } }
+  var map = {};
+  if (!src || typeof src !== 'object') return map;
+  for (var k in src) {
+    if (!Object.prototype.hasOwnProperty.call(src, k)) continue;
+    var t = cleanTime(src[k]);
+    if (t) map[String(Number(k))] = t;
+  }
+  return map;
+}
+
+/* the start time a lesson gets on one date: that weekday's own time, else the schedule's */
+function timeOn_(sch, key) {
+  var map = timesOf_(sch);
+  var d = parseDay(key);
+  if (d) { var own = map[String(d.getDay())]; if (own) return own; }
+  return String((sch && sch.time) || '').trim();
+}
+
+/* how many different times a schedule keeps: 1 when every day is alike */
+function timesSpread_(sch) {
+  var map = timesOf_(sch);
+  var seen = {};
+  var n = 0;
+  for (var k in map) { if (!seen[map[k]]) { seen[map[k]] = 1; n++; } }
+  return n;
 }
 
 function cleanTime(raw) {
@@ -852,6 +942,17 @@ function scheduleSave(body) {
   var teacher = cleanName(body.teacher);
   var days = cleanDays(body.days);
   var time = cleanTime(body.time);
+  /* each chosen day may keep its own start time. The schedule's own time column holds a
+     single time only when every day is alike; when the days differ it stays empty and the
+     per-day times carry the truth, so nothing pretends one time speaks for all of them. */
+  var dayTimes = cleanTimes(body.times, days, time);
+  var firstDay = String(days || '').split(',')[0];
+  var spread = {};
+  var spreadCount = 0;
+  for (var dk in dayTimes) { if (!spread[dayTimes[dk]]) { spread[dayTimes[dk]] = 1; spreadCount++; } }
+  var timesCell = timesJson_(dayTimes);
+  var oneTime = spreadCount <= 1 ? (dayTimes[firstDay] || time) : '';
+  if (!time && dayTimes[firstDay]) time = dayTimes[firstDay];
   var length = Number(body.length || 0) || 0;
   var start = normDate(body.start_date);
   /* a schedule is weekly from its start date to its end date; there is no interval to pick */
@@ -878,8 +979,8 @@ function scheduleSave(body) {
       for (var j = 0; j < rows.length; j++) if (rows[j].schedule_id === id) target = rows[j];
       if (!target) throw new Error('schedule not found');
       var zoneEdit = String(body.tz || '').trim() || target.tz || Session.getScriptTimeZone();
-      var editSch = { schedule_id: id, student: student, teacher: teacher, days: days, time: time,
-                      length: length, start_date: start, end_date: end, tz: zoneEdit };
+      var editSch = { schedule_id: id, student: student, teacher: teacher, days: days, time: oneTime,
+                      length: length, start_date: start, end_date: end, tz: zoneEdit, times: timesCell };
       /* an edit touches only the dates that are not made yet: what already exists keeps its
          own row, so a lesson she deleted is not made again by the edit, and a range that now
          reaches further gets its new dates here */
@@ -889,16 +990,17 @@ function scheduleSave(body) {
         var editClash = scheduleClashes_(editSch, lessonPlan_(editSch, nextDate, end, null), null);
         if (editClash.length) return conflictOut_(editClash);
       }
-      sh.getRange(target.row, 2, 1, 7).setValues([[student, teacher, days, time, length, start, period]]);
+      sh.getRange(target.row, 2, 1, 7).setValues([[student, teacher, days, oneTime, length, start, period]]);
       sh.getRange(target.row, 12).setValue(nowStamp());
-      sh.getRange(target.row, SCHEDULE_COLS - 1).setValue(end);
-      sh.getRange(target.row, SCHEDULE_COLS).setValue(zoneEdit);
+      sh.getRange(target.row, scheduleCol_('end_date')).setValue(end);
+      sh.getRange(target.row, scheduleCol_('tz')).setValue(zoneEdit);
+      sh.getRange(target.row, scheduleCol_('times')).setValue(timesCell);
       var made = 0;
       var touched = 0;
       if (target.state === 'active') {
         /* the rows that already exist take the new time, teacher and length where they stand */
         touched = updateFutureLessons_(id, {
-          student: student, teacher: teacher, time: time, length: length, tz: zoneEdit
+          student: student, teacher: teacher, time: oneTime, length: length, tz: zoneEdit, times: timesCell
         }, todayKey());
         /* and only a range that reaches further makes new rows: a date she deleted has no row,
            so nothing is made for it here or anywhere else */
@@ -926,13 +1028,14 @@ function scheduleSave(body) {
       for (var q = 0; q < lessonsNow.length; q++) if (lessonsNow[q].schedule_id === pair.schedule_id) haveUnderPair++;
       if (!haveUnderPair) {
         var fillSch = { schedule_id: pair.schedule_id, student: student, teacher: teacher, days: days,
-                        time: time, length: length, start_date: start, end_date: end,
+                        time: oneTime, length: length, start_date: start, end_date: end, times: timesCell,
                         tz: String(body.tz || '').trim() || pair.tz || Session.getScriptTimeZone() };
         var fillClash = scheduleClashes_(fillSch, lessonPlan_(fillSch, start, end, null), null);
         if (fillClash.length) return conflictOut_(fillClash);
-        sh.getRange(pair.row, 2, 1, 7).setValues([[student, teacher, days, time, length, start, period]]);
-        sh.getRange(pair.row, SCHEDULE_COLS - 1).setValue(end);
-        sh.getRange(pair.row, SCHEDULE_COLS).setValue(fillSch.tz);
+        sh.getRange(pair.row, 2, 1, 7).setValues([[student, teacher, days, oneTime, length, start, period]]);
+        sh.getRange(pair.row, scheduleCol_('end_date')).setValue(end);
+        sh.getRange(pair.row, scheduleCol_('tz')).setValue(fillSch.tz);
+        sh.getRange(pair.row, scheduleCol_('times')).setValue(timesCell);
         sh.getRange(pair.row, SCHEDULE_HEADERS.indexOf('updated_at') + 1).setValue(nowStamp());
         var filledMade = makeLessonsFor_(fillSch, '');
         return { ok: true, version: VERSION, updated: true, filled: true, schedule_id: pair.schedule_id,
@@ -941,7 +1044,7 @@ function scheduleSave(body) {
       /* the lessons this save is asking for: its own dates, days, time and length, for its own
          range. A date that already has a lesson for this student, teacher and time is skipped. */
       var bulkSch = { schedule_id: scheduleId(), student: student, teacher: teacher, days: days,
-                      time: time, length: length, start_date: start, end_date: end,
+                      time: oneTime, length: length, start_date: start, end_date: end, times: timesCell,
                       tz: String(body.tz || '').trim() || pair.tz || Session.getScriptTimeZone() };
       var bulkPlan = lessonPlan_(bulkSch, start, end, null);
       var bulkClash = scheduleClashes_(bulkSch, bulkPlan, null);
@@ -952,11 +1055,11 @@ function scheduleSave(body) {
     }
     var newId = scheduleId();
     var zoneNew = String(body.tz || '').trim() || Session.getScriptTimeZone();
-    var newSch = { schedule_id: newId, student: student, teacher: teacher, days: days, time: time,
-                   length: length, start_date: start, end_date: end, tz: zoneNew };
+    var newSch = { schedule_id: newId, student: student, teacher: teacher, days: days, time: oneTime,
+                   length: length, start_date: start, end_date: end, tz: zoneNew, times: timesCell };
     var newClash = scheduleClashes_(newSch, lessonPlan_(newSch, '', null, null), null);
     if (newClash.length) return conflictOut_(newClash);
-    sh.appendRow([newId, student, teacher, days, time, length, start, period, 'active', nowStamp(), who, nowStamp(), end, zoneNew]);
+    sh.appendRow([newId, student, teacher, days, oneTime, length, start, period, 'active', nowStamp(), who, nowStamp(), end, zoneNew, timesCell]);
     /* the whole range is made now, once, so she sees the lessons the moment she saves */
     var first = makeLessonsFor_(newSch, '');
     return { ok: true, version: VERSION, added: true, schedule_id: newId, created: first, schedules: readSchedules() };
@@ -1299,8 +1402,9 @@ function lessonPlan_(sch, fromKey, toKey, lessons) {
   }
   var out = [];
   for (var d = 0; d < dates.length; d++) {
-    if (existing[sch.schedule_id + '|' + dates[d] + '|' + sch.time]) continue;
-    if (who[normText(sch.student) + '|' + normText(sch.teacher) + '|' + dates[d] + '|' + sch.time]) continue;
+    var t = timeOn_(sch, dates[d]);
+    if (existing[sch.schedule_id + '|' + dates[d] + '|' + t]) continue;
+    if (who[normText(sch.student) + '|' + normText(sch.teacher) + '|' + dates[d] + '|' + t]) continue;
     out.push(dates[d]);
   }
   return out;
@@ -1312,10 +1416,11 @@ function makeLessonsBetween_(sch, fromKey, toKey) {
   if (!dates.length) return 0;
   var rows = [];
   for (var d = 0; d < dates.length; d++) {
+    var when = timeOn_(sch, dates[d]);
     rows.push(lessonRow_({
-      lesson_id: lessonId(), schedule_id: sch.schedule_id, date: dates[d], time: sch.time,
+      lesson_id: lessonId(), schedule_id: sch.schedule_id, date: dates[d], time: when,
       length: sch.length, teacher: sch.teacher, student: sch.student, created_at: nowStamp(),
-      start_utc: startUtcOf(dates[d], sch.time, sch.tz), tz: sch.tz || ''
+      start_utc: startUtcOf(dates[d], when, sch.tz), tz: sch.tz || ''
     }));
   }
   if (!rows.length) return 0;
@@ -1361,8 +1466,6 @@ function overlap_(a, b) { return a[0] < b[1] && b[0] < a[1]; }
    checked on the teacher alone rather than refused for the missing name. */
 function scheduleClashes_(sch, dates, lessons, skip) {
   if (!dates || !dates.length) return [];
-  var want = spanOf_(sch.time, sch.length);
-  if (!want) return [];
   var day = {};
   for (var i = 0; i < dates.length; i++) day[dates[i]] = 1;
   var have = lessons || readLessons();
@@ -1376,8 +1479,9 @@ function scheduleClashes_(sch, dates, lessons, skip) {
     if (!day[l.date]) continue;
     if (sch.schedule_id && l.schedule_id === sch.schedule_id) continue;
     if (skip && skip.lesson_id && l.lesson_id === skip.lesson_id) continue;
+    var want = spanOf_(timeOn_(sch, l.date), sch.length);
     var span = spanOf_(l.time, l.length);
-    if (!span || !overlap_(want, span)) continue;
+    if (!want || !span || !overlap_(want, span)) continue;
     var sameTeacher = !!normText(sch.teacher) && normText(l.teacher) === normText(sch.teacher);
     var sameStudent = !!normText(sch.student) && normText(l.student) === normText(sch.student);
     if (!sameTeacher && !sameStudent) continue;
@@ -1430,10 +1534,11 @@ function updateFutureLessons_(sid, sch, today) {
     if (l.date < today) continue;
     if (l.status) continue;
     if (reported[l.lesson_id]) continue;
-    if (l.time === sch.time && l.length === sch.length
+    var wantTime = timeOn_(sch, l.date);
+    if (l.time === wantTime && l.length === sch.length
         && normText(l.teacher) === normText(sch.teacher) && normText(l.student) === normText(sch.student)) continue;
-    sh.getRange(l.row, 4, 1, 4).setValues([[sch.time, sch.length, sch.teacher, sch.student]]);
-    sh.getRange(l.row, lessonCol_('start_utc')).setValue(startUtcOf(l.date, sch.time, zone));
+    sh.getRange(l.row, 4, 1, 4).setValues([[wantTime, sch.length, sch.teacher, sch.student]]);
+    sh.getRange(l.row, lessonCol_('start_utc')).setValue(startUtcOf(l.date, wantTime, zone));
     sh.getRange(l.row, lessonCol_('tz')).setValue(zone);
     touched++;
   }

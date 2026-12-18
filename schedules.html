@@ -69,6 +69,19 @@
         }
         @media (max-width: 344px) { .row > * { flex-basis: 100%; } }
         .days { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 10px; }
+        /* one time for the whole schedule, or a time of its own for each chosen day */
+        .when-mode { display: flex; gap: 6px; margin: 4px 0 8px; }
+        .when-mode .mode { flex: 1 1 0; font-family: inherit; font-size: 12.5px; font-weight: 800; padding: 9px 6px;
+            color: var(--dark-gold); background: #fff; border: 1.5px solid #e6d8b6; border-radius: 10px; }
+        .when-mode .mode.on { background: #f1e2c2; border-color: #cbb072; color: #6b5220; }
+        .day-times { display: flex; flex-direction: column; gap: 6px; margin: 0 0 10px; }
+        .day-times:empty { display: none; }
+        .dtime { display: flex; align-items: center; gap: 8px; }
+        .dtime .dname { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 800; color: var(--brown); }
+        .dtime input[type="time"] { flex: 0 0 118px; font-family: inherit; font-size: 13px; font-weight: 700;
+            color: var(--dark-gold); background: #fff; border: 1.5px solid #e6d8b6; border-radius: 10px; padding: 8px; }
+        .day-times .same-btn { align-self: flex-start; font-family: inherit; font-size: 12px; font-weight: 800;
+            color: var(--dark-gold); background: #f7efdc; border: 1.5px solid #e6d8b6; border-radius: 10px; padding: 7px 12px; }
         .day {
             padding: 7px 11px; border-radius: 999px; border: 1.5px solid #e2d6bd; background: #f7f2e8;
             font-family: inherit; font-size: 12.5px; font-weight: 800; color: var(--brown); cursor: pointer;
@@ -241,9 +254,14 @@
                 </div>
             </div>
             <label class="fld" id="lbl-days"></label>
+            <div class="when-mode" id="f-mode">
+                <button type="button" class="mode on" data-mode="same" id="f-mode-same"></button>
+                <button type="button" class="mode" data-mode="each" id="f-mode-each"></button>
+            </div>
             <div class="days" id="f-days"></div>
+            <div class="day-times" id="f-daytimes"></div>
             <div class="row">
-                <div>
+                <div id="f-time-wrap">
                     <label class="fld" id="lbl-time"></label>
                     <input type="time" id="f-time" step="300">
                 </div>
@@ -420,6 +438,9 @@
             { v: 'biweekly', en: 'Every two weeks', ar: 'كل أسبوعين' }
         ];
         var picked = {};
+        /* how the schedule keeps its times: one for all days, or one for each day */
+        var dayMode = 'same';
+        var dayTimes = {};
         var editing = null;
         var schedules = [];
         var students = [];
@@ -589,9 +610,58 @@
                 b.textContent = L(d.en, d.ar);
                 b.addEventListener('click', function () {
                     picked[d.n] = !picked[d.n];
+                    if (picked[d.n] && !dayTimes[d.n]) dayTimes[d.n] = document.getElementById('f-time').value || '';
                     paintDays();
                 });
                 box.appendChild(b);
+            });
+            paintMode();
+            paintDayTimes();
+        }
+
+        function paintMode() {
+            var same = document.getElementById('f-mode-same');
+            var each = document.getElementById('f-mode-each');
+            if (!same || !each) return;
+            same.textContent = L('One time for all days', 'وقت موحد');
+            each.textContent = L('A different time for each day', 'وقت مختلف لكل يوم');
+            same.className = 'mode' + (dayMode === 'same' ? ' on' : '');
+            each.className = 'mode' + (dayMode === 'each' ? ' on' : '');
+            /* in per-day mode the one time field is not a second place to set a time:
+               the day rows are the only times */
+            var wrap = document.getElementById('f-time-wrap');
+            if (wrap) wrap.style.display = dayMode === 'each' ? 'none' : '';
+        }
+
+        /* one row per chosen day, each with that day's own time; only when she picks it */
+        function paintDayTimes() {
+            var box = document.getElementById('f-daytimes');
+            if (!box) return;
+            if (dayMode !== 'each') { box.innerHTML = ''; return; }
+            var list = DAYS.filter(function (d) { return picked[d.n]; });
+            var one = document.getElementById('f-time').value || '';
+            box.innerHTML = list.map(function (d) {
+                return '<div class="dtime"><span class="dname">' + esc(L(d.en, d.ar)) + '</span>'
+                    + '<input type="time" step="300" data-dtime="' + d.n + '" value="'
+                    + esc(dayTimes[d.n] || one) + '"></div>';
+            }).join('')
+                + (list.length > 1
+                    ? '<button type="button" class="same-btn" id="f-same">'
+                      + esc(L('The same time for every day', 'نفس الوقت لكل الأيام')) + '</button>'
+                    : '');
+            [].forEach.call(box.querySelectorAll('[data-dtime]'), function (inp) {
+                inp.addEventListener('change', function () {
+                    var n = inp.getAttribute('data-dtime');
+                    dayTimes[n] = inp.value || '';
+                });
+            });
+            var same = document.getElementById('f-same');
+            if (same) same.addEventListener('click', function () {
+                var t = dayTimes[list[0].n] || document.getElementById('f-time').value || '';
+                if (!t) { setMsg(L('Set the first day\'s time, then fill the rest.', 'حدّدي وقت أول يوم، وبعدها املئي الباقي.'), false); return; }
+                list.forEach(function (d) { dayTimes[d.n] = t; });
+                paintDayTimes();
+                setMsg(L('Every day takes that time.', 'كل الأيام أخذت الوقت نفسه.'), true);
             });
         }
         paintStatic();
@@ -1142,7 +1212,7 @@
                     + kv(L('Teacher', 'المعلم'), s.teacher)
                     + kv(L('Student', 'الطالب'), s.student)
                     + kv(L('Days', 'الأيام'), daysLabel(s.days))
-                    + kv(L('Time and length', 'الوقت والمدة'), String(s.time) + ' · ' + String(s.length) + ' ' + L('min', 'دقيقة'))
+                    + kv(L('Time and length', 'الوقت والمدة'), timesTextOf(s) + ' · ' + String(s.length) + ' ' + L('min', 'دقيقة'))
                     + '<div class="kv"><span class="k">' + esc(L('Period', 'الفترة')) + '</span><span class="v">' + ltr(s.start_date) + (s.end_date ? ' ' + esc(L('to', 'حتى')) + ' ' + ltr(s.end_date) : '') + '</span></div>'
                     + (s.state === 'active' ? '' : '<div class="kv"><span class="k">' + esc(L('State', 'الحالة')) + '</span><span class="v">' + esc(L('stopped', 'موقوف')) + '</span></div>')
                     + '<div class="acts">'
@@ -1500,6 +1570,17 @@
             fillSelect('f-student', students, s.student);
             fillSelect('f-teacher', teachers, s.teacher);
             document.getElementById('f-time').value = s.time || '';
+            dayTimes = {};
+            dayMode = 'same';
+            try {
+                var stored = typeof s.times === 'string' ? JSON.parse(s.times || '{}') : (s.times || {});
+                var keys = Object.keys(stored || {});
+                if (keys.length) {
+                    keys.forEach(function (k) { if (stored[k]) dayTimes[String(Number(k))] = String(stored[k]); });
+                    var vals = keys.map(function (k) { return String(stored[k]); });
+                    dayMode = vals.some(function (v) { return v !== vals[0]; }) ? 'each' : 'same';
+                }
+            } catch (e) {}
             document.getElementById('f-length').value = String(s.length || 45);
             document.getElementById('f-start').value = s.start_date || '';
             document.getElementById('f-end').value = s.end_date || '';
@@ -1510,6 +1591,8 @@
         function clearForm() {
             editing = null;
             picked = {};
+            dayMode = 'same';
+            dayTimes = {};
             fillSelect('f-student', students, '');
             fillSelect('f-teacher', teachers, '');
             document.getElementById('f-time').value = '';
@@ -1520,15 +1603,42 @@
             paintStatic();
         }
 
+        [].forEach.call(document.querySelectorAll('#f-mode .mode'), function (b) {
+            b.addEventListener('click', function () {
+                dayMode = b.getAttribute('data-mode') === 'each' ? 'each' : 'same';
+                var one = document.getElementById('f-time').value || '';
+                Object.keys(picked).forEach(function (k) { if (picked[k] && !dayTimes[k]) dayTimes[k] = one; });
+                paintMode();
+                paintDayTimes();
+            });
+        });
+        /* the one time field still fills every chosen day, so the usual case is one tap */
+        document.getElementById('f-time').addEventListener('change', function () {
+            var t = this.value || '';
+            Object.keys(picked).forEach(function (k) { if (picked[k]) dayTimes[k] = t; });
+            paintDayTimes();
+        });
         document.getElementById('f-save').addEventListener('click', function () {
             var btn = this;
-            var days = Object.keys(picked).filter(function (k) { return picked[k]; }).join(',');
+            var dayKeys = Object.keys(picked).filter(function (k) { return picked[k]; });
+            var days = dayKeys.join(',');
+            var oneTime = document.getElementById('f-time').value || '';
+            /* one time for all days sends nothing per-day, exactly as the form always did */
+            var times = {};
+            if (dayMode === 'each') {
+                [].forEach.call(document.querySelectorAll('#f-daytimes [data-dtime]'), function (inp) {
+                    var n = inp.getAttribute('data-dtime');
+                    if (inp.value) dayTimes[n] = inp.value;
+                });
+                dayKeys.forEach(function (k) { var t = dayTimes[k] || oneTime; if (t) times[k] = t; });
+            }
             var body = {
                 action: 'scheduleSave',
                 student: document.getElementById('f-student').value,
                 teacher: document.getElementById('f-teacher').value,
                 days: days,
-                time: document.getElementById('f-time').value,
+                time: dayMode === 'each' ? (times[dayKeys[0]] || oneTime) : oneTime,
+                times: JSON.stringify(times),
                 length: Number(document.getElementById('f-length').value),
                 start_date: document.getElementById('f-start').value,
                 end_date: document.getElementById('f-end').value,
@@ -1569,6 +1679,23 @@
 
         function two(n) { return (n < 10 ? '0' : '') + n; }
         function dayKey(d) { return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
+        /* the card's time: one time when every day is alike, otherwise each day's own time */
+        function timesTextOf(s) {
+            var map = {};
+            try {
+                var raw = typeof s.times === 'string' ? JSON.parse(s.times || '{}') : (s.times || {});
+                Object.keys(raw || {}).forEach(function (k) { if (raw[k]) map[String(Number(k))] = String(raw[k]); });
+            } catch (e) {}
+            var keys = Object.keys(map);
+            var vals = keys.map(function (k) { return map[k]; });
+            var alike = vals.every(function (v) { return v === vals[0]; });
+            if (!keys.length || alike) return String(s.time || (vals[0] || ''));
+            return keys.sort(function (a, b) { return Number(a) - Number(b); }).map(function (k) {
+                var d = DAYS.filter(function (x) { return String(x.n) === String(k); })[0] || {};
+                return L(d.en || '', d.ar || '') + ' ' + map[k];
+            }).join(' · ');
+        }
+
         function statusWord(st) {
             if (st === 'done') return L('Done', 'تمت');
             if (st === 'apologized') return L('Apologized', 'اعتذار');
