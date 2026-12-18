@@ -33,11 +33,18 @@
         .btn.plain { background: #fff; color: var(--dark-gold); }
         .msg { font-size: 12.5px; font-weight: 700; margin: 0 0 10px; min-height: 16px; }
         .msg.ok { color: #2f7a4d; } .msg.err { color: #c0392b; }
-        .total { display: flex; align-items: baseline; justify-content: space-between; padding: 10px 2px; }
-        .total b { font-size: 24px; }
-        .total span { font-size: 12.5px; color: var(--dark-gold); font-weight: 700; }
-        .line { display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid #f2e8d6; padding: 10px 2px; font-size: 13.5px; }
-        .line:first-child { border-top: 0; }
+        /* the headline figure: its own block at the top, set apart and in green */
+        .total-card { background: #f2f8f3; border: 1.5px solid #bfe0c8; border-radius: 16px;
+            padding: 12px 14px; margin: 0 0 14px; }
+        .total-card h3 { margin: 0 0 4px; }
+        .total { display: flex; align-items: baseline; justify-content: space-between; padding: 2px 0; }
+        .total b { font-size: 26px; color: #2f7a4d; }
+        .total span { font-size: 12.5px; color: #4a7a58; font-weight: 700; }
+        /* each teacher is a block of their own, not a row in one long list */
+        .tcard { background: #fffdf8; border: 1.5px solid #ece0c8; border-radius: 14px;
+            padding: 11px 12px; margin: 0 0 10px; }
+        .tcard:last-child { margin-bottom: 0; }
+        .line { display: flex; justify-content: space-between; gap: 8px; padding: 10px 2px; font-size: 13.5px; }
         .line .who { font-weight: 800; }
         .line .num { font-weight: 800; color: var(--dark-gold); white-space: nowrap; }
         .line .small { font-size: 11.5px; color: #a08a5f; font-weight: 600; }
@@ -86,9 +93,12 @@
 
         <p class="msg" id="msg"></p>
 
-        <div class="card">
+        <div class="total-card">
             <h3 id="total-title"></h3>
             <div class="total"><b id="total-amount">0</b><span id="total-sub"></span></div>
+        </div>
+
+        <div class="card">
             <div id="lines"></div>
             <p class="note" id="trials-line" style="display:none"></p>
             <p class="note" id="teacher-out-line" style="display:none"></p>
@@ -234,7 +244,7 @@
                     ? '<div class="flag">' + L(t.no_rate + ' lesson(s) had no pay rate and added nothing to the total.',
                                                  t.no_rate + ' حصة بلا أجر محدَّد ولم تُضف شيئًا للإجمالي.') + '</div>'
                     : '';
-                return '<div class="line"><div style="flex:1 1 auto">'
+                return '<div class="tcard"><div style="flex:1 1 auto">'
                     + '<div class="who-row"><div class="who">' + esc(rowName(t, i, rows.length, pick)) + '</div>'
                     + '<div class="num">' + money(t.amount) + '</div></div>'
                     + '<div class="counts">' + countsHtml + '</div>' + warn + '</div></div>';
