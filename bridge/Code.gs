@@ -196,14 +196,19 @@ function addName(body) {
   var lang = String(body.lang || '').trim().toLowerCase();
   if (lang && LANGS.indexOf(lang) < 0) lang = '';
   var goodZone = zone && /^[A-Za-z]+\/[A-Za-z_]+$|^UTC$/.test(zone) && isKnownZone(zone);
-  if (goodZone || (age !== '' && age >= 0 && age <= 120) || lang) {
+  var since = String(body.since || '').trim();
+  var goodSince = (kind === 'student' && /^\d{4}-\d{2}-\d{2}$/.test(since)) ? since : '';
+  if (goodZone || (age !== '' && age >= 0 && age <= 120) || lang || goodSince) {
     personTab(kind);
-    sh.appendRow([name, goodZone ? zone : '', (age !== '' && age >= 0 && age <= 120) ? age : '',
-                  lang ? (lang === 'en' ? 'إنجليزي' : 'عربي') : '']);
+    var row = [name, goodZone ? zone : '', (age !== '' && age >= 0 && age <= 120) ? age : '',
+               lang ? (lang === 'en' ? 'إنجليزي' : 'عربي') : ''];
+    if (kind === 'student') row.push(goodSince);
+    sh.appendRow(row);
   } else {
     sh.appendRow([name]);
   }
-  return { ok: true, kind: kind, name: name, zone: goodZone ? zone : '', age: age, lang: lang || '', names: readNames(kind) };
+  return { ok: true, kind: kind, name: name, zone: goodZone ? zone : '', age: age, lang: lang || '',
+           since: goodSince, names: readNames(kind) };
   /* the People tab is generated from these lists, so it is rebuilt with them */
   try { ensurePeople(); } catch (e) {}
 }
@@ -217,8 +222,8 @@ function renameName(body) {
   var to = cleanName(body.to);
   if (!from || !to) throw new Error('missing name');
   if (to.length > 120) to = to.slice(0, 120);
-  /* a teacher's name: administration and support. A student's stays administration's. */
-  if (kind === 'teacher') checkTeacherEdit(body); else checkAdmin(body);
+  /* support edits every field of a student and of a teacher, the name included */
+  checkTeacherEdit(body);
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -1529,6 +1534,7 @@ function lessonAdd(body) {
 var ZONE_HEADER = 'المنطقة';
 var AGE_HEADER = 'العمر';
 var LANG_HEADER = 'اللغة';
+var SINCE_HEADER = 'بدأ من';   /* a student's start date, the last column of the Student tab */
 var LANGS = ['ar', 'en'];
 var DEFAULT_ZONE = 'Africa/Cairo';
 
@@ -1550,6 +1556,13 @@ function personTab(kind) {
     sh.getRange(1, 4).setFontWeight('bold').setBackground('#f4ecdc');
     sh.setColumnWidth(4, 100);
   }
+  /* the date a student started with her: the last column of the Student tab only, so
+     nothing already in the sheet moves */
+  if (kind === 'student' && !String(sh.getRange(1, 5).getValue() || '').trim()) {
+    sh.getRange(1, 5).setValue(SINCE_HEADER);
+    sh.getRange(1, 5).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setColumnWidth(5, 110);
+  }
   return sh;
 }
 
@@ -1559,12 +1572,14 @@ function readPlaces() {
     var sh = personTab(kind);
     var last = sh.getLastRow();
     if (last < 2) return;
-    var v = sh.getRange(2, 1, last - 1, 4).getDisplayValues();
+    var cols = kind === 'student' ? 5 : 4;
+    var v = sh.getRange(2, 1, last - 1, cols).getDisplayValues();
     for (var i = 0; i < v.length; i++) {
       var name = cleanName(v[i][0]);
       if (!name) continue;
       out.push({ name: name, role: kind, zone: String(v[i][1] || '').trim(), age: String(v[i][2] || '').trim(),
-                 lang: cleanLang(v[i][3]) });
+                 lang: cleanLang(v[i][3]),
+                 since: kind === 'student' ? String(v[i][4] || '').trim() : '' });
     }
   });
   return out;
@@ -1606,7 +1621,7 @@ function isKnownZone(zone) {
 }
 
 /* writes one person's place and age in the row that carries their name */
-function personWrite_(name, kind, zone, age, lang, who) {
+function personWrite_(name, kind, zone, age, lang, since, who) {
   var sh = personTab(kind);
   var last = sh.getLastRow();
   if (last < 2) return false;
@@ -1616,6 +1631,8 @@ function personWrite_(name, kind, zone, age, lang, who) {
       if (zone !== null && zone !== undefined && zone !== '') sh.getRange(i + 2, 2).setValue(zone);
       if (age !== null && age !== undefined && age !== '') sh.getRange(i + 2, 3).setValue(Number(age));
       if (lang === 'ar' || lang === 'en') sh.getRange(i + 2, 4).setValue(lang === 'en' ? 'إنجليزي' : 'عربي');
+      /* a date she picked, or an empty cell when she cleared it: never an invented date */
+      if (kind === 'student' && since !== undefined && since !== null) sh.getRange(i + 2, 5).setValue(String(since));
       return true;
     }
   }
@@ -1635,10 +1652,13 @@ function zoneSet(body) {
   if (lang && LANGS.indexOf(lang) < 0) throw new Error('bad language');
   if (zone && (!/^[A-Za-z]+\/[A-Za-z_]+$|^UTC$/.test(zone) || !isKnownZone(zone))) throw new Error('bad zone');
   if (age !== '' && (!(age >= 0) || age > 120)) throw new Error('bad age');
+  var since = String(body.since === undefined || body.since === null ? '' : body.since).trim();
+  if (since && !/^\d{4}-\d{2}-\d{2}$/.test(since)) throw new Error('bad since date');
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    if (!personWrite_(name, role, zone, age, lang, cleanName(body.__staff) || cleanName(body.actor))) throw new Error('missing name');
+    if (!personWrite_(name, role, zone, age, lang, role === 'student' ? since : undefined,
+                      cleanName(body.__staff) || cleanName(body.actor))) throw new Error('missing name');
     return { ok: true, version: VERSION, places: readPlaces() };
   } finally {
     lock.releaseLock();
@@ -2303,9 +2323,15 @@ function deleteName(body) {
   if (!kind) throw new Error('missing kind');
   var name = cleanName(body.name);
   if (!name) throw new Error('missing name');
-  /* removing a teacher is administration's and support's; removing a student stays
-     administration's */
-  if (kind === 'teacher') checkTeacherEdit(body); else checkAdmin(body);
+  /* deleting a user is administration's alone: support may edit every field, never delete */
+  var caller = String((body && body.__role) || '');
+  if (caller && caller !== 'admin') throw new Error('only-admin-deletes');
+  try {
+    checkAdmin(body);
+  } catch (e) {
+    if (String((e && e.message) || '') === 'not-admin') throw new Error('only-admin-deletes');
+    throw e;
+  }
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);

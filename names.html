@@ -173,6 +173,12 @@
                         <input type="date" id="new-rate-from"></div>
                 </div>
             </div>
+            <div class="fld-row" id="since-row">
+                <div class="fld-grow">
+                    <label class="fld" id="lbl-new-since"></label>
+                    <input type="date" id="new-since">
+                </div>
+            </div>
             <div class="fld-row" id="lang-row">
                 <div class="fld-grow">
                     <label class="fld" id="lbl-new-lang"></label>
@@ -205,17 +211,17 @@
         var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
         var isStaff = role && (role.role === 'admin' || role.role === 'support' || role.role === 'supervision');
         if (!isStaff) { location.replace('hub.html'); return; }
-        /* editing or removing a name in these lists is administration's. A teacher's
-           record is the one exception: support runs it exactly as administration does. */
+        /* editing a record is administration's and support's, students and teachers alike.
+           Deleting a user of any kind is administration's alone. */
         var isAdmin = role.role === 'admin';
         var isSupport = role.role === 'support';
 
         var qs = new URLSearchParams(location.search);
         var kind = qs.get('kind') === 'teachers' ? 'teacher' : 'student';
         var isTeachers = kind === 'teacher';
-        /* the teachers screen is identical for administration and support: same fields,
-           same add with both rates and a start date, same edit and delete */
-        var canEdit = isAdmin || (isTeachers && isSupport);
+        /* both lists are identical for administration and support: same fields, same edit.
+           The delete control is drawn for administration only. */
+        var canEdit = isAdmin || isSupport;
 
         function L(en, ar) { return (window.WASL_LANG && WASL_LANG.get() === 'ar') ? ar : en; }
         function esc(s) {
@@ -240,6 +246,10 @@
                a teacher has two rates of his own, so the field is not on his page at all */
             var langRow = document.getElementById('lang-row');
             if (langRow) langRow.style.display = isTeachers ? 'none' : '';
+            /* the start date belongs to the student's own record, like his age */
+            var sinceRow = document.getElementById('since-row');
+            if (sinceRow) sinceRow.style.display = isTeachers ? 'none' : '';
+            document.getElementById('lbl-new-since').textContent = L('Started on', 'بدأ من');
             var rateBox = document.getElementById('new-rates');
             if (rateBox) rateBox.style.display = (isTeachers && canEdit) ? '' : 'none';
             if (isTeachers && canEdit) {
@@ -256,6 +266,7 @@
         var zones = {};   /* a person's place, by name */
         var ages = {};    /* their age, by name */
         var langs = {};   /* their language, by name */
+        var sinces = {};  /* the date a student started, by name */
         var rates = {};   /* a teacher's current rate per language, by name */
         function rateOf(name, lang) {
             var r = rates[norm(name)];
@@ -276,6 +287,10 @@
             return bits.length ? ' ' + esc(L('· Rate: ', '· السعر: ')) + esc(bits.join(' · ')) : '';
         }
         function norm(s) { return String(s || '').trim().replace(/\s+/g, ' ').toLowerCase(); }
+        function dmy(key) {
+            var p2 = String(key || '').split('-');
+            return p2.length === 3 ? p2[2] + '/' + p2[1] + '/' + p2[0] : String(key || '');
+        }
         function ar() { return !!(window.WASL_LANG && WASL_LANG.get() === 'ar'); }
 
         /* the list she can pick from without typing a zone name */
@@ -345,7 +360,9 @@
                         + (canEdit
                             ? '<span class="acts">'
                               + '<button type="button" class="mini" data-tedit="' + i + '" aria-label="' + L('Edit', 'تعديل') + '" title="' + L('Edit', 'تعديل') + '">✏️</button>'
-                              + '<button type="button" class="mini del" data-del="' + i + '" aria-label="' + L('Delete', 'حذف') + '" title="' + L('Delete', 'حذف') + '">🗑️</button>'
+                              + (isAdmin
+                                  ? '<button type="button" class="mini del" data-del="' + i + '" aria-label="' + L('Delete', 'حذف') + '" title="' + L('Delete', 'حذف') + '">🗑️</button>'
+                                  : '')
                               + '</span>'
                               + '<div class="edit-box" id="ed-' + i + '" style="display:none">'
                               + '<label class="fld">' + L('Name', 'الاسم') + '</label>'
@@ -366,29 +383,38 @@
                         + '</div>';
                     continue;
                 }
-                /* a student keeps his age and his language: the language picks which of the
-                   teacher's two rates applies to him */
+                /* a student: the facts on the row, and one edit form that opens every field of
+                   his record. His language decides which of the teacher's two rates applies to
+                   him, and the date he started is kept beside the rest of his facts. */
                 html += '<div class="item"><span class="num">' + (i + 1) + '</span>'
                     + '<span class="item-top">' + esc(names[i]) + '</span>'
                     + '<span class="zone-line">' + esc(L('Where they are: ', 'مكانهم: ')) + esc(zlab)
                     + (ages[norm(names[i])] ? ' ' + esc(L('· Age: ', '· العمر: ')) + esc(ages[norm(names[i])]) : '')
                     + ' ' + esc(L('· Language: ', '· اللغة: ')) + esc(langs[norm(names[i])] === 'en' ? L('English', 'إنجليزي') : L('Arabic', 'عربي'))
-                    + (isAdmin ? ' <button type="button" class="mini" data-zone="' + i + '" aria-label="' + L('Change the place', 'تغيير المكان') + '">🌍</button>' : '')
+                    + (sinces[norm(names[i])] ? ' ' + esc(L('· Started on: ', '· بدأ من: ')) + esc(dmy(sinces[norm(names[i])])) : '')
                     + '</span>'
-                    + (isAdmin ? '<div class="zone-edit" id="ze-' + i + '" style="display:none">'
-                          + '<input type="text" id="zs-' + i + '" list="zone-list" value="' + esc(zlab) + '" autocomplete="off">'
-                          + '<input type="number" id="za-' + i + '" min="0" max="120" inputmode="numeric" value="' + esc(ages[norm(names[i])] || '') + '" placeholder="' + L('Age', 'العمر') + '">'
-                          + '<select id="zl-' + i + '"><option value="ar"' + (langs[norm(names[i])] === 'en' ? '' : ' selected') + '>عربي</option>'
-                          + '<option value="en"' + (langs[norm(names[i])] === 'en' ? ' selected' : '') + '>إنجليزي</option></select>'
-                          + '<button type="button" class="mini" data-zsave="' + i + '">' + L('Save', 'حفظ') + '</button></div>' : '')
-                    + (isAdmin
+                    + (canEdit
                         ? '<span class="acts">'
                           + '<button type="button" class="mini" data-edit="' + i + '" aria-label="' + L('Edit', 'تعديل') + '" title="' + L('Edit', 'تعديل') + '">✏️</button>'
-                          + '<button type="button" class="mini del" data-del="' + i + '" aria-label="' + L('Delete', 'حذف') + '" title="' + L('Delete', 'حذف') + '">🗑️</button>'
+                          + (isAdmin
+                              ? '<button type="button" class="mini del" data-del="' + i + '" aria-label="' + L('Delete', 'حذف') + '" title="' + L('Delete', 'حذف') + '">🗑️</button>'
+                              : '')
                           + '</span>'
-                          + '<div class="edit" id="ed-' + i + '" style="display:none">'
+                          + '<div class="edit-box" id="ed-' + i + '" style="display:none">'
+                          + '<label class="fld">' + L('Name', 'الاسم') + '</label>'
                           + '<input type="text" id="nm-' + i + '" value="' + esc(names[i]) + '" autocapitalize="words" spellcheck="false">'
-                          + '<button type="button" class="mini" data-save="' + i + '">' + L('Save', 'حفظ') + '</button>'
+                          + '<label class="fld">' + L('Country', 'الدولة') + '</label>'
+                          + '<input type="text" id="ez-' + i + '" list="zone-list" value="' + esc(zlab) + '" autocomplete="off">'
+                          + '<div class="pair">'
+                          + '<div><label class="fld">' + L('Age', 'العمر') + '</label>'
+                          + '<input type="number" id="ea-' + i + '" min="0" max="120" inputmode="numeric" value="' + esc(ages[norm(names[i])] || '') + '"></div>'
+                          + '<div><label class="fld">' + L('Language', 'اللغة') + '</label>'
+                          + '<select id="el-' + i + '"><option value="ar"' + (langs[norm(names[i])] === 'en' ? '' : ' selected') + '>عربي</option>'
+                          + '<option value="en"' + (langs[norm(names[i])] === 'en' ? ' selected' : '') + '>إنجليزي</option></select></div>'
+                          + '</div>'
+                          + '<label class="fld">' + L('Started on', 'بدأ من') + '</label>'
+                          + '<input type="date" id="es-' + i + '" value="' + esc(sinces[norm(names[i])] || '') + '">'
+                          + '<div class="save-row"><button type="button" class="mini" data-ssave="' + i + '">' + L('Save', 'حفظ') + '</button></div>'
                           + '</div>'
                         : '')
                     + '</div>';
@@ -462,10 +488,12 @@
                     zones = {};
                     ages = {};
                     langs = {};
+                    sinces = {};
                     ((j && (j.zones || j.places)) || []).forEach(function (z) {
                         if (z.zone) zones[norm(z.name)] = z.zone;
                         if (z.age) ages[norm(z.name)] = z.age;
                         langs[norm(z.name)] = z.lang === 'en' ? 'en' : 'ar';
+                        if (z.since) sinces[norm(z.name)] = z.since;
                     });
                 })
                 .catch(function () { zones = {}; })
@@ -485,46 +513,8 @@
 
         function wire() {
             var box = document.getElementById('list');
-            [].forEach.call(box.querySelectorAll('[data-zone]'), function (b) {
-                b.addEventListener('click', function () {
-                    var i = b.getAttribute('data-zone');
-                    var el = document.getElementById('ze-' + i);
-                    if (!el) return;
-                    var open = el.style.display === 'none';
-                    el.style.display = open ? 'flex' : 'none';
-                    if (open) {
-                        var zi = document.getElementById('zs-' + i);
-                        if (zi) zi.value = WASL_ZONES.label(zones[norm(names[Number(i)])] || WASL_ZONES.DEFAULT, ar());
-                        var ai = document.getElementById('za-' + i);
-                        if (ai) ai.value = ages[norm(names[Number(i)])] || '';
-                    }
-                });
-            });
-            [].forEach.call(box.querySelectorAll('[data-zsave]'), function (b) {
-                b.addEventListener('click', function () {
-                    var i = b.getAttribute('data-zsave');
-                    var name = names[Number(i)];
-                    var sel = document.getElementById('zs-' + i);
-                    var ageEl = document.getElementById('za-' + i);
-                    var langEl = document.getElementById('zl-' + i);
-                    if (!name || !sel) return;
-                    resolvePlace(sel.value, function (zone) {
-                        b.disabled = true;
-                        postName('zoneSet', { name: name, role: kind, zone: zone, age: ageEl ? ageEl.value : '',
-                                              lang: langEl ? langEl.value : '' })
-                            .then(function (j) {
-                                if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
-                                zones[norm(name)] = zone;
-                                if (ageEl && ageEl.value !== '') ages[norm(name)] = ageEl.value;
-                                if (langEl) langs[norm(name)] = langEl.value;
-                                render();
-                                setMsg(L('Saved.', 'تم الحفظ.'), true);
-                                saveRowRates(name, i);
-                            })
-                            .catch(function () { setMsg(L('Could not save, try again.', 'تعذّر الحفظ، حاول مرة أخرى.'), false); })
-                            .then(function () { b.disabled = false; });
-                    });
-                });
+            [].forEach.call(box.querySelectorAll('[data-ssave]'), function (b) {
+                b.addEventListener('click', function () { saveStudentRow(b, b.getAttribute('data-ssave')); });
             });
             [].forEach.call(box.querySelectorAll('[data-tedit]'), function (b) {
                 b.addEventListener('click', function () {
@@ -590,12 +580,71 @@
                         })
                         .catch(function (err) {
                             var m = err && err.message;
-                            setMsg(m === 'not-admin'
-                                ? L('Only an administration account can delete a name.', 'الإدارة وحدها تستطيع حذف الاسم.')
-                                : L('Could not delete, try again.', 'تعذّر حذف الاسم، حاول مرة أخرى.'), false);
+                            setMsg(m === 'only-admin-deletes'
+                                ? L('Only administration deletes users.', 'الإدارة وحدها تحذف المستخدمين.')
+                                : (m === 'not-admin'
+                                    ? L('Only an administration account can delete a name.', 'الإدارة وحدها تستطيع حذف الاسم.')
+                                    : L('Could not delete, try again.', 'تعذّر حذف الاسم، حاول مرة أخرى.')), false);
                         })
                         .then(function () { b.disabled = false; });
                 });
+            });
+        }
+
+        /* one Save for the whole student: the name, the place, the age, the language and the
+           date he started. The name goes first so everything else lands on the right row. */
+        function saveStudentRow(btn, i) {
+            var from = names[Number(i)];
+            if (!from) return;
+            var nameEl = document.getElementById('nm-' + i);
+            var placeEl = document.getElementById('ez-' + i);
+            var ageEl = document.getElementById('ea-' + i);
+            var langEl = document.getElementById('el-' + i);
+            var sinceEl = document.getElementById('es-' + i);
+            var to = String((nameEl || {}).value || '').replace(/\s+/g, ' ').trim();
+            if (!to) { setMsg(L('Type a name first.', 'اكتب الاسم أولًا.'), false); return; }
+            var age = ageEl ? String(ageEl.value || '').trim() : '';
+            var lang = langEl ? String(langEl.value || '') : '';
+            var since = sinceEl ? String(sinceEl.value || '').trim() : '';
+            btn.disabled = true;
+            resolvePlace(placeEl ? placeEl.value : '', function (zone) {
+                var cur = from;
+                var did = [];
+                var chain = Promise.resolve();
+                if (to !== from) {
+                    chain = chain.then(function () {
+                        return postName('renameName', { from: from, to: to }).then(function (j) {
+                            if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                            names = clean(j.names || []);
+                            cur = to;
+                            did.push(L('name', 'الاسم'));
+                        });
+                    });
+                }
+                chain = chain.then(function () {
+                    return postName('zoneSet', { name: cur, role: 'student', zone: zone, age: age, lang: lang, since: since })
+                        .then(function (j) {
+                            if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                            if (zone) zones[norm(cur)] = zone;
+                            ages[norm(cur)] = age;
+                            langs[norm(cur)] = lang === 'en' ? 'en' : 'ar';
+                            sinces[norm(cur)] = since;
+                            did.push(L('the record', 'البيانات'));
+                        });
+                });
+                chain.then(function () {
+                    render();
+                    setMsg(L('Saved: ' + did.join(', ') + '.', 'تم الحفظ: ' + did.join('، ') + '.'), true);
+                }).catch(function (err) {
+                    var m = err && err.message;
+                    setMsg(m === 'duplicate-name'
+                        ? L('That name already exists. Add something to tell them apart.', 'هذا الاسم موجود بالفعل. أضف ما يميّزه.')
+                        : (m === 'only-admin-deletes'
+                            ? L('Only administration deletes users.', 'الإدارة وحدها تحذف المستخدمين.')
+                            : (m === 'not-admin'
+                                ? L('Only an administration account can change this.', 'الإدارة وحدها تستطيع التعديل.')
+                                : L('Could not save, try again.', 'تعذّر الحفظ، حاول مرة أخرى.'))), false);
+                }).then(function () { btn.disabled = false; });
             });
         }
 
@@ -821,7 +870,8 @@
                 body: JSON.stringify({ action: 'add', kind: kind, name: name, pass: String(role.pass || ''),
                                        zone: zone, age: ageEl ? ageEl.value : '',
                                        /* a teacher carries no language: it is the student's */
-                                       lang: isTeachers ? '' : ((document.getElementById('new-lang') || {}).value || '') })
+                                       lang: isTeachers ? '' : ((document.getElementById('new-lang') || {}).value || ''),
+                                       since: isTeachers ? '' : ((document.getElementById('new-since') || {}).value || '') })
             })
                 .then(function (r) { return r.json(); })
                 .then(function (j) {
@@ -830,9 +880,12 @@
                         if (j.zone) zones[norm(name)] = j.zone;
                         if (j.age !== '' && j.age !== undefined && j.age !== null) ages[norm(name)] = j.age;
                         if (j.lang) langs[norm(name)] = j.lang;
+                        sinces[norm(name)] = j.since || '';
                         render();
                         saveNewRates(name);
                         input.value = '';
+                        var sinceBox = document.getElementById('new-since');
+                        if (sinceBox) sinceBox.value = '';
                         setMsg(j.duplicate
                             ? L('That name already exists. Add something to tell them apart.', 'هذا الاسم موجود بالفعل. أضف ما يميّزه.')
                             : L('Added.', 'تمت الإضافة.'), !j.duplicate);

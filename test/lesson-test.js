@@ -380,12 +380,15 @@ function fixture() {
     ok('support reads those rates on the teacher screen', (c.rateList(S).rates || []).length === 2);
     ok('support sets where a teacher is',
        c.zoneSet(Object.assign({}, S, { name: 'Menna Nour Ali', role: 'teacher', zone: 'Africa/Cairo' })).ok === true);
-    ok('support deletes a teacher',
-       c.deleteName(Object.assign({}, S, { kind: 'teacher', name: 'Menna Nour Ali' })).deleted === true);
-    ok('support cannot rename a student',
-       err(() => c.renameName(Object.assign({}, S, { kind: 'student', from: 'Haroun Alqirsh', to: 'Haroun A' }))) === 'not-admin');
+    /* deleting a user of any kind is administration's alone now; support keeps the edit */
+    ok('support cannot delete a teacher',
+       err(() => c.deleteName(Object.assign({}, S, { kind: 'teacher', name: 'Menna Nour Ali' }))) === 'only-admin-deletes');
+    ok('administration deletes that teacher',
+       c.deleteName({ __role: 'admin', kind: 'teacher', name: 'Menna Nour Ali' }).deleted === true);
+    ok('support renames a student',
+       c.renameName(Object.assign({}, S, { kind: 'student', from: 'Haroun Alqirsh', to: 'Haroun A' })).ok === true);
     ok('support cannot delete a student',
-       err(() => c.deleteName(Object.assign({}, S, { kind: 'student', name: 'Haroun Alqirsh' }))) === 'not-admin');
+       err(() => c.deleteName(Object.assign({}, S, { kind: 'student', name: 'Haroun A' }))) === 'only-admin-deletes');
     ok('support still cannot see the money totals',
        err(() => c.earnings(Object.assign({}, S, { from: '2026-12-01', to: '2026-12-31' }))) === 'not-admin');
     ok('support still cannot edit a lesson that is not there',

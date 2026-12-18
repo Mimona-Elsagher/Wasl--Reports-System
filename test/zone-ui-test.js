@@ -43,10 +43,10 @@ const server = http.createServer((req, res) => {
       var addSel = document.getElementById('new-zone');
       var dl = document.getElementById('zone-list');
       var addOpts = dl ? [].slice.call(dl.options).map(function (o) { return (o.value || o.textContent).trim(); }) : [];
-      var pick = document.querySelector('[data-zone="0"]');
+      var pick = document.querySelector('[data-edit="0"]');
       if (pick) pick.click();
       setTimeout(function () {
-        var sel = document.getElementById('zs-0');
+        var sel = document.getElementById('ez-0');
         var editOpts = sel ? [String(sel.value || '')] : [];
         var editShown = sel ? (sel.offsetParent !== null) : false;
         /* add a student with a place picked from the list */
@@ -112,7 +112,7 @@ function ok(label, cond, extra) {
   ok('a student with no place shows Egypt', !!p && p.lines.some(l => l.indexOf('مصر') > -1));
   ok('the places are offered as a list while she types',
      !!p && p.addOpts.length > 10 && p.addOpts.indexOf('قطر') > -1, JSON.stringify(p && p.addOpts.slice(0, 6)));
-  ok('the picker opens on that person\'s own place', !!p && p.editShown === true && p.editOpts[0] === 'السعودية', JSON.stringify(p && p.editOpts));
+  ok('the edit form opens on that person\'s own place', !!p && p.editShown === true && p.editOpts[0] === 'السعودية', JSON.stringify(p && p.editOpts));
   ok('a country with several zones asks her which', !!p && p.choice && p.choice.shown === true && p.choice.opts.length > 3, JSON.stringify(p && p.choice));
   ok('the place she picked is sent as a zone', !!lastAdd && lastAdd.zone === 'America/Toronto', JSON.stringify(lastAdd && lastAdd.zone));
   ok('the age is sent with the name', !!lastAdd && String(lastAdd.age) === '11', JSON.stringify(lastAdd && lastAdd.age));

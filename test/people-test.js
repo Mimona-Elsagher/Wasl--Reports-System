@@ -155,5 +155,55 @@ function fixture() {
   ok('no password in the People payload', dump.indexOf('adminpass1') < 0 && dump.indexOf('supportpass1') < 0);
 }
 
+/* the date a student started, and who may edit and delete a user */
+{
+  const { ctx } = fixture();
+  const A = { __role: 'admin' };
+  const S = { __role: 'support' };
+
+  const made = ctx.addName({ __role: 'support', kind: 'student', name: 'Salem', zone: 'Africa/Cairo', age: 11, since: '2026-07-01' });
+  ok('a student saves with the date he started', made.ok === true && made.since === '2026-07-01', JSON.stringify(made && made.since));
+  const header = ctx.personTab('student').getRange(1, 1, 1, 5).getDisplayValues()[0];
+  ok('the date is the last column of the Student tab', header.join('|') === 'الاسم|المنطقة|العمر|اللغة|بدأ من', header.join('|'));
+  const salem = ctx.zoneList(A).places.filter(x => x.name === 'Salem')[0];
+  ok('it comes back with the rest of his facts', !!salem && salem.since === '2026-07-01', salem && salem.since);
+
+  /* a student whose date she does not know still saves and still edits */
+  const noDate = ctx.addName({ __role: 'support', kind: 'student', name: 'Bilal' });
+  ok('a student saves with no date at all', noDate.ok === true && noDate.since === '');
+  ok('and the cell stays empty, never an invented date',
+     (ctx.zoneList(A).places.filter(x => x.name === 'Bilal')[0] || {}).since === '');
+  ok('support edits that student with the date left empty',
+     ctx.zoneSet({ __role: 'support', name: 'Bilal', role: 'student', zone: 'Africa/Cairo', age: 9, lang: 'ar', since: '' }).ok === true);
+  ok('support sets the date later',
+     ctx.zoneSet({ __role: 'support', name: 'Bilal', role: 'student', since: '2026-07-01' }).ok === true &&
+     (ctx.zoneList(A).places.filter(x => x.name === 'Bilal')[0] || {}).since === '2026-07-01');
+  ok('support clears it again',
+     ctx.zoneSet({ __role: 'support', name: 'Bilal', role: 'student', since: '' }).ok === true &&
+     (ctx.zoneList(A).places.filter(x => x.name === 'Bilal')[0] || {}).since === '');
+  ok('a date that is not a date is refused',
+     err(() => ctx.zoneSet({ __role: 'admin', name: 'Bilal', role: 'student', since: '01/07/2026' })) === 'bad since date');
+
+  const teacherHead = ctx.personTab('teacher').getRange(1, 1, 1, 5).getDisplayValues()[0];
+  ok('the Teacher tab gets no start-date column', teacherHead.join('|') === 'الاسم|المنطقة|العمر|اللغة|', teacherHead.join('|'));
+
+  /* support edits every field of a student, the name included */
+  ok('support renames a student', ctx.renameName({ __role: 'support', kind: 'student', from: 'Salem', to: 'Salem Ali' }).ok === true);
+  ok('the renamed student is the one in the list', ctx.zoneList(A).places.some(x => x.name === 'Salem Ali'));
+
+  /* deleting a user of any kind is administration's alone */
+  ok('support cannot delete a student', err(() => ctx.deleteName({ __role: 'support', kind: 'student', name: 'Salem Ali' })) === 'only-admin-deletes');
+  ok('support cannot delete a teacher', err(() => ctx.deleteName({ __role: 'support', kind: 'teacher', name: 'Menna Nour' })) === 'only-admin-deletes');
+  ok('supervision cannot delete either', err(() => ctx.deleteName({ __role: 'supervision', kind: 'teacher', name: 'Menna Nour' })) === 'only-admin-deletes');
+  ok('nothing was removed by the refusals',
+     ctx.zoneList(A).places.some(x => x.name === 'Salem Ali') &&
+     ctx.zoneList(A).places.some(x => x.name === 'Menna Nour' && x.role === 'teacher'));
+  ok('administration deletes a student', ctx.deleteName({ __role: 'admin', kind: 'student', name: 'Salem Ali' }).ok === true);
+  ok('administration deletes a teacher', ctx.deleteName({ __role: 'admin', kind: 'teacher', name: 'Menna Nour' }).ok === true);
+  ok('and both are gone',
+     !ctx.zoneList(A).places.some(x => x.name === 'Salem Ali') &&
+     !ctx.zoneList(A).places.some(x => x.name === 'Menna Nour' && x.role === 'teacher'));
+}
+
 console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');
 process.exit(fails ? 1 : 0);
