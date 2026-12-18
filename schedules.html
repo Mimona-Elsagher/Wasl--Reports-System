@@ -634,8 +634,21 @@
                 return L('The save did not reach the server, so nothing was written. Try again.',
                          'الحفظ لم يوصل للخادم، فلم يُكتب شيء. جرّبي مرة أخرى.');
             }
-            /* any other refusal is the server\'s own reason: say it, do not hide it */
-            return L('The server refused the save: ' + m, 'الخادم رفض الحفظ: ' + m);
+            /* the sheet refusing a row wider than its own columns */
+            if (/عدد الأعمدة|number of columns/i.test(String(m))) {
+                return L('The sheet refused the save: the row had more values than the sheet has columns. Nothing was written.',
+                         'الجدول رفض الحفظ: الصف فيه قيم أكتر من أعمدة الجدول. لم يُكتب شيء.');
+            }
+            /* Anything else is said in the page's own language. The server's words ride along
+               only when they are already in that language, so the page never mixes the two. */
+            var wantAr = L('x', 'y') === 'y';
+            var raw = String(m || '');
+            var isAr = /[\u0600-\u06FF]/.test(raw);
+            var plain = L('The save was refused and nothing was written.', 'الحفظ اترفض ولم يُكتب شيء.');
+            if (raw && (wantAr === isAr)) {
+                return plain + ' (' + raw + ')';
+            }
+            return plain;
         }
         /* a save that would double book a teacher or a student comes back as a clash: the
            bridge names what it runs into, and this says it the way the page talks */
