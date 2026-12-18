@@ -80,6 +80,9 @@ const server = http.createServer((req, res) => {
   if (u.pathname === '/schedules.html') {
     const lang = u.searchParams.get('lang') === 'en' ? 'en' : 'ar';
     const who = u.searchParams.get('who') === 'support' ? 'support' : 'admin';
+    /* hold=1 keeps the armed button on screen so the shot can show it: the six second
+       revert is the only timer the page sets at that delay */
+    const hold = u.searchParams.get('hold') === '1';
     const sess = JSON.stringify({ role: who, name: who === 'admin' ? 'Mimona Elsagher' : 'Rabab', pass: 'p', token: 'tok', tokenExp: Date.now() + 3600000, exp: Date.now() + 3600000 });
     body = body.replace('</head>', `<style>#probe{display:none!important}</style>
 <script>
@@ -102,6 +105,7 @@ window.confirm = function () { window.__confirmed = (window.__confirmed || 0) + 
   function set(id, v) { var el = document.getElementById(id); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }
   function flat(el) { return el ? el.textContent.replace(/\\s+/g, ' ').trim() : ''; }
   setTimeout(async function () {
+    var HOLD = ${JSON.stringify(hold)};
     var out = { lang: document.documentElement.getAttribute('lang'), errs: (window.__errs || []).slice(0, 3) };
     try {
       document.getElementById('opt-list').click();
@@ -153,6 +157,15 @@ window.confirm = function () { window.__confirmed = (window.__confirmed || 0) + 
         out.armedClass = document.getElementById('d-confirm').className;
         out.stillOpen = document.getElementById('del-card').style.display !== 'none';
         out.noDialog = (window.__confirmed || 0) === 0;
+        if (HOLD) {
+          out.scrollWidth = document.documentElement.scrollWidth;
+          out.clientWidth = document.documentElement.clientWidth;
+          var dd = document.createElement('div');
+          dd.id = 'probe';
+          dd.textContent = JSON.stringify(out);
+          document.body.appendChild(dd);
+          return;
+        }
         /* it puts itself back when she does nothing */
         await wait(7500);
         out.revertedText = flat(document.getElementById('d-confirm'));
@@ -200,6 +213,7 @@ window.confirm = function () { window.__confirmed = (window.__confirmed || 0) + 
 })();
 </script>
 <script>window.__errs=[];window.addEventListener('error',function(e){window.__errs.push(String(e.message));});</script>
+${hold ? '<script>(function(){var o=window.setTimeout;window.setTimeout=function(fn,ms){if(Number(ms)===6000) return 0; return o.apply(window,arguments);};})();<\/script>' : ''}
 </head>`);
   }
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -243,6 +257,12 @@ function ok(label, cond, extra) {
   const arSupport = await render('/schedules.html?lang=ar&who=support', '/downloads/wasl-del-support-ar.png');
   const sentSupport = posted.filter(p => p.action === 'scheduleDeleteLessons');
   console.log('support-ar: ' + JSON.stringify(arSupport));
+
+  posted = []; lessons = LESSONS.slice(); currentRole = 'admin';
+  const armAr = await render('/schedules.html?lang=ar&who=admin&hold=1', '/downloads/wasl-arm-ar.png');
+  const armEn = await render('/schedules.html?lang=en&who=admin&hold=1', '/downloads/wasl-arm-en.png');
+  console.log('arm-ar: ' + JSON.stringify(armAr));
+  console.log('arm-en: ' + JSON.stringify(armEn));
 
   posted = []; lessons = LESSONS.slice(); currentRole = 'support';
   const enSupport = await render('/schedules.html?lang=en&who=support', '/downloads/wasl-del-support-en.png');
@@ -318,6 +338,15 @@ function ok(label, cond, extra) {
      && enSupport.note === 'Support can delete a range that starts today or later.'
      && enSupport.count === '3 lessons will be removed. One of them is already marked.',
      JSON.stringify([enSupport && enSupport.title, enSupport && enSupport.note]));
+
+  ok('the armed button is on screen in Arabic with its count',
+     armAr && armAr.armedText === 'احذف ٣ حصص؟ دوسي تاني' && /armed/.test(armAr.armedClass || '')
+     && armAr.count === 'ستُحذف ٣ حصص. منها واحدة محدّدة بالفعل.',
+     JSON.stringify([armAr && armAr.armedText, armAr && armAr.count]));
+  ok('the armed button is on screen in English with its count',
+     armEn && armEn.armedText === 'Delete 3 lessons? tap again'
+     && armEn.count === '3 lessons will be removed. One of them is already marked.',
+     JSON.stringify([armEn && armEn.armedText, armEn && armEn.count]));
 
   /* ---- phone width, no errors ---- */
   ok('nothing runs past the edge at phone width',
