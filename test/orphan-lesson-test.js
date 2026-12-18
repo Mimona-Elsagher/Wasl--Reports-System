@@ -75,5 +75,29 @@ const after = call(ctx, { action: 'lessonList', from: '2026-12-01', to: '2026-12
 ok('stopping the schedule leaves every lesson in the list', !!after && after.ok === true && (after.lessons || []).length === 4,
   String(((after || {}).lessons || []).length));
 
+/* the teacher and the student see it exactly like any other lesson of theirs */
+function as(ctx, name, role, body) {
+  const tok = ctx.saveToken(name, role).token;
+  const res = ctx.doPost({ postData: { contents: JSON.stringify(Object.assign({ token: tok }, body)) } });
+  const txt = res && res.getContent ? res.getContent() : String(res);
+  try { return JSON.parse(txt); } catch (e) { return { raw: txt }; }
+}
+const teacherView = as(ctx, 'Menna Nour', 'teacher', { action: 'lessonList', from: '2026-12-01', to: '2026-12-31' });
+const studentView = as(ctx, 'Haroun Alqirsh', 'student', { action: 'lessonList', from: '2026-12-01', to: '2026-12-31' });
+const inTeacher = ((teacherView || {}).lessons || []).filter(l => l.lesson_id === 'lesGONE000001').length;
+const inStudent = ((studentView || {}).lessons || []).filter(l => l.lesson_id === 'lesGONE000001').length;
+ok('the teacher sees the lesson whose schedule is gone', !!teacherView && teacherView.ok === true && inTeacher === 1, String(inTeacher));
+ok('the student sees it too', !!studentView && studentView.ok === true && inStudent === 1, String(inStudent));
+
+/* deleting a range of one schedule leaves another schedule's lessons alone */
+const delRange = call(ctx, { action: 'scheduleDeleteLessons', schedule_id: 'schGONE123456', from: '2026-12-01', to: '2026-12-31', confirm: true });
+const afterDel = call(ctx, { action: 'lessonList', from: '2026-12-01', to: '2026-12-31' });
+/* a delete by range is an action on a schedule, and a schedule that is not there cannot be
+   chosen on the page: the request is refused as such, and not one lesson is touched */
+ok('a delete by range names a schedule that is not there, and refuses for that reason alone',
+  !!delRange && delRange.ok === false && delRange.error === 'schedule not found', JSON.stringify(delRange).slice(0, 120));
+ok('and every lesson is still listed afterwards', !!afterDel && (afterDel.lessons || []).length === 4,
+  String(((afterDel || {}).lessons || []).length));
+
 console.log(fails ? fails + ' FAILED' : 'all checks passed');
 process.exit(fails ? 1 : 0);
