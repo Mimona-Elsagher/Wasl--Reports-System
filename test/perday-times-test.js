@@ -46,5 +46,47 @@ const same = call(ctx, {
 const row2 = ctx.readSchedules().filter(r => r.schedule_id === same.schedule_id)[0] || {};
 ok('a schedule with one time for all days keeps that one time', row2.time === '16:00', JSON.stringify([row2.time, row2.times]));
 
+/* a length for each day as well: Monday 30, Wednesday 45, Friday 60 */
+const mixed = call(ctx, {
+  action: 'scheduleSave', student: 'Hagar Tester', teacher: 'Hagar AbdulMoneam', days: '1,3,5',
+  time: '18:00', times: JSON.stringify({ '1': '18:00', '3': '18:00', '5': '18:00' }),
+  length: 30, lengths: JSON.stringify({ '1': 30, '3': 45, '5': 60 }),
+  start_date: '2026-12-21', end_date: '2026-12-27', tz: 'Africa/Cairo'
+});
+ok('a save with per-day lengths is accepted', mixed && mixed.ok === true, JSON.stringify(mixed).slice(0, 120));
+const row3 = ctx.readSchedules().filter(r => r.schedule_id === mixed.schedule_id)[0] || {};
+ok('only the days that differ from the one length are written down', row3.lengths === '{"3":45,"5":60}', JSON.stringify(row3.lengths));
+ok('the one length stays the one length', Number(row3.length) === 30, JSON.stringify(row3.length));
+const les3 = ctx.readLessons().filter(l => l.schedule_id === mixed.schedule_id);
+const lenByDate = {};
+les3.forEach(l => { lenByDate[l.date] = Number(l.length); });
+ok('each lesson takes its own day\'s length',
+  lenByDate['2026-12-21'] === 30 && lenByDate['2026-12-23'] === 45 && lenByDate['2026-12-25'] === 60,
+  JSON.stringify(lenByDate));
+
+/* a day with no length of its own takes the schedule's one length */
+const partial = call(ctx, {
+  action: 'scheduleSave', student: 'Hagar Tester', teacher: 'Aziza Elnelly', days: '1,3',
+  time: '14:00', times: JSON.stringify({ '1': '14:00', '3': '14:00' }),
+  length: 40, lengths: JSON.stringify({ '3': 50 }),
+  start_date: '2026-12-21', end_date: '2026-12-27', tz: 'Africa/Cairo'
+});
+const row4 = ctx.readSchedules().filter(r => r.schedule_id === partial.schedule_id)[0] || {};
+const les4 = ctx.readLessons().filter(l => l.schedule_id === partial.schedule_id);
+const len4 = {};
+les4.forEach(l => { len4[l.date] = Number(l.length); });
+ok('a day without its own length falls back to the one length',
+  len4['2026-12-21'] === 40 && len4['2026-12-23'] === 50, JSON.stringify([row4.lengths, len4]));
+
+/* a length outside the allowed range is refused by falling back, never stored */
+const silly = call(ctx, {
+  action: 'scheduleSave', student: 'Salem KSA', teacher: 'Hagar AbdulMoneam', days: '2',
+  time: '11:00', times: JSON.stringify({ '2': '11:00' }),
+  length: 30, lengths: JSON.stringify({ '2': 5 }),
+  start_date: '2026-12-22', end_date: '2026-12-22', tz: 'Africa/Cairo'
+});
+const les5 = ctx.readLessons().filter(l => l.schedule_id === silly.schedule_id);
+ok('a day length under 15 minutes is not stored', les5.every(l => Number(l.length) === 30), JSON.stringify(les5.map(l => l.length)));
+
 console.log(fails ? fails + ' FAILED' : 'all checks passed');
 process.exit(fails ? 1 : 0);

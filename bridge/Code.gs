@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 60;
+var VERSION = 61;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -730,7 +730,8 @@ function publicStaff() {
    every two weeks. state is active or stopped; a stopped schedule keeps its history. */
 var SCHEDULE_TAB = 'Schedules';
 var SCHEDULE_HEADERS = ['schedule_id', 'student', 'teacher', 'days', 'time', 'length',
-                        'start_date', 'period', 'state', 'created_at', 'created_by', 'updated_at', 'end_date', 'tz', 'times'];
+                        'start_date', 'period', 'state', 'created_at', 'created_by', 'updated_at', 'end_date', 'tz', 'times',
+                        'lengths'];
 var SCHEDULE_COLS = SCHEDULE_HEADERS.length;
 
 /* a column number as a sheet letter: 1 is A, 27 is AA */
@@ -772,6 +773,14 @@ function scheduleTab() {
     sh.getRange(1, colTimes).setFontWeight('bold').setBackground('#f4ecdc');
     sh.getRange(colLetter_(colTimes) + ':' + colLetter_(colTimes)).setNumberFormat('@');
     sh.setColumnWidth(colTimes, 200);
+  }
+  /* a day may keep its own length: an older tab gets the column once */
+  var colLengths = scheduleCol_('lengths');
+  if (String(sh.getRange(1, colLengths).getValue() || '').trim() !== 'lengths') {
+    sh.getRange(1, colLengths).setValue('lengths');
+    sh.getRange(1, colLengths).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.getRange(colLetter_(colLengths) + ':' + colLetter_(colLengths)).setNumberFormat('@');
+    sh.setColumnWidth(colLengths, 160);
   }
   /* a schedule's wall clock belongs to one time zone; an older tab gets the column once */
   var colTz = scheduleCol_('tz');
@@ -817,7 +826,8 @@ function readSchedules() {
       end_date: String(v[i][12] || '').trim()
         || (String(v[i][6] || '').trim() ? dateKey(addDays(parseDay(v[i][6]), 365)) : ''),
       tz: String(v[i][13] || '').trim() || Session.getScriptTimeZone(),
-      times: String(v[i][14] || '').trim()
+      times: String(v[i][14] || '').trim(),
+      lengths: String(v[i][15] || '').trim()
     });
   }
   return out;
@@ -862,6 +872,61 @@ function cleanTimes(raw, days, fallback) {
     if (kk !== '' && !map[kk] && fallback) map[kk] = fallback;
   }
   return map;
+}
+
+/* A schedule may keep a different length for each of its days: {"0":30,"4":45}, keyed by
+   weekday (Sunday = 0). A day with no length of its own takes the schedule's own length. */
+function cleanLengths(raw, days, fallback) {
+  var src = raw;
+  if (typeof src === 'string') { try { src = JSON.parse(src || '{}'); } catch (e) { src = {}; } }
+  if (!src || typeof src !== 'object') src = {};
+  var list = String(days == null ? '' : days).split(',');
+  var map = {};
+  for (var i = 0; i < list.length; i++) {
+    var k = String(list[i]).trim();
+    if (k === '') continue;
+    var v = (src[k] != null ? src[k] : src[Number(k)]);
+    var n = Number(v);
+    if (n >= 15 && n <= 240) map[k] = Math.round(n);
+  }
+  for (var j = 0; j < list.length; j++) {
+    var kk = String(list[j]).trim();
+    if (kk !== '' && !map[kk] && fallback) map[kk] = fallback;
+  }
+  return map;
+}
+
+/* only the days whose length differs from the schedule's own length are written down, so a
+   schedule whose days are alike keeps an empty cell and nothing pretends otherwise */
+function lengthsJson_(map, base) {
+  var out = {};
+  var any = false;
+  for (var k in map) {
+    if (!Object.prototype.hasOwnProperty.call(map, k)) continue;
+    if (Number(map[k]) !== Number(base)) { out[k] = Number(map[k]); any = true; }
+  }
+  return any ? timesJson_(out) : '';
+}
+
+function lengthsOf_(sch) {
+  var src = sch && sch.lengths;
+  if (typeof src === 'string') { try { src = JSON.parse(src || '{}'); } catch (e) { src = {}; } }
+  var map = {};
+  if (!src || typeof src !== 'object') return map;
+  for (var k in src) {
+    if (!Object.prototype.hasOwnProperty.call(src, k)) continue;
+    var n = Number(src[k]);
+    if (n >= 15 && n <= 240) map[String(Number(k))] = Math.round(n);
+  }
+  return map;
+}
+
+/* the length a lesson gets on one date: that weekday's own length, else the schedule's */
+function lengthOn_(sch, key) {
+  var map = lengthsOf_(sch);
+  var d = parseDay(key);
+  if (d) { var own = map[String(d.getDay())]; if (own) return own; }
+  return Number((sch && sch.length) || 0) || 0;
 }
 
 function timesJson_(map) {
@@ -954,6 +1019,9 @@ function scheduleSave(body) {
   var oneTime = spreadCount <= 1 ? (dayTimes[firstDay] || time) : '';
   if (!time && dayTimes[firstDay]) time = dayTimes[firstDay];
   var length = Number(body.length || 0) || 0;
+  /* each chosen day may keep its own length as well as its own time */
+  var dayLengths = cleanLengths(body.lengths, days, length);
+  var lengthsCell = lengthsJson_(dayLengths, length);
   var start = normDate(body.start_date);
   /* a schedule is weekly from its start date to its end date; there is no interval to pick */
   var period = 'weekly';
@@ -980,7 +1048,8 @@ function scheduleSave(body) {
       if (!target) throw new Error('schedule not found');
       var zoneEdit = String(body.tz || '').trim() || target.tz || Session.getScriptTimeZone();
       var editSch = { schedule_id: id, student: student, teacher: teacher, days: days, time: oneTime,
-                      length: length, start_date: start, end_date: end, tz: zoneEdit, times: timesCell };
+                      length: length, start_date: start, end_date: end, tz: zoneEdit, times: timesCell,
+                      lengths: lengthsCell };
       /* an edit touches only the dates that are not made yet: what already exists keeps its
          own row, so a lesson she deleted is not made again by the edit, and a range that now
          reaches further gets its new dates here */
@@ -995,12 +1064,14 @@ function scheduleSave(body) {
       sh.getRange(target.row, scheduleCol_('end_date')).setValue(end);
       sh.getRange(target.row, scheduleCol_('tz')).setValue(zoneEdit);
       sh.getRange(target.row, scheduleCol_('times')).setValue(timesCell);
+      sh.getRange(target.row, scheduleCol_('lengths')).setValue(lengthsCell);
       var made = 0;
       var touched = 0;
       if (target.state === 'active') {
         /* the rows that already exist take the new time, teacher and length where they stand */
         touched = updateFutureLessons_(id, {
-          student: student, teacher: teacher, time: oneTime, length: length, tz: zoneEdit, times: timesCell
+          student: student, teacher: teacher, time: oneTime, length: length, tz: zoneEdit, times: timesCell,
+          lengths: lengthsCell
         }, todayKey());
         /* and only a range that reaches further makes new rows: a date she deleted has no row,
            so nothing is made for it here or anywhere else */
@@ -1029,6 +1100,7 @@ function scheduleSave(body) {
       if (!haveUnderPair) {
         var fillSch = { schedule_id: pair.schedule_id, student: student, teacher: teacher, days: days,
                         time: oneTime, length: length, start_date: start, end_date: end, times: timesCell,
+                        lengths: lengthsCell,
                         tz: String(body.tz || '').trim() || pair.tz || Session.getScriptTimeZone() };
         var fillClash = scheduleClashes_(fillSch, lessonPlan_(fillSch, start, end, null), null);
         if (fillClash.length) return conflictOut_(fillClash);
@@ -1036,6 +1108,7 @@ function scheduleSave(body) {
         sh.getRange(pair.row, scheduleCol_('end_date')).setValue(end);
         sh.getRange(pair.row, scheduleCol_('tz')).setValue(fillSch.tz);
         sh.getRange(pair.row, scheduleCol_('times')).setValue(timesCell);
+        sh.getRange(pair.row, scheduleCol_('lengths')).setValue(lengthsCell);
         sh.getRange(pair.row, SCHEDULE_HEADERS.indexOf('updated_at') + 1).setValue(nowStamp());
         var filledMade = makeLessonsFor_(fillSch, '');
         return { ok: true, version: VERSION, updated: true, filled: true, schedule_id: pair.schedule_id,
@@ -1045,6 +1118,7 @@ function scheduleSave(body) {
          range. A date that already has a lesson for this student, teacher and time is skipped. */
       var bulkSch = { schedule_id: scheduleId(), student: student, teacher: teacher, days: days,
                       time: oneTime, length: length, start_date: start, end_date: end, times: timesCell,
+                      lengths: lengthsCell,
                       tz: String(body.tz || '').trim() || pair.tz || Session.getScriptTimeZone() };
       var bulkPlan = lessonPlan_(bulkSch, start, end, null);
       var bulkClash = scheduleClashes_(bulkSch, bulkPlan, null);
@@ -1056,10 +1130,11 @@ function scheduleSave(body) {
     var newId = scheduleId();
     var zoneNew = String(body.tz || '').trim() || Session.getScriptTimeZone();
     var newSch = { schedule_id: newId, student: student, teacher: teacher, days: days, time: oneTime,
-                   length: length, start_date: start, end_date: end, tz: zoneNew, times: timesCell };
+                   length: length, start_date: start, end_date: end, tz: zoneNew, times: timesCell,
+                   lengths: lengthsCell };
     var newClash = scheduleClashes_(newSch, lessonPlan_(newSch, '', null, null), null);
     if (newClash.length) return conflictOut_(newClash);
-    sh.appendRow([newId, student, teacher, days, oneTime, length, start, period, 'active', nowStamp(), who, nowStamp(), end, zoneNew, timesCell]);
+    sh.appendRow([newId, student, teacher, days, oneTime, length, start, period, 'active', nowStamp(), who, nowStamp(), end, zoneNew, timesCell, lengthsCell]);
     /* the whole range is made now, once, so she sees the lessons the moment she saves */
     var first = makeLessonsFor_(newSch, '');
     return { ok: true, version: VERSION, added: true, schedule_id: newId, created: first, schedules: readSchedules() };
@@ -1419,7 +1494,7 @@ function makeLessonsBetween_(sch, fromKey, toKey) {
     var when = timeOn_(sch, dates[d]);
     rows.push(lessonRow_({
       lesson_id: lessonId(), schedule_id: sch.schedule_id, date: dates[d], time: when,
-      length: sch.length, teacher: sch.teacher, student: sch.student, created_at: nowStamp(),
+      length: lengthOn_(sch, dates[d]), teacher: sch.teacher, student: sch.student, created_at: nowStamp(),
       start_utc: startUtcOf(dates[d], when, sch.tz), tz: sch.tz || ''
     }));
   }
@@ -1535,9 +1610,10 @@ function updateFutureLessons_(sid, sch, today) {
     if (l.status) continue;
     if (reported[l.lesson_id]) continue;
     var wantTime = timeOn_(sch, l.date);
-    if (l.time === wantTime && l.length === sch.length
+    var wantLength = lengthOn_(sch, l.date);
+    if (l.time === wantTime && l.length === wantLength
         && normText(l.teacher) === normText(sch.teacher) && normText(l.student) === normText(sch.student)) continue;
-    sh.getRange(l.row, 4, 1, 4).setValues([[wantTime, sch.length, sch.teacher, sch.student]]);
+    sh.getRange(l.row, 4, 1, 4).setValues([[wantTime, wantLength, sch.teacher, sch.student]]);
     sh.getRange(l.row, lessonCol_('start_utc')).setValue(startUtcOf(l.date, wantTime, zone));
     sh.getRange(l.row, lessonCol_('tz')).setValue(zone);
     touched++;

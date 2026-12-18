@@ -78,6 +78,9 @@
         .day-times:empty { display: none; }
         .dtime { display: flex; align-items: center; gap: 8px; }
         .dtime .dname { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 800; color: var(--brown); }
+        .dtime input[type="number"] { flex: 0 0 78px; font-family: inherit; font-size: 13px; font-weight: 700;
+            text-align: center; padding: 8px 6px; border: 1px solid var(--line); border-radius: 10px;
+            background: #fff; color: var(--ink); }
         .dtime input[type="time"] { flex: 0 0 118px; font-family: inherit; font-size: 13px; font-weight: 700;
             color: var(--dark-gold); background: #fff; border: 1.5px solid #e6d8b6; border-radius: 10px; padding: 8px; }
         .day-times .same-btn { align-self: flex-start; font-family: inherit; font-size: 12px; font-weight: 800;
@@ -444,6 +447,7 @@
         var PERDAY_LIVE = false;
         var dayMode = 'same';
         var dayTimes = {};
+        var dayLengths = {};
         var editing = null;
         var schedules = [];
         var students = [];
@@ -614,6 +618,7 @@
                 b.addEventListener('click', function () {
                     picked[d.n] = !picked[d.n];
                     if (picked[d.n] && !dayTimes[d.n]) dayTimes[d.n] = document.getElementById('f-time').value || '';
+                    if (picked[d.n] && !dayLengths[d.n]) dayLengths[d.n] = document.getElementById('f-length').value || '';
                     paintDays();
                 });
                 box.appendChild(b);
@@ -646,10 +651,15 @@
             if (dayMode !== 'each') { box.innerHTML = ''; return; }
             var list = DAYS.filter(function (d) { return picked[d.n]; });
             var one = document.getElementById('f-time').value || '';
+            var oneLen = document.getElementById('f-length').value || '';
             box.innerHTML = list.map(function (d) {
                 return '<div class="dtime"><span class="dname">' + esc(L(d.en, d.ar)) + '</span>'
                     + '<input type="time" step="300" data-dtime="' + d.n + '" value="'
-                    + esc(dayTimes[d.n] || one) + '"></div>';
+                    + esc(dayTimes[d.n] || one) + '">'
+                    + '<input type="number" min="15" max="240" step="5" data-dlen="' + d.n + '" value="'
+                    + esc(dayLengths[d.n] || oneLen) + '" aria-label="'
+                    + esc(L('Length in minutes', 'المدة بالدقائق')) + '" placeholder="'
+                    + esc(L('minutes', 'دقيقة')) + '"></div>';
             }).join('')
                 + (list.length > 1
                     ? '<button type="button" class="same-btn" id="f-same">'
@@ -659,6 +669,12 @@
                 inp.addEventListener('change', function () {
                     var n = inp.getAttribute('data-dtime');
                     dayTimes[n] = inp.value || '';
+                });
+            });
+            [].forEach.call(box.querySelectorAll('[data-dlen]'), function (inp) {
+                inp.addEventListener('change', function () {
+                    var n = inp.getAttribute('data-dlen');
+                    dayLengths[n] = inp.value || '';
                 });
             });
             var same = document.getElementById('f-same');
@@ -1588,6 +1604,13 @@
                 }
             } catch (e) {}
             document.getElementById('f-length').value = String(s.length || 45);
+            dayLengths = {};
+            try {
+                var storedLen = typeof s.lengths === 'string' ? JSON.parse(s.lengths || '{}') : (s.lengths || {});
+                Object.keys(storedLen || {}).forEach(function (k) {
+                    if (storedLen[k]) dayLengths[String(Number(k))] = String(storedLen[k]);
+                });
+            } catch (e) {}
             document.getElementById('f-start').value = s.start_date || '';
             document.getElementById('f-end').value = s.end_date || '';
             paintStatic();
@@ -1599,6 +1622,7 @@
             picked = {};
             dayMode = 'same';
             dayTimes = {};
+            dayLengths = {};
             fillSelect('f-student', students, '');
             fillSelect('f-teacher', teachers, '');
             document.getElementById('f-time').value = '';
@@ -1614,6 +1638,8 @@
                 dayMode = b.getAttribute('data-mode') === 'each' ? 'each' : 'same';
                 var one = document.getElementById('f-time').value || '';
                 Object.keys(picked).forEach(function (k) { if (picked[k] && !dayTimes[k]) dayTimes[k] = one; });
+                var oneL = document.getElementById('f-length').value || '';
+                Object.keys(picked).forEach(function (k) { if (picked[k] && !dayLengths[k]) dayLengths[k] = oneL; });
                 paintMode();
                 paintDayTimes();
             });
@@ -1622,6 +1648,12 @@
         document.getElementById('f-time').addEventListener('change', function () {
             var t = this.value || '';
             Object.keys(picked).forEach(function (k) { if (picked[k]) dayTimes[k] = t; });
+            paintDayTimes();
+        });
+        /* and the one length field fills every chosen day too, until a day is given its own */
+        document.getElementById('f-length').addEventListener('change', function () {
+            var v = this.value || '';
+            Object.keys(picked).forEach(function (k) { if (picked[k]) dayLengths[k] = v; });
             paintDayTimes();
         });
         document.getElementById('f-save').addEventListener('click', function () {
@@ -1638,6 +1670,15 @@
                 });
                 dayKeys.forEach(function (k) { var t = dayTimes[k] || oneTime; if (t) times[k] = t; });
             }
+            /* a length for each chosen day, sent only when she set them per day */
+            var lengths = {};
+            if (dayMode === 'each') {
+                [].forEach.call(document.querySelectorAll('#f-daytimes [data-dlen]'), function (inp) {
+                    var n = inp.getAttribute('data-dlen');
+                    if (inp.value) dayLengths[n] = inp.value;
+                });
+                dayKeys.forEach(function (k) { var v = Number(dayLengths[k] || 0); if (v) lengths[k] = v; });
+            }
             var body = {
                 action: 'scheduleSave',
                 student: document.getElementById('f-student').value,
@@ -1646,6 +1687,7 @@
                 time: dayMode === 'each' ? (times[dayKeys[0]] || oneTime) : oneTime,
                 times: JSON.stringify(times),
                 length: Number(document.getElementById('f-length').value),
+                lengths: JSON.stringify(lengths),
                 start_date: document.getElementById('f-start').value,
                 end_date: document.getElementById('f-end').value,
                 tz: window.WASL_TIME ? WASL_TIME.deviceZone() : ''
@@ -1655,6 +1697,15 @@
             if (!days) { setMsg(L('Pick at least one day.', 'اختر يومًا على الأقل.'), false); return; }
             if (!body.time) { setMsg(L('Pick the time.', 'اختر الوقت.'), false); return; }
             if (!body.length) { setMsg(L('Pick the length.', 'اختر المدة.'), false); return; }
+            if (dayMode === 'each') {
+                var missingLen = dayKeys.some(function (k) { return !Number(dayLengths[k] || 0); });
+                if (missingLen) { setMsg(L('Set the length for every day.', 'حدّد المدة لكل يوم.'), false); return; }
+                var badLen = dayKeys.some(function (k) {
+                    var v = Number(dayLengths[k] || 0);
+                    return v < 15 || v > 240;
+                });
+                if (badLen) { setMsg(L('The length must be between 15 and 240 minutes.', 'يجب أن تكون المدة بين ١٥ و٢٤٠ دقيقة.'), false); return; }
+            }
             if (!body.start_date) { setMsg(L('Pick the start date.', 'اختر تاريخ البداية.'), false); return; }
             if (editing) body.schedule_id = editing.schedule_id;
             btn.disabled = true;
