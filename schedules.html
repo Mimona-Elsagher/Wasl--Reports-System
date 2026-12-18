@@ -137,6 +137,8 @@
             font-family: inherit; font-size: 13px; font-weight: 700; color: var(--dark-gold); background: #fff;
             border: 1.5px solid #e6d8b6; border-radius: 10px; padding: 9px 8px; }
         .status-pick .status-select.locked { opacity: .5; }
+        /* nothing recorded yet: the closed dropdown reads as an invitation, not as a state */
+        .status-pick .status-select.placeholder { color: #a89a7c; }
         .sess-state.teacher-apology svg { color: #8a6fb0; }
         .sess-state.teacher-absent svg { color: #a03a2b; }
         .sess-state.scheduled svg { color: #9b8b6d; }
@@ -620,7 +622,20 @@
             if (m === 'bad range') return L('The end date must come after the start date.', 'يجب أن يكون تاريخ النهاية بعد تاريخ البداية.');
             if (m === 'missing from date' || m === 'missing to date') return L('Pick both dates.', 'اختر التاريخين.');
             if (m === 'unknown action') return L('The sheet bridge needs the new version first.', 'يحتاج الربط إلى النسخة الجديدة أولًا.');
-            return L('Could not save, try again.', 'تعذّر الحفظ، حاول مرة أخرى.');
+            if (m === 'missing schedule') return L('That schedule is gone, reload the page.', 'الجدول غير موجود، حدّث الصفحة.');
+            if (m === 'lesson not found') return L('That lesson is gone, reload the page.', 'الحصة غير موجودة، حدّث الصفحة.');
+            if (m === 'row changed') return L('Someone changed that row a moment ago, reload and try again.', 'حد غيّر الصف ده حالًا، حدّث الصفحة وجرّب تاني.');
+            if (m === 'not-your-lesson') return L('That lesson belongs to another teacher.', 'الحصة دي لمعلّم تاني.');
+            if (m === 'only-admin-deletes') return L('Only administration can delete that.', 'الإدارة وحدها تحذف ده.');
+            if (m === 'duplicate-name') return L('That name is already there.', 'الاسم ده موجود بالفعل.');
+            if (m === 'no names') return L('The names list is empty.', 'قائمة الأسماء فاضية.');
+            /* the save never reached the server, so nothing was written */
+            if (m === 'failed' || /Failed to fetch|NetworkError|Unexpected token|JSON/.test(String(m))) {
+                return L('The save did not reach the server, so nothing was written. Try again.',
+                         'الحفظ لم يوصل للخادم، فلم يُكتب شيء. جرّبي مرة أخرى.');
+            }
+            /* any other refusal is the server\'s own reason: say it, do not hide it */
+            return L('The server refused the save: ' + m, 'الخادم رفض الحفظ: ' + m);
         }
         /* a save that would double book a teacher or a student comes back as a clash: the
            bridge names what it runs into, and this says it the way the page talks */
@@ -1059,17 +1074,21 @@
                     /* administration and support change the state from one dropdown, which offers
                        only what this role is allowed to set on this lesson */
                     var choices = statusChoicesFor(x);
-                    var opts = (iAm() === 'admin'
-                        ? '<option value=""' + (!x.status ? ' selected' : '') + '>' + esc(L('Still scheduled', 'لسه متجدولة')) + '</option>'
-                        : '')
+                    /* a lesson nobody recorded shows a prompt, not a state: the closed dropdown
+                       must never read as if the lesson were already marked */
+                    var opts = '<option value="" disabled' + (!x.status ? ' selected' : '') + '>'
+                        + esc(L('Choose', 'اختر')) + '</option>'
                         + MARK_KEYS.map(function (k) {
                             var allowed = choices.indexOf(k) > -1;
                             return '<option value="' + k + '"' + (x.status === k ? ' selected' : '')
                                 + (allowed ? '' : ' disabled') + '>' + esc(L(STATUS_WORDS[k][0], STATUS_WORDS[k][1])) + '</option>';
-                        }).join('');
+                        }).join('')
+                        + (iAm() === 'admin'
+                            ? '<option value="clear">' + esc(L('Still scheduled', 'لسه متجدولة')) + '</option>'
+                            : '');
                     acts = '<div class="acts-row status-pick">'
                         + '<label class="pick-lbl" for="st-' + esc(x.lesson_id) + '">' + esc(L('Status', 'حالة الحصة')) + '</label>'
-                        + '<select id="st-' + esc(x.lesson_id) + '" class="status-select' + lock + '" data-sstatus="' + esc(x.lesson_id) + '">'
+                        + '<select id="st-' + esc(x.lesson_id) + '" class="status-select' + lock + (x.status ? '' : ' placeholder') + '" data-sstatus="' + esc(x.lesson_id) + '">'
                         + opts + '</select></div>';
                 }
                 acts += '<button type="button" class="mini' + lock + '" data-sedit="' + esc(x.lesson_id) + '">' + esc(L('Edit', 'تعديل')) + '</button>';
@@ -1203,8 +1222,10 @@
                     var id = sel.getAttribute('data-sstatus');
                     var x = lessons.filter(function (y) { return y.lesson_id === id; })[0];
                     if (!x) return;
-                    var send = sel.value;
-                    if (iAm() === 'support' && send === '') {
+                    /* the prompt is not a choice: tapping it records nothing */
+                    if (sel.value === '') return;
+                    var send = sel.value === 'clear' ? '' : sel.value;
+                    if (send === '' && iAm() !== 'admin') {
                         /* support does not clear a status; nothing is sent */
                         sel.value = x.status || '';
                         setMsg(L('Only administration can set a lesson back to still scheduled.',

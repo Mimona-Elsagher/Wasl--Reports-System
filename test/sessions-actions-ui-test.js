@@ -155,6 +155,8 @@ window.alert = function () { window.__dlg++; };
         return {
           label: flat(r.querySelector('.pick-lbl')),
           value: sel.value,
+          shown: flat(sel.options[sel.selectedIndex] || {}),
+          placeholder: sel.className.indexOf('placeholder') > -1,
           locked: sel.className.indexOf('locked') > -1,
           options: [].slice.call(sel.options).map(function (o) {
             return { value: o.value, text: flat(o), disabled: o.disabled };
@@ -192,7 +194,7 @@ window.alert = function () { window.__dlg++; };
         out.afterAbsent = msgNow();
         await wait(600);
         /* the clear option puts it back to still scheduled */
-        mark('L2', '');
+        mark('L2', 'clear');
         await until(function () { return /متجدولة|scheduled/.test(msgNow()); });
         out.afterClear = msgNow();
         await wait(600);
@@ -217,6 +219,8 @@ window.alert = function () { window.__dlg++; };
         out.afterDelete = msgNow();
         out.countAfter = flat(document.querySelector('.sessions-block .block-head'));
         out.leftIds = [].slice.call(document.querySelectorAll('#list [data-sedit]')).map(function (b) { return b.getAttribute('data-sedit'); });
+      } else if (FLOW === 'admin-read') {
+        /* nothing is changed: the read-only pass that checks the words in English */
       } else if (FLOW === 'teacher') {
         /* the unrecorded lesson is open, the recorded one is not, and it says why */
         mark('L1', 'absent');
@@ -304,26 +308,43 @@ function ok(label, cond, extra) {
   const sentSupport = posted.filter(p => /^lesson(Mark|Edit|Delete)$/.test(p.action || ''));
   console.log('support: ' + JSON.stringify(support));
 
+  LESSONS = seed(); posted = []; currentRole = 'admin';
+  const adminEn = await render('/schedules.html?lang=en&flow=admin-read', '/downloads/wasl-sessions-admin-en.png');
+
   LESSONS = seed(); posted = []; currentRole = 'teacher';
   const teacher = await render('/schedules.html?lang=ar&flow=teacher', '/downloads/wasl-sessions-teacher-ar.png');
   console.log('teacher: ' + JSON.stringify(teacher));
 
+  ok('in English an unrecorded lesson shows the prompt and a recorded one its own word',
+     adminEn && adminEn.selects[0].value === '' && adminEn.selects[0].shown === 'Choose'
+     && adminEn.selects[0].placeholder === true
+     && adminEn.selects[1].value === 'done' && adminEn.selects[1].shown === 'Attended'
+     && adminEn.selects[1].placeholder === false,
+     JSON.stringify([adminEn && adminEn.selects[0] && adminEn.selects[0].shown,
+                     adminEn && adminEn.selects[1] && adminEn.selects[1].shown]));
+
   /* ---- the row itself ---- */
   ok('each session carries one status dropdown, edit and delete, and its state',
      admin && admin.buttons.length === 3 && admin.buttons.every(b => b.length === 2)
-     && admin.selects.every(s2 => s2 && s2.options.length === 6)
+     && admin.selects.every(s2 => s2 && s2.options.length === 7)
      && admin.stateWords[0] === 'مجدولة' && admin.stateWords[1] === 'تمت',
      JSON.stringify([admin && admin.buttons[0], admin && admin.selects && admin.selects[0]]));
   ok('no status button crosses its card, and the page does not widen',
      admin && admin.overflow && admin.overflow.every(n => n === 0)
        && admin.scrollWidth <= admin.clientWidth,
      JSON.stringify([admin && admin.overflow, admin && admin.scrollWidth, admin && admin.clientWidth]));
-  ok('the dropdown offers the clear and then the five statuses she asked for',
-     admin && admin.selects[0].options.map(o => o.text).join('|') === 'لسه متجدولة|تمت|غياب|اعتذار|غياب من المعلم|اعتذار من المعلم',
+  ok('the list is the prompt, then the five, then the clear choice for administration',
+     admin && admin.selects[0].options.map(o => o.text).join('|') === 'اختر|تمت|غياب|اعتذار|غياب من المعلم|اعتذار من المعلم|لسه متجدولة'
+     && admin.selects[0].options[6].value === 'clear',
      admin && admin.selects[0].options.map(o => o.text).join('|'));
-  ok('a recorded status shows as the chosen value',
-     admin && admin.selects[1].value === 'done' && admin.stateWords[1] === 'تمت',
-     JSON.stringify([admin && admin.selects[1].value, admin && admin.stateWords[1]]));
+  ok('an unrecorded lesson shows the prompt, not a state',
+     admin && admin.selects[0].value === '' && admin.selects[0].shown === 'اختر'
+     && admin.selects[0].placeholder === true,
+     JSON.stringify([admin && admin.selects[0].value, admin && admin.selects[0].shown]));
+  ok('a recorded lesson shows that state\'s own word',
+     admin && admin.selects[1].value === 'done' && admin.selects[1].shown === 'تمت'
+     && admin.selects[1].placeholder === false && admin.stateWords[1] === 'تمت',
+     JSON.stringify([admin && admin.selects[1].value, admin && admin.selects[1].shown]));
   ok('the first session row is the earliest date in the filtered range',
      admin && (function () {
        const dates = admin.rowText.map(t => (t.match(/\d{4}-\d{2}-\d{2}/) || [])[0]).filter(Boolean);
@@ -374,14 +395,16 @@ function ok(label, cond, extra) {
      support && support.rowsLeft === 3 && l2 && l2.status === 'done' && l2.marked_by === 'Menna Nour'
      && l2.marked_role === 'teacher' && l2.time === '19:00',
      JSON.stringify([support && support.rowsLeft, l2]));
-  ok('support is offered the five statuses and no way to clear one',
-     support && support.selects.every(s2 => s2 && s2.options.length === 5
-       && s2.options.every(o => o.value !== '')),
+  ok('support is offered the prompt and the five, and no way to clear one',
+     support && support.selects.every(s2 => s2 && s2.options.length === 6
+       && s2.options.every(o => o.value !== 'clear')
+       && s2.options.filter(o => o.value !== '').length === 5),
      JSON.stringify(support && support.selects && support.selects[0] && support.selects[0].options));
   ok('support cannot touch a lesson administration recorded: locked, every status disabled',
      support && support.selects[2] && support.selects[2].value === 'absent'
+     && support.selects[2].shown === 'غياب'
      && support.selects[2].locked === true
-     && support.selects[2].options.length === 5
+     && support.selects[2].options.length === 6
      && support.selects[2].options.every(o => o.disabled),
      JSON.stringify(support && support.selects && support.selects[2]));
   ok('support sees no browser dialog either', support && support.dialogs === 0, support && support.dialogs);
