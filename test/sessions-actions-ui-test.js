@@ -15,7 +15,7 @@ function seed() {
   return [
     { lesson_id: 'L1', schedule_id: 'S1', date: '2026-12-21', time: '19:00', length: 30, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: '', marked_by: '', marked_role: '', trial: false },
     { lesson_id: 'L2', schedule_id: 'S1', date: '2026-12-28', time: '19:00', length: 30, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: 'done', marked_by: 'Menna Nour', marked_role: 'teacher', trial: false },
-    { lesson_id: 'L3', schedule_id: 'S1', date: '2027-01-04', time: '19:00', length: 30, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: '', marked_by: '', marked_role: '', trial: false }
+    { lesson_id: 'L3', schedule_id: 'S1', date: '2027-01-04', time: '19:00', length: 30, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: 'absent', marked_by: 'Mimona Elsagher', marked_role: 'admin', trial: false }
   ];
 }
 
@@ -148,6 +148,19 @@ window.alert = function () { window.__dlg++; };
           return flat(b) + (b.className.indexOf('on') > -1 ? '*' : '') + (b.className.indexOf('locked') > -1 ? '!' : '');
         });
       });
+      /* the one dropdown that changes the state, with only what this role may set offered */
+      out.selects = rows.map(function (r) {
+        var sel = r.querySelector('.status-select');
+        if (!sel) return null;
+        return {
+          label: flat(r.querySelector('.pick-lbl')),
+          value: sel.value,
+          locked: sel.className.indexOf('locked') > -1,
+          options: [].slice.call(sel.options).map(function (o) {
+            return { value: o.value, text: flat(o), disabled: o.disabled };
+          })
+        };
+      });
       out.stateWords = rows.map(function (r) { return flat(r.querySelector('.sess-state')); });
       /* no status button may cross the card it belongs to, and nothing may widen the page */
       out.overflow = rows.map(function (r) {
@@ -162,8 +175,13 @@ window.alert = function () { window.__dlg++; };
       out.countLine = flat(document.querySelector('.sessions-block .block-head'));
 
       function mark(lessonId, st) {
+        /* the teacher's small icons where they exist, the dropdown everywhere else */
         var b = document.querySelector('#list [data-smark="' + lessonId + '"][data-st="' + st + '"]');
-        b.click();
+        if (b) return b.click();
+        var sel = document.querySelector('#list [data-sstatus="' + lessonId + '"]');
+        if (!sel) return;
+        sel.value = st;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
       }
       function msgNow() { return flat(document.getElementById('msg')); }
 
@@ -173,8 +191,8 @@ window.alert = function () { window.__dlg++; };
         await until(function () { return msgNow().length > 3; });
         out.afterAbsent = msgNow();
         await wait(600);
-        /* the same status again clears it */
-        mark('L2', 'absent');
+        /* the clear option puts it back to still scheduled */
+        mark('L2', '');
         await until(function () { return /متجدولة|scheduled/.test(msgNow()); });
         out.afterClear = msgNow();
         await wait(600);
@@ -291,19 +309,21 @@ function ok(label, cond, extra) {
   console.log('teacher: ' + JSON.stringify(teacher));
 
   /* ---- the row itself ---- */
-  ok('each session carries the five statuses, edit and delete, and its state',
-     admin && admin.buttons.length === 3 && admin.buttons.every(b => b.length === 7)
+  ok('each session carries one status dropdown, edit and delete, and its state',
+     admin && admin.buttons.length === 3 && admin.buttons.every(b => b.length === 2)
+     && admin.selects.every(s2 => s2 && s2.options.length === 6)
      && admin.stateWords[0] === 'مجدولة' && admin.stateWords[1] === 'تمت',
-     JSON.stringify([admin && admin.buttons[0], admin && admin.stateWords]));
+     JSON.stringify([admin && admin.buttons[0], admin && admin.selects && admin.selects[0]]));
   ok('no status button crosses its card, and the page does not widen',
      admin && admin.overflow && admin.overflow.every(n => n === 0)
        && admin.scrollWidth <= admin.clientWidth,
      JSON.stringify([admin && admin.overflow, admin && admin.scrollWidth, admin && admin.clientWidth]));
-  ok('the labels are the five statuses she asked for, then edit and delete',
-     admin && admin.buttons[0].join('|').replace(/[*!]/g, '') === 'تمت|غياب|اعتذار|غياب من المعلم|اعتذار من المعلم|تعديل|حذف',
-     admin && admin.buttons[0].join('|'));
-  ok('a recorded status shows as the active button',
-     admin && /تمت\*/.test(admin.buttons[1].join('|')), admin && admin.buttons[1].join('|'));
+  ok('the dropdown offers the clear and then the five statuses she asked for',
+     admin && admin.selects[0].options.map(o => o.text).join('|') === 'لسه متجدولة|تمت|غياب|اعتذار|غياب من المعلم|اعتذار من المعلم',
+     admin && admin.selects[0].options.map(o => o.text).join('|'));
+  ok('a recorded status shows as the chosen value',
+     admin && admin.selects[1].value === 'done' && admin.stateWords[1] === 'تمت',
+     JSON.stringify([admin && admin.selects[1].value, admin && admin.stateWords[1]]));
   ok('the first session row is the earliest date in the filtered range',
      admin && (function () {
        const dates = admin.rowText.map(t => (t.match(/\d{4}-\d{2}-\d{2}/) || [])[0]).filter(Boolean);
@@ -323,7 +343,7 @@ function ok(label, cond, extra) {
   ok('admin sets a status on a lesson the teacher recorded', admin && /تم الحفظ/.test(admin.afterAbsent || '')
      && sentAdmin.some(p => p.action === 'lessonMark' && p.lesson_id === 'L2' && p.status === 'absent'),
      JSON.stringify([admin && admin.afterAbsent, sentAdmin.map(p => p.action + ':' + (p.status || ''))]));
-  ok('tapping the set status again clears it', admin && /متجدولة/.test(admin.afterClear || ''),
+  ok('choosing the clear option puts a lesson back to still scheduled', admin && /متجدولة/.test(admin.afterClear || ''),
      admin && admin.afterClear);
   ok('edit opens the same fields and saves', admin && admin.editorShown === true && /تم الحفظ/.test(admin.afterEdit || '')
      && sentAdmin.some(p => p.action === 'lessonEdit' && p.lesson_id === 'L3' && p.time === '20:00'),
@@ -354,8 +374,16 @@ function ok(label, cond, extra) {
      support && support.rowsLeft === 3 && l2 && l2.status === 'done' && l2.marked_by === 'Menna Nour'
      && l2.marked_role === 'teacher' && l2.time === '19:00',
      JSON.stringify([support && support.rowsLeft, l2]));
-  ok('the locked buttons are marked as such', support && support.buttons[1].join('|').indexOf('!') > -1,
-     support && support.buttons[1].join('|'));
+  ok('support is offered the five statuses and no way to clear one',
+     support && support.selects.every(s2 => s2 && s2.options.length === 5
+       && s2.options.every(o => o.value !== '')),
+     JSON.stringify(support && support.selects && support.selects[0] && support.selects[0].options));
+  ok('support cannot touch a lesson administration recorded: locked, every status disabled',
+     support && support.selects[2] && support.selects[2].value === 'absent'
+     && support.selects[2].locked === true
+     && support.selects[2].options.length === 5
+     && support.selects[2].options.every(o => o.disabled),
+     JSON.stringify(support && support.selects && support.selects[2]));
   ok('support sees no browser dialog either', support && support.dialogs === 0, support && support.dialogs);
 
   /* ---- a teacher never reaches this page: it is staff-only, and the teacher's

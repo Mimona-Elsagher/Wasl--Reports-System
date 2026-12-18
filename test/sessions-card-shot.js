@@ -36,7 +36,19 @@ const PROBE = `
         to.dispatchEvent(new Event('input', { bubbles: true }));
       }
       var rows = document.querySelectorAll('.sess-one');
-      if (rows.length) { document.body.setAttribute('data-ready', '1'); return; }
+      if (rows.length) {
+        /* ?open=1 lays the dropdown's own option list open, so the shot shows what it offers */
+        if (location.search.indexOf('open=1') > -1) {
+          /* the page re-renders the list, so keep laying the option list open */
+          if (!window.__opening) {
+            window.__opening = setInterval(function () {
+              var sel = document.querySelector('.status-select');
+              if (sel) { sel.setAttribute('size', '6'); sel.focus(); }
+            }, 60);
+          }
+        }
+        document.body.setAttribute('data-ready', '1'); return;
+      }
     }
     if (tries++ > 200) { document.body.setAttribute('data-ready', '0'); return; }
     setTimeout(again, 50);
@@ -103,6 +115,7 @@ function shot(url, out, width) {
     LANG = lang;
     console.log(await shot('http://127.0.0.1:' + PORT + '/schedules.html', '/downloads/sessions-' + lang + '.png', 390));
     console.log(await shot('http://127.0.0.1:' + PORT + '/schedules.html', '/downloads/sessions-' + lang + '-320.png', 320));
+    console.log(await shot('http://127.0.0.1:' + PORT + '/schedules.html?open=1', '/downloads/sessions-' + lang + '-open.png', 390));
   }
   server.close();
 })();
