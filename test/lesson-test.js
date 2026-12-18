@@ -183,17 +183,18 @@ function fixture() {
   const marked = ctx.lessonMark({ __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour', lesson_id: today.lesson_id, status: 'done' });
   ok('a teacher marks their own lesson', marked.ok === true && marked.status === 'done');
   ok('another teacher cannot mark it', err(() => ctx.lessonMark({ __role: 'teacher', __staff: 'Aziza Elnelly', name: 'Aziza Elnelly', lesson_id: lessons[1].lesson_id, status: 'done' })) === 'not-your-lesson');
-  ok('support cannot change a mark the teacher set',
+  ok('support corrects a lesson the teacher recorded',
+    (function () { const r = ctx.lessonEdit({ __role: 'support', __staff: 'Rabab', lesson_id: today.lesson_id, status: 'absent' });
+      return r.ok === true; })());
+  ok('support corrects a mark the teacher set',
     (function () { const r = ctx.lessonMark({ __role: 'support', __staff: 'Rabab', lesson_id: today.lesson_id, status: 'absent' });
-      return r.ok === false && r.error === 'locked' && r.recorded_role === 'teacher' && r.recorded_by === 'Menna Nour'; })());
+      return r.ok === true && r.status === 'absent' && r.recorded_role === 'support'; })());
   ok('a made up status is refused', err(() => ctx.lessonMark({ __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour', lesson_id: lessons[1].lesson_id, status: 'maybe' })) === 'bad status');
 
   /* administration may correct a recorded lesson; support may not */
   const fixed = ctx.lessonEdit(Object.assign({}, admin, { lesson_id: today.lesson_id, status: 'absent' }));
   ok('administration can correct a recorded lesson', fixed.ok === true);
-  ok('support cannot edit a lesson the teacher recorded',
-    (function () { const r = ctx.lessonEdit({ __role: 'support', __staff: 'Rabab', lesson_id: today.lesson_id, status: 'done' });
-      return r.ok === false && r.error === 'locked'; })());
+
   ok('a teacher cannot', err(() => ctx.lessonEdit({ __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour', lesson_id: today.lesson_id, status: 'done' })) === 'not-admin');
 
   /* money: done needs a report, absent counts, apologized does not */

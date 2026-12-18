@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 53;
+var VERSION = 54;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -1506,10 +1506,33 @@ function lessonList(body) {
 function canSetStatus_(role, me, l) {
   if (!l.status) return true;
   if (role === 'admin') return true;
-  if (role === 'support') return String(l.marked_role || '') === 'support';
-  /* a teacher's mark is final: once chosen, done or absent or apology, it stands, and only
-     administration can change or undo it */
+  /* support may set a status, and may correct one the teacher recorded. A mark administration
+     recorded is administration's alone. */
+  if (role === 'support') {
+    var by = String(l.marked_role || '');
+    return by === 'teacher' || by === 'support';
+  }
+  /* a teacher's mark is final: once chosen it stands, and only administration changes it */
   return false;
+}
+
+/* When a lesson may be marked at all: on its own date, from its own start time, and not after
+   that day has ended. Both bounds are read in the lesson's own timezone. */
+function markWindow_(l) {
+  var zone = String(l.tz || '').trim() || Session.getScriptTimeZone();
+  var now = new Date();
+  var today = Utilities.formatDate(now, zone, 'yyyy-MM-dd');
+  if (String(l.date) < today) return 'day-passed';
+  if (String(l.date) > today) return 'too-early';
+  var start = null;
+  var iso = String(l.start_utc || '');
+  if (iso) { var d = new Date(iso); if (!isNaN(d.getTime())) start = d; }
+  if (!start) {
+    var built = startUtcOf(l.date, l.time, zone);
+    if (built) { var b = new Date(built); if (!isNaN(b.getTime())) start = b; }
+  }
+  if (start && now.getTime() < start.getTime()) return 'too-early';
+  return 'open';
 }
 
 /* the refusal the page turns into a sentence: who recorded it, and that admin alone can change it */
@@ -1946,6 +1969,11 @@ function lessonMark(body) {
     if (role === 'teacher' && target.status) {
       return { ok: false, error: 'mark-final', version: VERSION, lesson_id: id,
                recorded_by: target.marked_by || '', recorded_role: String(target.marked_role || '') };
+    }
+    /* support may correct a teacher's mark, never one administration recorded */
+    if (!clearing && role === 'support' && target.status && String(target.marked_role || '') === 'admin') {
+      return { ok: false, error: 'locked', version: VERSION, lesson_id: id,
+               recorded_by: target.marked_by || '', recorded_role: 'admin' };
     }
     /* back to "still scheduled" is administration's: tapping the set status a second time */
     if (clearing && role !== 'admin') {
