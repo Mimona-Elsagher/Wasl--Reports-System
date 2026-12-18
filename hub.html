@@ -165,10 +165,19 @@
         .lesson-card .state.done { color: #2f7a4d; }
         .lesson-card .state.apologized { color: #a08a5f; }
         .lesson-card .state.absent { color: #c0392b; }
-        .missing-card { background: #fff; border: 1.5px solid var(--gold); border-radius: 16px;
+        .hub-tabs { display: flex; gap: 8px; width: 100%; margin: 0 0 12px; }
+        .hub-tab { flex: 1 1 0; padding: 10px 8px; border-radius: 12px; border: 1.5px solid #e6d8b6;
+            background: #fff; color: var(--dark-gold); font-family: inherit; font-size: 14px; font-weight: 800;
+            cursor: pointer; }
+        .hub-tab.on { background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%); color: #fff; border-color: #8e733f; }
+        .missing-card { background: #fdeeea; border: 1.5px solid #e2a99c; border-radius: 16px;
             padding: 12px 14px 6px; margin: 0 0 12px; }
-        .missing-card h2 { font-size: 15px; font-weight: 800; color: var(--dark-gold); margin: 0 0 8px; }
-        .missing-card .lesson-link { margin: 0 0 8px; }
+        .missing-card h2 { font-size: 15px; font-weight: 800; color: #9c3324; margin: 0 0 8px; }
+        .missing-card .lesson-link { margin: 0 0 8px; border-color: #e2a99c; background: #fff;
+            color: #7d2b1f; }
+        html.wasl-dark .missing-card { background: #3a2320; border-color: #7d4034; }
+        html.wasl-dark .missing-card h2 { color: #f0b7a8; }
+        html.wasl-dark .missing-card .lesson-link { background: #2a1a17; color: #f0c4b8; border-color: #7d4034; }
         .lesson-acts { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; align-items: center; }
         .lesson-acts .acts-row { display: flex; gap: 16px; justify-content: center; }
         .lesson-acts .act { display: flex; flex-direction: column; align-items: center; width: 52px; }
@@ -256,6 +265,11 @@
         <div class="logo-wrap"><img src="logo.jpg" alt="Wasl Academy Logo"></div>
         <h1>Wasl Academy</h1>
         <p class="who" id="who"></p>
+
+        <div class="hub-tabs" id="hub-tabs">
+            <button type="button" class="hub-tab on" data-tab="dash" id="tab-dash">لوحة اليوم</button>
+            <button type="button" class="hub-tab" data-tab="menu" id="tab-menu">القائمة</button>
+        </div>
 
         <div class="today" id="hub-today"></div>
 

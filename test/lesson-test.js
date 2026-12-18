@@ -110,6 +110,7 @@ function boot(sheets) {
   }
   ctx.Date = ClockDate;
   ctx.__setNow = v => { FIXED = v ? new RealDate(v) : null; };
+  ctx.__getNow = () => (FIXED ? FIXED.toISOString() : null);
   vm.createContext(ctx);
   vm.runInContext(code, ctx);
   /* The teacher may record a lesson only on its own day, from its start time. A test that means
@@ -123,6 +124,29 @@ function boot(sheets) {
     if (!l || !l.date) return rawMark(b);
     ctx.__setNow(l.date + 'T23:30:00+02:00');
     try { return rawMark(b); } finally { ctx.__setNow(null); }
+  };
+  /* a report written in a test lands on the lesson's own day, so the six-hour rule does not
+     quietly turn every test lesson into a late one. The lateness tests set the clock themselves. */
+  const rawReport = ctx.saveReport;
+  ctx.__rawReport = rawReport;
+  ctx.saveReport = function (b) {
+    if (!b || !b.lesson_id) return rawReport(b);
+    let l = null;
+    try { l = (ctx.lessonList({ __role: 'admin' }).lessons || []).filter(x => x.lesson_id === b.lesson_id)[0]; } catch (e) {}
+    if (!l || !l.date) return rawReport(b);
+    /* an hour after the lesson starts: on time, so the six-hour rule is not in play */
+    const hh = Number(String(l.time || '10:00').slice(0, 2)) || 10;
+    const mm = Number(String(l.time || '10:00').slice(3, 5)) || 0;
+    const mins = hh * 60 + mm + 60;
+    const dd = new Date(l.date + 'T00:00:00Z');
+    dd.setUTCDate(dd.getUTCDate() + Math.floor(mins / 1440));
+    const stamp = dd.toISOString().slice(0, 10) + 'T'
+      + ('0' + Math.floor((mins % 1440) / 60)).slice(-2) + ':'
+      + ('0' + (mins % 60)).slice(-2) + ':00+02:00';
+    /* a test that set the clock on purpose keeps it: this only fills in a day when none was set */
+    const already = ctx.__getNow();
+    if (!already) ctx.__setNow(stamp);
+    try { return rawReport(b); } finally { if (!already) ctx.__setNow(null); }
   };
   return ctx;
 }
@@ -446,17 +470,22 @@ function fixture() {
     add('2026-12-05', '10:00', 'done', true, true);              /* a trial never pays */
 
     const nov = ctx6.earnings(Object.assign({ __role: 'admin' }, { from: '2026-11-01', to: '2026-11-30' }));
-    ok('the November rate is the one in force then', nov.total.amount === 100 && nov.total.paid === 1, JSON.stringify(nov.total) + ' rows ' + JSON.stringify(ctx6.lessonList(A).lessons.filter(l => l.date < '2026-12-01').map(l => [l.date, l.time, l.status, l.marked_role, l.has_report])));
+    /* the 11-11 done lesson has no report and its six hours are long gone, so it pays 90% of
+       100: the absence pays 100 and the late one 90, and the 10 cut is named */
+    ok('the November rate is the one in force then', nov.total.amount === 190 && nov.total.paid === 2
+       && nov.teachers[0].late_report === 1 && nov.teachers[0].late_deduction === 10, JSON.stringify(nov.total) + ' rows ' + JSON.stringify(ctx6.lessonList(A).lessons.filter(l => l.date < '2026-12-01').map(l => [l.date, l.time, l.status, l.marked_role, l.has_report])));
     const dec = ctx6.earnings(Object.assign({ __role: 'admin' }, { from: '2026-12-01', to: '2026-12-31' }));
     ok('the December rate is the new one', dec.total.amount === 150 && dec.total.paid === 1, JSON.stringify(dec.total));
     const both = ctx6.earnings(Object.assign({ __role: 'admin' }, { from: '2026-11-01', to: '2026-12-31' }));
-    ok('an old month keeps the rate it had', both.total.amount === 250, JSON.stringify(both.total));
+    ok('an old month keeps the rate it had', both.total.amount === 340, JSON.stringify(both.total));
     ok('an apology, a trial and an unrecorded lesson pay nothing',
        both.teachers[0].apologized === 1 && both.teachers[0].trial === 1 && both.teachers[0].waiting === 1, JSON.stringify(both.teachers[0]));
-    ok('a done lesson without a report pays nothing', both.teachers[0].unpaid_done === 1);
+    ok('a done lesson whose report never came pays 90% and is counted as late',
+       both.teachers[0].unpaid_done === 0 && both.teachers[0].late_report === 1
+       && both.teachers[0].late_deduction === 10, JSON.stringify(both.teachers[0]));
 
     const mine = ctx6.earnings(Object.assign({}, T, { from: '2026-11-01', to: '2026-12-31' }));
-    ok('a teacher sees his own earnings only', mine.teachers.length === 1 && mine.total.amount === 250);
+    ok('a teacher sees his own earnings only', mine.teachers.length === 1 && mine.total.amount === 340);
     ok('supervision cannot see the money',
        err(() => ctx6.earnings({ __role: 'supervision', from: '2026-11-01', to: '2026-12-31' })) === 'not-admin');
 
@@ -543,7 +572,8 @@ function fixture() {
     ok('apology counts the apology and that the teacher recorded it',
        t0 && t0.apologized === 1 && t0.apologized_teacher === 1, t0 && (t0.apologized + '/' + t0.apologized_teacher));
     ok('not recorded counts the lesson with no status', t0 && t0.waiting === 1, t0 && t0.waiting);
-    ok('done without a report counts the attended lesson with no saved report', t0 && t0.unpaid_done === 1, t0 && t0.unpaid_done);
+    ok('done without a report counts the attended lesson with no saved report',
+       t0 && (t0.unpaid_done + t0.late_report) === 1, t0 && [t0.unpaid_done, t0.late_report]);
     ok('the split reads marked_role, not a name',
        t0 && t0.absent_teacher === 1 && t0.apologized_teacher === 1 && t0.done === 2);
   }
@@ -919,6 +949,67 @@ function fixture() {
   ok('administration records a lesson that has not come yet',
     (function () { const r = raw(Object.assign({}, ADM, { lesson_id: wl[3].lesson_id, status: 'teacher-apology' }));
       return r.ok === true && r.recorded_role === 'admin'; })());
+
+  /* the six hours a report may be missing, in a context of its own: measured from the lesson's
+     own start, so a late-evening lesson crosses midnight and its window ends in the small hours */
+  {
+    const { ctx: c6 } = fixture();
+    const A6 = { __role: 'admin' };
+    c6.rateSet(Object.assign({}, A6, { teacher: 'Menna Nour', rate: 120, from_date: daysAgo(30) }));
+    const six = [];
+    for (let i = 0; i < 3; i++) {
+      const d = daysAhead(2 + i);
+      const made = c6.lessonAdd(Object.assign({}, A6, { date: d, time: '22:00', length: 60,
+                                 teacher: 'Menna Nour', student: 'Haroun Alqirsh' }));
+      if (made && made.ok) {
+        c6.__setNow(d + 'T23:00:00+02:00');
+        c6.lessonMark(Object.assign({}, A6, { lesson_id: made.lesson_id, status: 'done' }));
+        c6.__setNow(null);
+        six.push({ lesson_id: made.lesson_id, date: d });
+      }
+    }
+    ok('three late-evening lessons made for the six-hour test', six.length === 3, six.length + ' made');
+
+    function totalsAt(nowIso) {
+      c6.__setNow(nowIso);
+      const e = c6.earnings(Object.assign({}, A6, { from: daysAgo(1), to: daysAhead(9) }));
+      c6.__setNow(null);
+      return e.teachers.filter(t => t.teacher === 'Menna Nour')[0] || {};
+    }
+
+    const insideHour = totalsAt(six[0].date + 'T23:30:00+02:00');
+    ok('an hour after the lesson the report is only overdue, not late',
+       insideHour.late_report === 0 && insideHour.unpaid_done === 3, JSON.stringify(insideHour));
+
+    const beforeMidnight = totalsAt(six[0].date + 'T23:59:00+02:00');
+    ok('still not late just before midnight', beforeMidnight.late_report === 0, JSON.stringify(beforeMidnight));
+
+    const justBefore = totalsAt(six[1].date + 'T03:59:00+02:00');
+    ok('one minute before its window closes the first lesson is still only overdue',
+       justBefore.late_report === 0, JSON.stringify(justBefore));
+
+    const justAfter = totalsAt(six[1].date + 'T04:01:00+02:00');
+    ok('one minute after 04:00 the first lesson is late, and only that one',
+       justAfter.late_report === 1 && justAfter.late_deduction === 12, JSON.stringify(justAfter));
+
+    const muchLater = totalsAt(daysAhead(9) + 'T12:00:00+02:00');
+    ok('all three are late once their hours have passed, each cut by a tenth',
+       muchLater.late_report === 3 && muchLater.late_deduction === 36
+       && muchLater.amount === 324, JSON.stringify(muchLater));
+
+    /* a report written after the six hours keeps the cut for good */
+    const late = six[0];
+    c6.__setNow(daysAhead(8) + 'T12:00:00+02:00');
+    c6.saveReport(Object.assign({}, A6, { kind: 'daily', date: late.date, teacher: 'Menna Nour',
+      student: 'Haroun Alqirsh', report: 'written very late', lesson_id: late.lesson_id }));
+    c6.__setNow(null);
+    const afterLate = totalsAt(daysAhead(9) + 'T13:00:00+02:00');
+    ok('a report written late keeps the 10% cut', afterLate.late_report === 3 && afterLate.amount === 324,
+       JSON.stringify(afterLate));
+    ok('and the lesson carries the lateness as a fact of its own',
+       c6.lessonList(A6).lessons.filter(l => l.lesson_id === late.lesson_id)[0].late_report === 'yes',
+       JSON.stringify(c6.lessonList(A6).lessons.filter(l => l.lesson_id === late.lesson_id)[0].late_report));
+  }
 }
 
 console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');

@@ -211,12 +211,28 @@
 
     /* the missing reports, on the home page above the lessons, so nobody has to open anything.
        The bell on the teacher page shows the same list; this card is the one she sees first. */
+    /* the six hours a report may be missing, counted from the lesson's own start: a 10:00pm
+       lesson is still inside its window at 3:00am, so this card does not reset at midnight */
+    function lessonStartMs(x) {
+        var d = String(x.date || '');
+        var t = String(x.time || '');
+        if (!d || !t) return 0;
+        var ms = new Date(d + 'T' + (t.length === 5 ? t + ':00' : t)).getTime();
+        return isNaN(ms) ? 0 : ms;
+    }
+    function insideReportWindow(x) {
+        if (x.status !== 'done' || x.has_report) return false;
+        var start = lessonStartMs(x);
+        if (!start) return false;
+        return Date.now() <= start + 6 * 3600 * 1000;
+    }
+
     function paintMissing() {
         var old = document.getElementById('hub-missing');
         if (old && old.parentNode) old.parentNode.removeChild(old);
         if (!todayBox || !todayBox.parentNode) return;
         if (!todayLessons || role.role !== 'teacher') return;
-        var missing = todayLessons.filter(function (x) { return x.status === 'done' && !x.has_report; })
+        var missing = todayLessons.filter(function (x) { return insideReportWindow(x); })
             .sort(function (a, b) { return String(lessonDay(a) + lessonTime(a)).localeCompare(String(lessonDay(b) + lessonTime(b))); });
         if (!missing.length) return;
         var box = document.createElement('div');
@@ -234,6 +250,9 @@
             box.appendChild(a);
         });
         todayBox.parentNode.insertBefore(box, todayBox);
+        var tabNow = 'dash';
+        try { tabNow = localStorage.getItem(TAB_KEY) || 'dash'; } catch (e) {}
+        if (tabNow === 'menu') box.style.display = 'none';
     }
 
     function paintToday() {
@@ -242,10 +261,10 @@
         todayBox.innerHTML = '';
         if (!todayLessons) return;
         var today = T() ? T().todayKey() : dayKey(new Date());
-        /* today's lessons, and every lesson the teacher marked done whose report is still
-           missing: that one stays on this screen whatever its date, until the report is written */
+        /* today's lessons are today's alone: at 00:00 yesterday's leave this list, whatever
+           their status or report. The missing reports live on their own card above. */
         var needsReport = function (x) { return x.status === 'done' && !x.has_report; };
-        var mine = todayLessons.filter(function (x) { return lessonDay(x) === today || needsReport(x); });
+        var mine = todayLessons.filter(function (x) { return lessonDay(x) === today; });
         var ahead = todayLessons.filter(function (x) { return lessonDay(x) > today; });
 
         var h = document.createElement('h2');
@@ -317,43 +336,36 @@
                 var acts = document.createElement('div');
                 acts.className = 'lesson-acts';
                 var settled = !!les.status;
-                /* the three the student's side decides, then the two the teacher's side does */
-                [ [['done', L('Done', 'تم')], ['absent', L('Absent', 'غياب')], ['apologized', L('Apologized', 'اعتذر')]],
-                  [['teacher-absent', L('Teacher absence', 'غياب من المعلم')],
-                   ['teacher-apology', L('Teacher apology', 'اعتذار من المعلم')]] ].forEach(function (row) {
-                    var line = document.createElement('div');
-                    line.className = 'acts-row';
-                    row.forEach(function (pair) {
-                        var wrap = document.createElement('div');
-                        wrap.className = 'act';
-                        var b = document.createElement('button');
-                        b.type = 'button';
-                        /* a settled lesson dims every button the same way, so none of them reads as chosen */
-                        b.className = settled ? 'settled' : pair[0];
-                        b.innerHTML = STATUS_ICONS[pair[0]] || '';
-                        b.setAttribute('aria-label', pair[1]);
-                        b.title = pair[1];
-                        if (settled) {
-                            /* the mark is final: the buttons stay on screen and say why they do nothing */
-                            b.style.opacity = '.45';
-                            b.style.borderStyle = 'dashed';
-                            b.addEventListener('click', function () {
-                                hubMsg(L('This mark is recorded and cannot be changed. Only administration can change it.',
-                                         'تم تسجيل هذه الحصة ولا يمكن تغييرها. الإدارة وحدها تعدّلها.'));
-                            });
-                        } else {
+                /* a recorded lesson shows its state icon beside it and no buttons at all: the
+                   choice is made, so the other four disappear instead of sitting there dimmed */
+                if (!settled) {
+                    /* the three the student's side decides, then the two the teacher's side does */
+                    [ [['done', L('Done', 'تم')], ['absent', L('Absent', 'غياب')], ['apologized', L('Apologized', 'اعتذر')]],
+                      [['teacher-absent', L('Teacher absence', 'غياب من المعلم')],
+                       ['teacher-apology', L('Teacher apology', 'اعتذار من المعلم')]] ].forEach(function (row) {
+                        var line = document.createElement('div');
+                        line.className = 'acts-row';
+                        row.forEach(function (pair) {
+                            var wrap = document.createElement('div');
+                            wrap.className = 'act';
+                            var b = document.createElement('button');
+                            b.type = 'button';
+                            b.className = pair[0];
+                            b.innerHTML = STATUS_ICONS[pair[0]] || '';
+                            b.setAttribute('aria-label', pair[1]);
+                            b.title = pair[1];
                             b.addEventListener('click', function () { mark(les, pair[0]); });
-                        }
-                        var cap = document.createElement('span');
-                        cap.className = 'cap';
-                        cap.textContent = pair[1];
-                        wrap.appendChild(b);
-                        wrap.appendChild(cap);
-                        line.appendChild(wrap);
+                            var cap = document.createElement('span');
+                            cap.className = 'cap';
+                            cap.textContent = pair[1];
+                            wrap.appendChild(b);
+                            wrap.appendChild(cap);
+                            line.appendChild(wrap);
+                        });
+                        acts.appendChild(line);
                     });
-                    acts.appendChild(line);
-                });
-                card.appendChild(acts);
+                    card.appendChild(acts);
+                }
             }
             /* the report belongs to a lesson that was actually attended and has none yet: an absent
                or apologised lesson needs no report, so it gets neither the button nor the badge */
@@ -427,8 +439,44 @@
         })['catch'](function () {});
     }
 
+    /* ---------- the two options: the dashboard, and the menu with the four pages ---------- */
+    var TAB_KEY = 'wasl_hub_tab_' + (role.role || '');
+
+    function applyTab(tab) {
+        var want = tab === 'menu' ? 'menu' : 'dash';
+        var menu = document.getElementById('hub-menu');
+        if (menu) menu.style.display = want === 'menu' ? '' : 'none';
+        var todayEl = document.getElementById('hub-today');
+        if (todayEl) todayEl.style.display = want === 'menu' ? 'none' : '';
+        var missEl = document.getElementById('hub-missing');
+        if (missEl) missEl.style.display = want === 'menu' ? 'none' : '';
+        var tabs = document.querySelectorAll('.hub-tab');
+        for (var i = 0; i < tabs.length; i++) {
+            var on = tabs[i].getAttribute('data-tab') === want;
+            tabs[i].className = 'hub-tab' + (on ? ' on' : '');
+        }
+        try { localStorage.setItem(TAB_KEY, want); } catch (e) {}
+    }
+
+    function paintTabs() {
+        var d = document.getElementById('tab-dash');
+        var m = document.getElementById('tab-menu');
+        if (d) d.textContent = L('Dashboard', 'لوحة اليوم');
+        if (m) m.textContent = L('Menu', 'القائمة');
+        var tabs = document.querySelectorAll('.hub-tab');
+        for (var i = 0; i < tabs.length; i++) {
+            tabs[i].addEventListener('click', function () { applyTab(this.getAttribute('data-tab')); });
+        }
+        var start = 'dash';
+        try { start = localStorage.getItem(TAB_KEY) || 'dash'; } catch (e) {}
+        if (location.hash === '#menu') start = 'menu';
+        if (location.hash === '#dash') start = 'dash';
+        applyTab(start);
+    }
+
     paintWho();
     renderMenu();
+    paintTabs();
     loadToday();
 
     var pill = document.getElementById('lang-btn');
@@ -438,6 +486,7 @@
             paintWho();
             renderMenu();
             paintToday();
+            paintTabs();
         });
     }
 

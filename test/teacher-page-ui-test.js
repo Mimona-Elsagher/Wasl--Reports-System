@@ -86,8 +86,12 @@ const HUB_PROBE = `
         items: Array.prototype.map.call(miss.querySelectorAll('a'), function (a) {
           return { text: a.textContent.replace(/\s+/g, ' ').trim(), href: a.getAttribute('href') };
         }),
-        aboveLessons: !!(todayBox && (miss.compareDocumentPosition(todayBox) & Node.DOCUMENT_POSITION_FOLLOWING))
+        aboveLessons: !!(todayBox && (miss.compareDocumentPosition(todayBox) & Node.DOCUMENT_POSITION_FOLLOWING)),
+        bg: getComputedStyle(miss).backgroundColor,
+        headingColour: getComputedStyle(miss.querySelector('h2')).color
       } : null,
+      tabs: Array.prototype.map.call(document.querySelectorAll('.hub-tab'), function (b) { return b.textContent.trim(); }),
+      menuShown: (document.getElementById('hub-menu') || {}).style ? document.getElementById('hub-menu').style.display : '',
       cards: cards.map(function (c) {
       var rows = Array.prototype.slice.call(c.querySelectorAll('.lesson-acts .acts-row'));
       return {
@@ -117,7 +121,9 @@ const HUB_LESSONS = [
   { lesson_id: 'H1', date: 'TODAY', time: '22:00', length: 30, teacher: 'Menna Nour', student: 'Haroun Alqirsh',
     status: 'done', marked_by: 'Menna Nour', marked_role: 'teacher', trial: false, has_report: false },
   { lesson_id: 'H2', date: 'TODAY', time: '19:00', length: 30, teacher: 'Menna Nour', student: 'Salem KSA',
-    status: 'apologized', marked_by: 'Menna Nour', marked_role: 'teacher', trial: false, has_report: false }
+    status: 'apologized', marked_by: 'Menna Nour', marked_role: 'teacher', trial: false, has_report: false },
+  { lesson_id: 'H3', date: 'TODAY', time: '21:00', length: 30, teacher: 'Menna Nour', student: 'Haroun Alqirsh',
+    status: '', marked_by: '', marked_role: '', trial: false, has_report: false }
 ];
 
 let REPORTED = false;
@@ -227,7 +233,7 @@ function dump(page) {
   let hub = {};
   try { hub = JSON.parse(raw); } catch (e) { if (raw) console.log('RAWHUB ' + raw.slice(0, 300)); }
   const cards = hub.cards || [];
-  ok('the hub shows the two cards', cards.length === 2, JSON.stringify(cards.map(c => c.state)));
+  ok('the hub shows the day card for each lesson', cards.length === 3, JSON.stringify(cards.map(c => c.state)));
   const miss = hub.missing || {};
   ok('the missing reports card is on the home page, above the lessons',
      miss.aboveLessons === true && /تقارير ناقصة/.test(miss.heading || ''), JSON.stringify([miss.aboveLessons, miss.heading]));
@@ -240,16 +246,25 @@ function dump(page) {
   ok('and it says nothing about the apologised lesson', (miss.items || []).every(it => !/Salem/.test(it.text || '')));
   const doneCard = cards.filter(c => /تم|Done/.test(c.state || ''))[0] || {};
   const apoCard = cards.filter(c => /اعتذر|Apologized/.test(c.state || ''))[0] || {};
-  ok('the five statuses sit in two rows, three then two',
-     JSON.stringify(doneCard.rowCounts) === JSON.stringify([3, 2]), JSON.stringify(doneCard.rowCounts));
-  ok('every status is a small icon, not a wide bar',
-     JSON.stringify(doneCard.icons) === JSON.stringify([3, 2]), JSON.stringify(doneCard.icons));
-  ok('the lesson carries its own small state icon',
-     doneCard.stateIcon === true && apoCard.stateIcon === true, JSON.stringify([doneCard.stateIcon, apoCard.stateIcon]));
+  const openCard = cards.filter(c => /لم يُسجَّل|Not marked|scheduled/.test(c.state || ''))[0] || {};
+  ok('the unmarked lesson offers the five statuses as two rows of small icons',
+     JSON.stringify(openCard.rowCounts) === JSON.stringify([3, 2])
+       && JSON.stringify(openCard.icons) === JSON.stringify([3, 2]), JSON.stringify([openCard.rowCounts, openCard.icons]));
+  ok('a recorded lesson shows no status buttons at all',
+     (doneCard.rowCounts || []).length === 0 && (apoCard.rowCounts || []).length === 0,
+     JSON.stringify([doneCard.rowCounts, apoCard.rowCounts]));
+  ok('every lesson carries its own small state icon',
+     doneCard.stateIcon === true && apoCard.stateIcon === true && openCard.stateIcon === true,
+     JSON.stringify([doneCard.stateIcon, apoCard.stateIcon, openCard.stateIcon]));
+  ok('the missing reports card reads as an alert, not a neutral card',
+     /^rgb\(253, 238, 234\)$/.test(miss.bg || ''), JSON.stringify([miss.bg, miss.headingColour]));
+  ok('the page opens on two options, the dashboard and the menu',
+     JSON.stringify(hub.tabs) === JSON.stringify(['لوحة اليوم', 'القائمة']) && hub.menuShown === 'none',
+     JSON.stringify([hub.tabs, hub.menuShown]));
   ok('the page starts at the top, so the logo and the name are reachable',
      typeof doneCard.shellTop === 'number' && doneCard.shellTop >= 0,
      JSON.stringify([doneCard.bodyAlign, doneCard.shellTop]));
-  const rowsL = doneCard.labels || [];
+  const rowsL = openCard.labels || [];
   const second = (rowsL[1] || []).join(' ');
   const first = (rowsL[0] || []).join(' ');
   ok('the first row is the student side, the second the teacher side',
@@ -259,8 +274,8 @@ function dump(page) {
      doneCard.report === true && doneCard.badge === true, JSON.stringify([doneCard.report, doneCard.badge]));
   ok('the apologised lesson carries neither a badge nor a report button',
      apoCard.report === false && apoCard.badge === false, JSON.stringify([apoCard.report, apoCard.badge]));
-  ok('the apologised card keeps the same two rows of statuses',
-     JSON.stringify(apoCard.rowCounts) === JSON.stringify([3, 2]), JSON.stringify(apoCard.rowCounts));
+  ok('the unmarked card keeps the two rows and nothing on a third',
+     JSON.stringify(openCard.rowCounts) === JSON.stringify([3, 2]), JSON.stringify(openCard.rowCounts));
 
   server.close();
   console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');

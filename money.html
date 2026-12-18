@@ -222,7 +222,10 @@
                     [L('teacher absence', 'غياب من المعلم'), num(t.teacher_absent), L('outside the money', 'خارج الحساب')],
                     [L('teacher apology', 'اعتذار من المعلم'), num(t.teacher_apology), L('outside the money', 'خارج الحساب')],
                     [L('not recorded', 'لسه من غير حالة'), num(t.waiting), ''],
-                    [L('done without a report', 'تمت من غير تقرير'), num(t.unpaid_done), '']
+                    [L('done without a report', 'تمت من غير تقرير'), num(t.unpaid_done), ''],
+                    /* a cut in pay is never invisible: the count and the money taken, on its own line */
+                    [L('late reports (10% cut)', 'تقارير متأخرة (خصم ١٠٪)'), num(t.late_report),
+                     num(t.late_deduction) ? L('−' + money(t.late_deduction) + ' taken off', '−' + money(t.late_deduction) + ' مخصومة') : '']
                 ];
                 var countsHtml = counts.map(function (c) {
                     return '<div class="cnt"><span class="cn">' + esc(c[0]) + (c[2] ? ' <i>· ' + esc(c[2]) + '</i>' : '') + '</span><b>' + c[1] + '</b></div>';

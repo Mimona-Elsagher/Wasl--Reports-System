@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 55;
+var VERSION = 56;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -287,11 +287,13 @@ function saveReport(body) {
         sh.getRange(row, 5).setNumberFormat('@');
         sh.getRange(row, 5).setValue(nowStamp());
       }
+      stampLateReport_(body.lesson_id);
       return { ok: true, kind: kind, row: row, updated: true, addedAt: String(sh.getRange(row, 5).getDisplayValue() || '') };
     }
     sh.appendRow([date, teacher, student, report, nowStamp(), actorName(body), String(body.lesson_id || '')]);
     var addedRow = sh.getLastRow();
     sh.getRange(addedRow, 5).setNumberFormat('yyyy-mm-dd hh:mm:ss');
+    stampLateReport_(body.lesson_id);
     return { ok: true, kind: kind, row: addedRow, updated: false, addedAt: nowStamp(), lesson_id: String(body.lesson_id || '') };
   } finally {
     lock.releaseLock();
@@ -1038,8 +1040,13 @@ function scheduleDeleteLessons(body) {
 var LESSON_TAB = 'Lessons';
 var LESSON_HEADERS = ['lesson_id', 'schedule_id', 'date', 'time', 'length', 'teacher', 'student',
                       'status', 'marked_at', 'marked_by', 'edited_at', 'edited_by', 'created_at', 'trial',
-                      'start_utc', 'tz', 'marked_role'];
+                      'start_utc', 'tz', 'marked_role', 'late_report'];
 var LESSON_COLS = LESSON_HEADERS.length;
+/* a column by its name: adding a column must never shift the ones already written */
+function lessonCol_(name) {
+  var i = LESSON_HEADERS.indexOf(String(name || ''));
+  return i < 0 ? 0 : i + 1;
+}
 var LESSON_STATUSES = ['done', 'apologized', 'absent', 'teacher-apology', 'teacher-absent'];
 
 /* the students a teacher is linked to: from their schedules and their lessons.
@@ -1082,27 +1089,13 @@ function lessonTab() {
     sh.getRange('C:C').setNumberFormat('@');
   }
   /* a lesson's own instant in UTC, and the zone its wall clock belongs to */
-  if (String(sh.getRange(1, LESSON_COLS - 1).getValue() || '').trim() !== 'tz') {
-    sh.getRange(1, LESSON_COLS - 1).setValue('tz');
-    sh.getRange(1, LESSON_COLS - 1).setFontWeight('bold').setBackground('#f4ecdc');
-    sh.setColumnWidth(LESSON_COLS - 1, 160);
-  }
-  if (String(sh.getRange(1, LESSON_COLS - 2).getValue() || '').trim() !== 'start_utc') {
-    sh.getRange(1, LESSON_COLS - 2).setValue('start_utc');
-    sh.getRange(1, LESSON_COLS - 2).setFontWeight('bold').setBackground('#f4ecdc');
-    sh.setColumnWidth(LESSON_COLS - 2, 190);
-  }
-  /* who recorded a status, by role: the first-recorder rule reads it. An older tab gets it once */
-  if (String(sh.getRange(1, LESSON_COLS).getValue() || '').trim() !== 'marked_role') {
-    sh.getRange(1, LESSON_COLS).setValue('marked_role');
-    sh.getRange(1, LESSON_COLS).setFontWeight('bold').setBackground('#f4ecdc');
-    sh.setColumnWidth(LESSON_COLS, 120);
-  }
-  /* a lesson marked as a trial never counts for money; an older tab gets the column once */
-  if (String(sh.getRange(1, LESSON_COLS - 3).getValue() || '').trim() !== 'trial') {
-    sh.getRange(1, LESSON_COLS - 3).setValue('trial');
-    sh.getRange(1, LESSON_COLS - 3).setFontWeight('bold').setBackground('#f4ecdc');
-    sh.setColumnWidth(LESSON_COLS - 3, 90);
+  /* every label is placed by its own name, never by an offset */
+  for (var c = 1; c <= LESSON_COLS; c++) {
+    var want = LESSON_HEADERS[c - 1];
+    if (String(sh.getRange(1, c).getValue() || '').trim() !== want) {
+      sh.getRange(1, c).setValue(want);
+      sh.getRange(1, c).setFontWeight('bold').setBackground('#f4ecdc');
+    }
   }
   return sh;
 }
@@ -1134,7 +1127,8 @@ function readLessons() {
       trial: String(v[i][13] || '').trim().toLowerCase() === 'yes',
       start_utc: String(v[i][14] || '').trim(),
       tz: String(v[i][15] || '').trim(),
-      marked_role: String(v[i][16] || '').trim().toLowerCase()
+      marked_role: String(v[i][16] || '').trim().toLowerCase(),
+      late_report: String(v[i][17] || '').trim().toLowerCase()
     });
   }
   return out;
@@ -1386,8 +1380,8 @@ function updateFutureLessons_(sid, sch, today) {
     if (l.time === sch.time && l.length === sch.length
         && normText(l.teacher) === normText(sch.teacher) && normText(l.student) === normText(sch.student)) continue;
     sh.getRange(l.row, 4, 1, 4).setValues([[sch.time, sch.length, sch.teacher, sch.student]]);
-    sh.getRange(l.row, LESSON_COLS - 2).setValue(startUtcOf(l.date, sch.time, zone));
-    sh.getRange(l.row, LESSON_COLS - 1).setValue(zone);
+    sh.getRange(l.row, lessonCol_('start_utc')).setValue(startUtcOf(l.date, sch.time, zone));
+    sh.getRange(l.row, lessonCol_('tz')).setValue(zone);
     touched++;
   }
   return touched;
@@ -1860,6 +1854,49 @@ function rateList(body) {
 
 /* what a set of lessons is worth: a done lesson pays only with its report, an absence pays,
    an apology does not, and a trial never pays. Each lesson uses the rate of its own date. */
+/* How long a lesson's report may be missing before 10% of its pay is deducted. The window runs
+   from the lesson's own start time, so a 10:00pm lesson's window ends at 4:00am and crosses
+   midnight; it is not tied to the day boundary the dashboard resets on. */
+var LATE_REPORT_HOURS = 6;
+var LATE_REPORT_DEDUCTION = 0.10;
+
+function lessonStartMs_(l) {
+  var iso = String(l.start_utc || '');
+  if (iso) { var d = new Date(iso); if (!isNaN(d.getTime())) return d.getTime(); }
+  var zone = String(l.tz || '').trim() || Session.getScriptTimeZone();
+  var built = startUtcOf(l.date, l.time, zone);
+  if (built) { var b = new Date(built); if (!isNaN(b.getTime())) return b.getTime(); }
+  return 0;
+}
+
+/* A report that arrives after the six hours writes the lateness onto the lesson, so the 10%
+   deduction is a recorded fact and writing the report late never restores it. */
+function stampLateReport_(lessonId) {
+  var id = String(lessonId || '').trim();
+  if (!id) return false;
+  try {
+    var lessons = readLessons();
+    for (var i = 0; i < lessons.length; i++) {
+      var l = lessons[i];
+      if (l.lesson_id !== id) continue;
+      if (String(l.late_report || '') === 'yes') return true;
+      if (!reportIsLate_(l)) return false;
+      var sh = lessonTab();
+      sh.getRange(l.row, LESSON_COLS).setValue('yes');
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
+/* true when the report is still missing and the six hours from the lesson's start have passed */
+function reportIsLate_(l, nowMs) {
+  if (l.status !== 'done') return false;
+  var start = lessonStartMs_(l);
+  if (!start) return false;
+  return (nowMs || Date.now()) > start + LATE_REPORT_HOURS * 3600 * 1000;
+}
+
 function earningsOf(lessons, rates, teacher, places) {
   var withReport = {};
   try {
@@ -1873,15 +1910,24 @@ function earningsOf(lessons, rates, teacher, places) {
               absent_teacher: 0, apologized_teacher: 0,
               /* the two the teacher recorded about himself. They sit outside the pay until she
                  says how they count: counted, shown, and never added or subtracted. */
-              teacher_absent: 0, teacher_apology: 0 };
+              teacher_absent: 0, teacher_apology: 0,
+              /* a done lesson whose report arrived late enough to cost 10%: it still pays, and the
+                 deduction is named on its own line so a cut is never invisible */
+              late_report: 0, late_deduction: 0 };
   for (var j = 0; j < lessons.length; j++) {
     var l = lessons[j];
     if (l.trial) { out.trial++; continue; }
     if (!l.status) { out.waiting++; continue; }
     var pays = false;
+    var late = false;
+    var nowMs = Date.now();
     if (l.status === 'done') {
       out.done++;
-      if (withReport[l.lesson_id]) pays = true;
+      /* a report that arrived after the six hours is recorded on the lesson, so the 10% is a
+         fact that stays, whether or not the report is written later */
+      if (String(l.late_report || '') === 'yes') { pays = true; late = true; out.late_report++; }
+      else if (withReport[l.lesson_id]) pays = true;
+      else if (reportIsLate_(l, nowMs)) { pays = true; late = true; out.late_report++; }
       else { out.unpaid_done++; continue; }
     } else if (l.status === 'absent') {
       out.absent++;
@@ -1906,7 +1952,9 @@ function earningsOf(lessons, rates, teacher, places) {
     if (!r) { out.no_rate++; continue; }
     out.paid++;
     out.paid_minutes += l.length;
-    out.amount += (l.length / 60) * r.rate;
+    var worth = (l.length / 60) * r.rate;
+    if (late) { out.late_deduction += worth * LATE_REPORT_DEDUCTION; worth = worth * (1 - LATE_REPORT_DEDUCTION); }
+    out.amount += worth;
   }
   out.amount = Math.round(out.amount * 100) / 100;
   /* flagged, not silently paid at one rate: she teaches both languages with a single price */
@@ -2007,13 +2055,13 @@ function lessonMark(body) {
       sh.getRange(target.row, 8).setValue('');
       sh.getRange(target.row, 9).setValue('');
       sh.getRange(target.row, 10).setValue('');
-      sh.getRange(target.row, LESSON_COLS).setValue('');
+      sh.getRange(target.row, lessonCol_('marked_role')).setValue('');
       return { ok: true, version: VERSION, lesson_id: id, status: '' };
     }
     sh.getRange(target.row, 8).setValue(status);
     sh.getRange(target.row, 9).setValue(nowStamp());
     sh.getRange(target.row, 10).setValue(who);
-    sh.getRange(target.row, LESSON_COLS).setValue(role);
+    sh.getRange(target.row, lessonCol_('marked_role')).setValue(role);
     return { ok: true, version: VERSION, lesson_id: id, status: status, recorded_role: role };
   } finally {
     lock.releaseLock();
@@ -2063,17 +2111,17 @@ function lessonEdit(body) {
     if (clash.length) return conflictOut_(clash);
     sh.getRange(target.row, 3, 1, 5).setValues([[date, time, length, teacher, student]]);
     var zone = target.tz || String(body.tz || '').trim() || Session.getScriptTimeZone();
-    sh.getRange(target.row, LESSON_COLS - 2).setValue(startUtcOf(date, time, zone));
+    sh.getRange(target.row, lessonCol_('start_utc')).setValue(startUtcOf(date, time, zone));
     sh.getRange(target.row, 8).setValue(status);
-    sh.getRange(target.row, LESSON_COLS - 3).setValue(trial ? 'yes' : '');
+    sh.getRange(target.row, lessonCol_('trial')).setValue(trial ? 'yes' : '');
     if (status && status !== target.status) {
       sh.getRange(target.row, 9).setValue(nowStamp());
       sh.getRange(target.row, 10).setValue(cleanName(body.__staff) || cleanName(body.actor));
-      sh.getRange(target.row, LESSON_COLS).setValue(editRole);
+      sh.getRange(target.row, lessonCol_('marked_role')).setValue(editRole);
     } else if (!status && target.status) {
       sh.getRange(target.row, 9).setValue('');
       sh.getRange(target.row, 10).setValue('');
-      sh.getRange(target.row, LESSON_COLS).setValue('');
+      sh.getRange(target.row, lessonCol_('marked_role')).setValue('');
     }
     sh.getRange(target.row, 11).setValue(nowStamp());
     sh.getRange(target.row, 12).setValue(cleanName(body.__staff) || cleanName(body.actor));
@@ -2122,7 +2170,7 @@ function lessonSummary(body) {
     for (var i = 0; i < d.length; i++) if (d[i].lesson_id) withReport[d[i].lesson_id] = 1;
   } catch (e) {}
   var out = { marked: 0, done: 0, apologized: 0, absent: 0, waiting: 0, paid: 0, paid_minutes: 0, unpaid_done: 0, trial: 0,
-              teacher_absent: 0, teacher_apology: 0 };
+              teacher_absent: 0, teacher_apology: 0, late_report: 0 };
   for (var j = 0; j < all.length; j++) {
     var l = all[j];
     /* a trial lesson is never paid: not for done, not for a report, not for absent */
@@ -2131,8 +2179,10 @@ function lessonSummary(body) {
     out.marked++;
     if (l.status === 'done') {
       out.done++;
-      /* a done lesson counts only once its report is saved */
+      /* a done lesson counts once its report is saved, and after six hours without one it
+         counts too, at 90% of its pay, which the money screen names on its own line */
       if (withReport[l.lesson_id]) { out.paid++; out.paid_minutes += l.length; }
+      else if (reportIsLate_(l)) { out.paid++; out.paid_minutes += l.length; out.late_report++; }
       else out.unpaid_done++;
     } else if (l.status === 'absent') {
       out.absent++;

@@ -9,7 +9,9 @@ const HUB = [
   { lesson_id: 'H1', date: '2026-12-18', time: '22:00', length: 30, teacher: 'Menna Nour', student: 'Haroun Alqirsh',
     status: 'done', marked_by: 'Menna Nour', marked_role: 'teacher', trial: false, has_report: false },
   { lesson_id: 'H2', date: '2026-12-18', time: '19:00', length: 30, teacher: 'Menna Nour', student: 'Salem KSA',
-    status: 'apologized', marked_by: 'Menna Nour', marked_role: 'teacher', trial: false, has_report: false }
+    status: 'apologized', marked_by: 'Menna Nour', marked_role: 'teacher', trial: false, has_report: false },
+  { lesson_id: 'H3', date: '2026-12-18', time: '21:00', length: 30, teacher: 'Menna Nour', student: 'Haroun Alqirsh',
+    status: '', marked_by: '', marked_role: '', trial: false, has_report: false }
 ];
 
 const LESSONS = [
@@ -82,6 +84,7 @@ function shot(url, out, height) {
     out.push(await shot('http://127.0.0.1:' + PORT + '/teacher-log.html#bell', '/downloads/teacher-' + lang + '-bell.png'));
     HUBMODE = true;
     out.push(await shot('http://127.0.0.1:' + PORT + '/hub.html', '/downloads/hub-' + lang + '.png'));
+    out.push(await shot('http://127.0.0.1:' + PORT + '/hub.html#menu', '/downloads/hub-' + lang + '-menu.png'));
     HUBMODE = false;
     server.close();
   }
