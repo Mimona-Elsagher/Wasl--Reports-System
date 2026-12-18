@@ -139,7 +139,20 @@ try{localStorage.setItem('wasl_role_v1', ${JSON.stringify(sess)});localStorage.s
   setTimeout(async function () {
     var out = { lang: document.documentElement.getAttribute('lang') };
     try {
-      var f = FORMS[${JSON.stringify(form)}];
+      var f = FORMS[${JSON.stringify(form)}] || {};
+      if (${JSON.stringify(form)} === 'panel') {
+        /* the lessons panel opens from the hash and lists the lessons of the range */
+        await until(function () { return (document.getElementById('lessons').textContent || '').length > 10; }, 14000);
+        out.panel = (document.getElementById('lessons').textContent || '').replace(/\s+/g, ' ').trim();
+        out.rows = [].slice.call(document.querySelectorAll('#lessons .sch')).map(function (r) { return (r.textContent || '').replace(/\s+/g, ' ').trim(); });
+        out.scrollWidth = document.documentElement.scrollWidth;
+        out.clientWidth = document.documentElement.clientWidth;
+        var pd = document.createElement('div');
+        pd.id = 'probe';
+        pd.textContent = JSON.stringify(out);
+        document.body.appendChild(pd);
+        return;
+      }
       if (f.screen === 'single' || f.screen === 'trial') {
         document.getElementById(f.screen === 'trial' ? 'opt-trial' : 'opt-single').click();
         await wait(500);
@@ -246,6 +259,10 @@ const AR_MANY = 'مش هينفع نحفظ: '
   console.log('ar-many: ' + JSON.stringify(arM));
 
   posted = [];
+  const arPanel = await render('/schedules.html?lang=ar&who=admin&form=panel#lessons', '/downloads/wasl-lessons-panel-ar.png');
+  console.log('ar-panel: ' + JSON.stringify(arPanel));
+
+  posted = [];
   const arSingle = await render('/schedules.html?lang=ar&who=admin&form=single', '/downloads/wasl-clash-single-ar.png');
   const arSingleFree = await render('/schedules.html?lang=ar&who=admin&form=single-free', '/downloads/wasl-clash-single-free-ar.png');
   console.log('ar-single: ' + JSON.stringify(arSingle));
@@ -285,6 +302,10 @@ const AR_MANY = 'مش هينفع نحفظ: '
   ok('it keeps the time she typed and gives the button back',
      arSingle && arSingle.oneKept === '19:00' && arSingle.oneSaveEnabled === true,
      JSON.stringify([arSingle && arSingle.oneKept, arSingle && arSingle.oneSaveEnabled]));
+  ok('the lessons panel lists the hand-added lesson with no note beside it',
+     arPanel && (arPanel.rows || []).some(r => /Hagar AbdulMoneam/.test(r) && /08:00/.test(r))
+     && !/محتفظ به/.test(arPanel.panel || '') && !/حصة مستقلة/.test(arPanel.panel || ''),
+     JSON.stringify((arPanel && arPanel.rows) || []));
   ok('a lesson with no schedule row is shown like any other, with no tag and no note',
      arSingleFree && /Hagar AbdulMoneam/.test(arSingleFree.panel || '') && /08:00/.test(arSingleFree.panel || '')
      && !/محتفظ به/.test(arSingleFree.panel || '') && !/حصة مستقلة/.test(arSingleFree.panel || ''),
