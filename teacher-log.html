@@ -54,6 +54,7 @@
     <div class="app-shell">
         <div class="top-row">
             <button type="button" class="pill" id="back">← رجوع</button>
+            <button type="button" class="pill" id="bell">🔔<span id="bell-count"></span></button>
             <button type="button" class="pill" id="lang-btn">English</button>
         </div>
         <h1 id="title"></h1>
@@ -62,8 +63,18 @@
         <div class="card">
             <div class="row">
                 <div>
-                    <label class="fld" id="lbl-month"></label>
-                    <input type="month" id="f-month">
+                    <label class="fld" id="lbl-from"></label>
+                    <input type="date" id="f-from">
+                </div>
+                <div>
+                    <label class="fld" id="lbl-to"></label>
+                    <input type="date" id="f-to">
+                </div>
+            </div>
+            <div class="row">
+                <div>
+                    <label class="fld" id="lbl-student"></label>
+                    <select id="f-student"></select>
                 </div>
                 <div>
                     <label class="fld" id="lbl-day"></label>
@@ -74,6 +85,11 @@
                 <button type="button" class="btn" id="f-show"></button>
                 <button type="button" class="btn plain" id="f-clear"></button>
             </div>
+        </div>
+
+        <div class="card" id="bell-box" style="display:none">
+            <h3 id="bell-title"></h3>
+            <div id="bell-list"></div>
         </div>
 
         <p class="msg" id="msg"></p>
@@ -125,43 +141,47 @@
         var all = [];
 
         function paintStatic() {
-            document.getElementById('title').textContent = L('My lessons', 'سجّل');
+            document.getElementById('title').textContent = L('Sessions & Schedules', 'الجداول والحصص');
             document.getElementById('sub').textContent = L('Every lesson of mine, and how each one went.', 'كل دروسي، وحالة كل درس.');
-            document.getElementById('lbl-month').textContent = L('Month', 'الشهر');
-            document.getElementById('lbl-day').textContent = L('Or one day', 'أو يوم واحد');
+            document.getElementById('lbl-from').textContent = L('From', 'من تاريخ');
+            document.getElementById('lbl-to').textContent = L('To', 'إلى تاريخ');
+            document.getElementById('lbl-student').textContent = L('Student', 'الطالب');
+            document.getElementById('lbl-day').textContent = L('One day (overrides the range)', 'يوم واحد (يتجاوز الفترة)');
             document.getElementById('f-show').textContent = L('Show', 'اعرض');
             document.getElementById('f-clear').textContent = L('Clear the filter', 'مسح الفلتر');
             document.getElementById('list-title').textContent = L('The lessons', 'الدروس');
             document.getElementById('back').textContent = L('← Back', '→ رجوع');
             document.getElementById('back-list').textContent = L('⬅️ Back to the hub', '⬅️ رجوع للقائمة');
             document.getElementById('lang-btn').textContent = L('العربية', 'English');
-        }
-
-        function monthRange(key) {
-            var p = String(key || '').split('-');
-            if (p.length !== 2) return null;
-            var y = Number(p[0]), m = Number(p[1]);
-            return { from: key + '-01', to: dayKey(new Date(y, m, 0)) };
+            document.getElementById('bell-title').textContent = L('Reports still missing', 'تقارير ناقصة');
+            document.getElementById('bell').title = L('Notifications', 'التنبيهات');
         }
 
         function render() {
             var box = document.getElementById('list');
-            var month = document.getElementById('f-month').value;
+            var from = document.getElementById('f-from').value;
+            var to = document.getElementById('f-to').value;
             var day = document.getElementById('f-day').value;
+            var who = document.getElementById('f-student').value;
             var TT = window.WASL_TIME;
             var dayOf = function (x) { return TT ? TT.dayOf(x) : x.date; };
-            var rows = all;
-            if (day) rows = rows.filter(function (x) { return dayOf(x) === day; });
-            else if (month) {
-                var r = monthRange(month);
-                rows = rows.filter(function (x) { return dayOf(x) >= r.from && dayOf(x) <= r.to; });
-            }
+            /* a lesson marked done with no saved report never falls off this screen: it stays
+               whatever the filter says, until the report is written */
+            var needsReport = function (x) { return x.status === 'done' && !x.has_report; };
+            var rows = all.filter(function (x) {
+                if (needsReport(x)) return true;
+                if (who && x.student !== who) return false;
+                if (day) return dayOf(x) === day;
+                if (from && dayOf(x) < from) return false;
+                if (to && dayOf(x) > to) return false;
+                return true;
+            });
             rows = rows.slice().sort(function (a, b) {
                 /* ascending: the earliest lesson in the period is the first row, then by time */
                 if (dayOf(a) !== dayOf(b)) return dayOf(a) < dayOf(b) ? -1 : 1;
                 return String(dayOf(b) + (TT ? TT.timeOf(b) : b.time)).localeCompare(String(dayOf(a) + (TT ? TT.timeOf(a) : a.time)));
             });
-            var counts = { done: 0, absent: 0, apologized: 0, none: 0, total: rows.length, teacher_absent: 0, teacher_apology: 0 };
+            var counts = { done: 0, absent: 0, apologized: 0, none: 0, total: rows.length, teacher_absent: 0, teacher_apology: 0, missing: 0 };
             rows.forEach(function (x) {
                 if (x.trial) return;
                 if (x.status === 'done') counts.done++;
@@ -170,6 +190,7 @@
                 else if (x.status === 'teacher-absent') counts.teacher_absent++;
                 else if (x.status === 'teacher-apology') counts.teacher_apology++;
                 else counts.none++;
+                if (x.status === 'done' && !x.has_report) counts.missing++;
             });
 
             if (!rows.length) {
@@ -182,6 +203,9 @@
                         + '<div class="when">' + esc(TT ? TT.dateOf(x) : x.date) + ' · ' + esc(TT ? TT.timeOf(x) : x.time) + ' · ' + esc(String(x.length)) + ' ' + L('min', 'دقيقة') + '</div>'
                         + '<div class="who">' + esc(x.student) + '</div>'
                         + '<div class="st ' + (x.trial ? '' : (x.status || 'none')) + '">' + esc(st) + '</div>'
+                        + ((x.status === 'done' && !x.has_report)
+                            ? '<div class="tag missing">' + L('Report missing', 'ناقص تقرير') + '</div>'
+                            : '')
                         + ((x.student_zone && window.WASL_ZONES && TT && x.student_zone !== TT.deviceZone() && x.start_utc)
                             ? '<div class="when">' + esc(L('At the student: ', 'عند الطالب: ')
                                 + WASL_ZONES.localTime(x, x.student_zone, window.WASL_LANG && WASL_LANG.get() === 'ar')
@@ -197,29 +221,74 @@
                 + '<div class="count"><b>' + counts.apologized + '</b><span>' + L('Apologized', 'اعتذر') + '</span></div>'
                 + '<div class="count"><b>' + counts.teacher_absent + '</b><span>' + L('Teacher absence', 'غياب من المعلم') + '</span></div>'
                 + '<div class="count"><b>' + counts.teacher_apology + '</b><span>' + L('Teacher apology', 'اعتذار من المعلم') + '</span></div>'
+                + '<div class="count"><b>' + counts.missing + '</b><span>' + L('Report missing', 'ناقص تقرير') + '</span></div>'
                 + '<div class="count"><b>' + counts.none + '</b><span>' + L('Not recorded', 'لم يُسجَّل') + '</span></div>'
                 + '<div class="count"><b>' + counts.total + '</b><span>' + L('Total lessons', 'إجمالي الدروس') + '</span></div>';
             setMsg(rows.length ? L(rows.length + (rows.length === 1 ? ' lesson' : ' lessons'), rows.length + ' درس') : '', true);
         }
 
+        function fillStudents() {
+            var sel = document.getElementById('f-student');
+            var names = {};
+            all.forEach(function (x) { if (x.student) names[x.student] = 1; });
+            var html = '<option value="">' + esc(L('All students', 'كل الطلاب')) + '</option>';
+            Object.keys(names).sort().forEach(function (n) {
+                html += '<option value="' + esc(n) + '">' + esc(n) + '</option>';
+            });
+            sel.innerHTML = html;
+        }
+
+        /* one item for every lesson marked done whose report is not written yet. Tapping an
+           item opens the report form for that very lesson; saving the report removes it. */
+        function paintBell() {
+            var list = document.getElementById('bell-list');
+            var count = document.getElementById('bell-count');
+            var missing = all.filter(function (x) { return x.status === 'done' && !x.has_report; });
+            var sorted = missing.slice().sort(function (a, b) { return String(a.date + a.time).localeCompare(String(b.date + b.time)); });
+            count.textContent = sorted.length ? String(sorted.length) : '';
+            if (!sorted.length) {
+                list.innerHTML = '<div class="empty">' + esc(L('Nothing missing.', 'لا يوجد ناقص.')) + '</div>';
+                return;
+            }
+            list.innerHTML = sorted.map(function (x) {
+                var d = String(x.date || '');
+                var shown = d.length === 10 ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : d;
+                var word = L('Report missing for ' + x.student + ' on ' + shown,
+                             'ناقص تقرير ' + x.student + ' بتاريخ ' + shown);
+                return '<a class="lesson" href="daily-report.html?lesson=' + encodeURIComponent(x.lesson_id) + '" style="display:block;text-decoration:none;color:inherit">'
+                    + '<div class="who">' + esc(word) + '</div>'
+                    + '<div class="when">' + esc(L('Tap to write it', 'اضغط لتكتبه')) + '</div>'
+                    + '</a>';
+            }).join('');
+        }
+
         function load() {
             var t = new Date();
-            if (!document.getElementById('f-month').value && !document.getElementById('f-day').value) {
-                document.getElementById('f-month').value = t.getFullYear() + '-' + two(t.getMonth() + 1);
-            }
+            var later = new Date(t.getTime() + 30 * 24 * 3600 * 1000);
+            if (!document.getElementById('f-from').value) document.getElementById('f-from').value = dayKey(t);
+            if (!document.getElementById('f-to').value) document.getElementById('f-to').value = dayKey(later);
             post({ action: 'lessonList', from: '2000-01-01', to: '2100-01-01' })
                 .then(function (j) {
                     if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                     all = j.lessons || [];
+                    fillStudents();
                     render();
+                    paintBell();
                 })
                 .catch(function () { setMsg(L('Could not load, try again.', 'تعذّر التحميل، حاول مرة أخرى.'), false); });
         }
 
+        document.getElementById('bell').addEventListener('click', function () {
+            var box = document.getElementById('bell-box');
+            box.style.display = box.style.display === 'none' ? 'block' : 'none';
+        });
         document.getElementById('f-show').addEventListener('click', render);
         document.getElementById('f-clear').addEventListener('click', function () {
-            document.getElementById('f-month').value = '';
+            var t = new Date();
             document.getElementById('f-day').value = '';
+            document.getElementById('f-student').value = '';
+            document.getElementById('f-from').value = dayKey(t);
+            document.getElementById('f-to').value = dayKey(new Date(t.getTime() + 30 * 24 * 3600 * 1000));
             render();
         });
         document.getElementById('back').addEventListener('click', function () { if (history.length > 1) history.back(); else location.href = 'hub.html'; });

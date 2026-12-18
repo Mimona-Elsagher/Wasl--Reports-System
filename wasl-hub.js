@@ -204,7 +204,10 @@
         todayBox.innerHTML = '';
         if (!todayLessons) return;
         var today = T() ? T().todayKey() : dayKey(new Date());
-        var mine = todayLessons.filter(function (x) { return lessonDay(x) === today; });
+        /* today's lessons, and every lesson the teacher marked done whose report is still
+           missing: that one stays on this screen whatever its date, until the report is written */
+        var needsReport = function (x) { return x.status === 'done' && !x.has_report; };
+        var mine = todayLessons.filter(function (x) { return lessonDay(x) === today || needsReport(x); });
         var ahead = todayLessons.filter(function (x) { return lessonDay(x) > today; });
 
         var h = document.createElement('h2');
@@ -228,8 +231,17 @@
 
             var when = document.createElement('div');
             when.className = 'when';
-            when.textContent = lessonTime(les) + ' · ' + les.length + ' ' + L('min', 'دقيقة');
+            var itsDay = lessonDay(les);
+            when.textContent = (itsDay === today ? '' : prettyDate(itsDay) + ' · ')
+                + lessonTime(les) + ' · ' + les.length + ' ' + L('min', 'دقيقة');
             card.appendChild(when);
+
+            if (needsReport(les)) {
+                var miss = document.createElement('div');
+                miss.className = 'trial-tag';
+                miss.textContent = L('Report missing', 'ناقص تقرير');
+                card.appendChild(miss);
+            }
 
             if (les.trial && role.role !== 'student') {
                 var tag = document.createElement('div');
@@ -266,7 +278,9 @@
                 var acts = document.createElement('div');
                 acts.className = 'lesson-acts';
                 var settled = !!les.status;
-                [['done', L('Done', 'تم')], ['apologized', L('Apologized', 'اعتذر')], ['absent', L('Absent', 'غياب')]].forEach(function (pair) {
+                [['done', L('Done', 'تم')], ['absent', L('Absent', 'غياب')], ['apologized', L('Apologized', 'اعتذر')],
+                 ['teacher-absent', L('Teacher absence', 'غياب من المعلم')],
+                 ['teacher-apology', L('Teacher apology', 'اعتذار من المعلم')]].forEach(function (pair) {
                     var b = document.createElement('button');
                     b.type = 'button';
                     b.className = pair[0];
