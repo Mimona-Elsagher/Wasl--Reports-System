@@ -182,15 +182,18 @@ function fixture() {
   const today = lessons.filter(l => l.date === daysAgo(0))[0];
   const marked = ctx.lessonMark({ __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour', lesson_id: today.lesson_id, status: 'done' });
   ok('a teacher marks their own lesson', marked.ok === true && marked.status === 'done');
-  ok('the mark cannot be changed by the teacher', err(() => ctx.lessonMark({ __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour', lesson_id: today.lesson_id, status: 'absent' })) === 'already-marked');
   ok('another teacher cannot mark it', err(() => ctx.lessonMark({ __role: 'teacher', __staff: 'Aziza Elnelly', name: 'Aziza Elnelly', lesson_id: lessons[1].lesson_id, status: 'done' })) === 'not-your-lesson');
-  ok('support cannot mark a lesson', err(() => ctx.lessonMark({ __role: 'support', lesson_id: lessons[1].lesson_id, status: 'done' })) === 'not-admin');
+  ok('support cannot change a mark the teacher set',
+    (function () { const r = ctx.lessonMark({ __role: 'support', __staff: 'Rabab', lesson_id: today.lesson_id, status: 'absent' });
+      return r.ok === false && r.error === 'locked' && r.recorded_role === 'teacher' && r.recorded_by === 'Menna Nour'; })());
   ok('a made up status is refused', err(() => ctx.lessonMark({ __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour', lesson_id: lessons[1].lesson_id, status: 'maybe' })) === 'bad status');
 
   /* administration may correct a recorded lesson; support may not */
   const fixed = ctx.lessonEdit(Object.assign({}, admin, { lesson_id: today.lesson_id, status: 'absent' }));
   ok('administration can correct a recorded lesson', fixed.ok === true);
-  ok('support cannot', err(() => ctx.lessonEdit({ __role: 'support', lesson_id: today.lesson_id, status: 'done' })) === 'not-admin');
+  ok('support cannot edit a lesson the teacher recorded',
+    (function () { const r = ctx.lessonEdit({ __role: 'support', __staff: 'Rabab', lesson_id: today.lesson_id, status: 'done' });
+      return r.ok === false && r.error === 'locked'; })());
   ok('a teacher cannot', err(() => ctx.lessonEdit({ __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour', lesson_id: today.lesson_id, status: 'done' })) === 'not-admin');
 
   /* money: done needs a report, absent counts, apologized does not */
@@ -246,7 +249,10 @@ function fixture() {
   /* administration removes a lesson that should not be there */
   const all = ctx.lessonList({ __role: 'admin' }).lessons;
   const doomed = all[0].lesson_id;
-  ok('support cannot delete a lesson', err(() => ctx.lessonDelete({ __role: 'support', lesson_id: doomed })) === 'not-admin');
+  ctx.lessonMark(Object.assign({ __role: 'admin' }, { lesson_id: doomed, status: 'done' }));
+  ok('support cannot delete a lesson the teacher recorded',
+    (function () { const r = ctx.lessonDelete({ __role: 'support', __staff: 'Rabab', lesson_id: doomed });
+      return r.ok === false && r.error === 'locked'; })());
   const del = ctx.lessonDelete({ __role: 'admin', lesson_id: doomed });
   ok('administration deletes the lesson', del.ok && !ctx.lessonList({ __role: 'admin' }).lessons.some(l => l.lesson_id === doomed));
 
@@ -382,8 +388,8 @@ function fixture() {
        err(() => c.deleteName(Object.assign({}, S, { kind: 'student', name: 'Haroun Alqirsh' }))) === 'not-admin');
     ok('support still cannot see the money totals',
        err(() => c.earnings(Object.assign({}, S, { from: '2026-12-01', to: '2026-12-31' }))) === 'not-admin');
-    ok('support still cannot edit a recorded lesson',
-       err(() => c.lessonEdit(Object.assign({}, S, { lesson_id: 'x', status: 'done' }))) === 'not-admin');
+    ok('support still cannot edit a lesson that is not there',
+       err(() => c.lessonEdit(Object.assign({}, S, { lesson_id: 'x', status: 'done' }))) === 'lesson not found');
   }
 
   /* money: rates that take effect on a date, and who may see what */
@@ -574,6 +580,85 @@ function fixture() {
   const before = ctx.generateLessons(admin).created;
   ctx.scheduleStop({ __role: 'admin', schedule_id: sch.schedule_id });
   ok('a stopped schedule makes no more lessons', ctx.generateLessons(admin).created === 0, 'was ' + before);
+}
+
+/* ---- the first-recorder rule: whoever recorded a status may change it, admin above all ---- */
+{
+  const { ctx } = fixture();
+  const A = { __role: 'admin', __staff: 'Mimona Elsagher' };
+  const S = { __role: 'support', __staff: 'Rabab' };
+  const T = { __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour' };
+  ctx.scheduleSave(Object.assign({}, A, {
+    student: 'Haroun Alqirsh', teacher: 'Menna Nour', days: '0,2', time: '17:00', length: 45,
+    start_date: daysAgo(1), end_date: daysAhead(40)
+  }));
+  const mine = ctx.lessonList(A).lessons.filter(l => l.teacher === 'Menna Nour' && l.date > daysAgo(0));
+  const one = mine[0], two = mine[1], three = mine[2], four = mine[3];
+
+  const t1 = ctx.lessonMark(Object.assign({}, T, { lesson_id: one.lesson_id, status: 'done' }));
+  ok('a teacher records their own lesson, and the row keeps the role', t1.ok === true && t1.recorded_role === 'teacher');
+  const t2 = ctx.lessonMark(Object.assign({}, T, { lesson_id: one.lesson_id, status: 'absent' }));
+  ok('a teacher can change the status they set', t2.ok === true && t2.status === 'absent', JSON.stringify(t2));
+  ok('a teacher cannot change a status support recorded',
+    (function () {
+      ctx.lessonMark(Object.assign({}, S, { lesson_id: two.lesson_id, status: 'done' }));
+      const r = ctx.lessonMark(Object.assign({}, T, { lesson_id: two.lesson_id, status: 'absent' }));
+      return r.ok === false && r.error === 'locked' && r.recorded_role === 'support';
+    })());
+  ok('a teacher cannot change a status administration recorded',
+    (function () {
+      ctx.lessonMark(Object.assign({}, A, { lesson_id: three.lesson_id, status: 'done' }));
+      const r = ctx.lessonMark(Object.assign({}, T, { lesson_id: three.lesson_id, status: 'absent' }));
+      return r.ok === false && r.error === 'locked' && r.recorded_role === 'admin';
+    })());
+  ok('support records a lesson nobody recorded yet, and changes it again',
+    (function () {
+      const first = ctx.lessonMark(Object.assign({}, S, { lesson_id: four.lesson_id, status: 'done' }));
+      const again = ctx.lessonMark(Object.assign({}, S, { lesson_id: four.lesson_id, status: 'apologized' }));
+      return first.ok === true && first.recorded_role === 'support' && again.ok === true && again.status === 'apologized';
+    })());
+  ok('support cannot change a status administration recorded',
+    (function () {
+      const r = ctx.lessonMark(Object.assign({}, S, { lesson_id: three.lesson_id, status: 'absent' }));
+      return r.ok === false && r.error === 'locked' && r.recorded_role === 'admin';
+    })());
+  ok('administration changes any of them',
+    (function () {
+      const a = ctx.lessonMark(Object.assign({}, A, { lesson_id: one.lesson_id, status: 'done' }));
+      const b = ctx.lessonMark(Object.assign({}, A, { lesson_id: two.lesson_id, status: 'absent' }));
+      const c = ctx.lessonMark(Object.assign({}, A, { lesson_id: three.lesson_id, status: 'apologized' }));
+      return a.ok && b.ok && c.ok;
+    })());
+  ok('only administration clears a status back to still scheduled',
+    (function () {
+      const teacher = ctx.lessonMark(Object.assign({}, T, { lesson_id: one.lesson_id, status: '' }));
+      const support = ctx.lessonMark(Object.assign({}, S, { lesson_id: four.lesson_id, status: '' }));
+      const admin = ctx.lessonMark(Object.assign({}, A, { lesson_id: four.lesson_id, status: '' }));
+      const back = ctx.lessonList(A).lessons.filter(l => l.lesson_id === four.lesson_id)[0];
+      return teacher.error === 'only-admin-clears' && support.error === 'only-admin-clears'
+        && admin.ok === true && admin.status === '' && back.status === '' && back.marked_by === '' && back.marked_role === '';
+    })());
+  ok('support cannot delete a lesson the teacher recorded',
+    (function () { const r = ctx.lessonDelete(Object.assign({}, S, { lesson_id: one.lesson_id })); return r.ok === false && r.error === 'locked'; })());
+  ok('support can delete a lesson nobody recorded',
+    (function () {
+      const free = ctx.lessonList(A).lessons.filter(l => !l.status)[0];
+      return ctx.lessonDelete(Object.assign({}, S, { lesson_id: free.lesson_id })).ok === true;
+    })());
+  ok('administration deletes a lesson the teacher recorded',
+    (function () { return ctx.lessonDelete(Object.assign({}, A, { lesson_id: one.lesson_id })).ok === true; })());
+  ok('a teacher deletes nothing', err(() => ctx.lessonDelete(Object.assign({}, T, { lesson_id: two.lesson_id }))) === 'not-admin');
+  ok('support cannot edit a lesson the teacher recorded, administration can',
+    (function () {
+      const s = ctx.lessonEdit(Object.assign({}, S, { lesson_id: two.lesson_id, time: '18:00' }));
+      const a = ctx.lessonEdit(Object.assign({}, A, { lesson_id: two.lesson_id, time: '18:00' }));
+      return s.ok === false && s.error === 'locked' && a.ok === true;
+    })());
+  ok('support edits a lesson nobody recorded',
+    (function () {
+      const free = ctx.lessonList(A).lessons.filter(l => !l.status && l.teacher === 'Menna Nour')[0];
+      return ctx.lessonEdit(Object.assign({}, S, { lesson_id: free.lesson_id, length: 60 })).ok === true;
+    })());
 }
 
 console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');

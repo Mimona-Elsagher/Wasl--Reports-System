@@ -102,12 +102,20 @@
         .info-block { background: #fdfaf3; border-color: #e8dcc2; }
         .info-block .sch { border-bottom: none; padding: 2px 2px 4px; }
         .info-block .sch + .sch { border-top: 1px dashed #efe4cf; padding-top: 10px; }
-        /* one session: its date and time, and its status as an icon with the word under it */
+        /* one session: its date and time, its status, and the five things she can do with it */
         .sess-one {
-            display: flex; align-items: center; gap: 10px;
+            display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
             background: #fdfaf3; border: 1px solid #f2e8d5; border-radius: 12px; padding: 8px 10px; margin-bottom: 8px;
         }
         .sess-text { flex: 1 1 auto; min-width: 0; }
+        /* the five actions: three statuses, then edit and delete, wrapping on a narrow phone */
+        .sess-acts { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+        .sess-acts .mini { padding: 6px 9px; font-size: 11.5px; }
+        .mini.on { border-color: #b4975a; background: #efe2c6; color: var(--brown); box-shadow: inset 0 0 0 1px #d9c69a; }
+        /* what someone else recorded is still tappable, so the refusal can be read */
+        .mini.locked { opacity: .55; border-style: dashed; }
+        .sess-edit { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+        .sess-edit input, .sess-edit select { font-family: inherit; font-size: 12.5px; padding: 6px 8px; border-radius: 8px; border: 1px solid #e2d6bd; background: #fff; color: var(--brown); }
         /* a session's own label and value: the .sch rules do not reach inside a session row */
         .sess-one .kv { display: flex; align-items: baseline; gap: 8px; padding: 1px 0; }
         .sess-one .kv .k { flex: 0 0 auto; min-width: 60px; font-size: 11px; font-weight: 800; color: #8a7a5c; }
@@ -915,6 +923,30 @@
             }).sort(function (a, b) { return String(a.date + ' ' + a.time).localeCompare(String(b.date + ' ' + b.time)); });
         }
 
+        /* who may still change this lesson: whoever recorded the status, and administration */
+        function iAm() { return role ? String(role.role || '') : ''; }
+        function lessonLocked(x) {
+            var me = iAm();
+            if (me === 'admin') return false;
+            if (!x.status) return false;
+            if (me === 'support') return String(x.marked_role || '') !== 'support';
+            if (me === 'teacher') return String(x.marked_role || '') !== 'teacher';
+            return true;
+        }
+        function lockedText(j) {
+            var by = (j && j.recorded_by) || '';
+            var who = (j && j.recorded_role) === 'teacher' ? L('the teacher', 'المعلم')
+                : (j && j.recorded_role) === 'support' ? L('support', 'الدعم الفني')
+                : L('administration', 'الإدارة');
+            return L('This lesson was recorded by ' + who + (by ? ' ' + by : '') + '. Only administration can change it.',
+                     'هذه الحصة سجّلها ' + who + (by ? ' ' + by : '') + '. الإدارة وحدها تعدّلها.');
+        }
+        var STATUS_WORDS = { done: ['Attended', 'تمت'], absent: ['Absent', 'غياب'], apologized: ['Apology', 'اعتذار'] };
+        function onlyAdminClearsText() {
+            return L('Only administration can set a lesson back to still scheduled.',
+                     'الإدارة وحدها تعيد الحصة إلى «لسه متجدولة».');
+        }
+
         function sessionRows(list) {
             if (!list.length) return '<div class="sess-none">' + L('No sessions in that range.', 'لا توجد حصص في هذه الفترة.') + '</div>';
             /* the names go on each session only when they would not all be the same one */
@@ -922,6 +954,46 @@
             list.forEach(function (x) { pairs[x.student + '\u0000' + x.teacher] = 1; });
             var showWho = Object.keys(pairs).length > 1 || !chosen('q-student').length;
             return list.map(function (x) {
+                var locked = lessonLocked(x);
+                var lock = locked ? ' locked' : '';
+                if (sessionEdit === x.lesson_id) {
+                    return '<div class="sess-one">'
+                        + '<div class="sess-text">'
+                        + (showWho ? '<div class="sess-who">' + esc(x.student) + ' · ' + esc(x.teacher) + '</div>' : '')
+                        + '</div>'
+                        + '<div class="sess-edit">'
+                        + '<input type="date" id="s-date" value="' + esc(x.date) + '">'
+                        + '<input type="time" id="s-time" step="300" value="' + esc(x.time) + '">'
+                        + '<select id="s-length">' + [30, 45, 60, 90].map(function (n) {
+                            return '<option value="' + n + '"' + (Number(x.length) === n ? ' selected' : '') + '>' + n + ' ' + esc(L('min', 'دقيقة')) + '</option>';
+                        }).join('') + '</select>'
+                        + '<select id="s-status">'
+                        + '<option value=""' + (!x.status ? ' selected' : '') + '>' + esc(L('Still scheduled', 'لسه متجدولة')) + '</option>'
+                        + ['done', 'absent', 'apologized'].map(function (k) {
+                            return '<option value="' + k + '"' + (x.status === k ? ' selected' : '') + '>' + esc(L(STATUS_WORDS[k][0], STATUS_WORDS[k][1])) + '</option>';
+                        }).join('')
+                        + '</select>'
+                        + '<button type="button" class="mini gold" data-ssave="' + esc(x.lesson_id) + '">' + esc(L('Save', 'حفظ')) + '</button>'
+                        + '<button type="button" class="mini" data-scancel="1">' + esc(L('Cancel', 'إلغاء')) + '</button>'
+                        + '</div></div>';
+                }
+                /* supervision reads the sessions and changes nothing, so it gets no buttons */
+                if (iAm() === 'supervision') {
+                    return '<div class="sess-one">'
+                        + '<div class="sess-text">'
+                        + (showWho ? '<div class="sess-who">' + esc(x.student) + ' · ' + esc(x.teacher) + '</div>' : '')
+                        + '<div class="kv"><span class="k">' + esc(L('Date', 'التاريخ')) + '</span><span class="v">' + esc(dayNameOf(x.date)) + ' ' + ltr(x.date) + '</span></div>'
+                        + '<div class="kv"><span class="k">' + esc(L('Time', 'الوقت')) + '</span><span class="v">' + ltr(x.time) + ' · ' + esc(String(x.length)) + ' ' + esc(L('min', 'دقيقة')) + '</span></div>'
+                        + '</div>'
+                        + statusCell(x.status)
+                        + '</div>';
+                }
+                var acts = ['done', 'absent', 'apologized'].map(function (k) {
+                    return '<button type="button" class="mini' + (x.status === k ? ' on' : '') + lock + '" data-smark="' + esc(x.lesson_id) + '" data-st="' + k + '">'
+                        + esc(L(STATUS_WORDS[k][0], STATUS_WORDS[k][1])) + '</button>';
+                }).join('');
+                acts += '<button type="button" class="mini' + lock + '" data-sedit="' + esc(x.lesson_id) + '">' + esc(L('Edit', 'تعديل')) + '</button>';
+                acts += '<button type="button" class="mini' + lock + '" data-sdel="' + esc(x.lesson_id) + '">' + esc(L('Delete', 'حذف')) + '</button>';
                 return '<div class="sess-one">'
                     + '<div class="sess-text">'
                     + (showWho ? '<div class="sess-who">' + esc(x.student) + ' · ' + esc(x.teacher) + '</div>' : '')
@@ -929,6 +1001,7 @@
                     + '<div class="kv"><span class="k">' + esc(L('Time', 'الوقت')) + '</span><span class="v">' + ltr(x.time) + ' · ' + esc(String(x.length)) + ' ' + esc(L('min', 'دقيقة')) + '</span></div>'
                     + '</div>'
                     + statusCell(x.status)
+                    + '<div class="sess-acts">' + acts + '</div>'
                     + '</div>';
             }).join('');
         }
@@ -1021,6 +1094,83 @@
                         .then(function () { b.disabled = false; });
                 });
             });
+            /* ---- the five things she can do with a session ---- */
+            [].forEach.call(box.querySelectorAll('[data-smark]'), function (b) {
+                b.addEventListener('click', function () {
+                    var id = b.getAttribute('data-smark');
+                    var st = b.getAttribute('data-st');
+                    var x = lessons.filter(function (y) { return y.lesson_id === id; })[0];
+                    if (!x) return;
+                    /* tapping the status already set takes it back to still scheduled */
+                    var send = (x.status === st) ? '' : st;
+                    b.disabled = true;
+                    post({ action: 'lessonMark', lesson_id: id, status: send })
+                        .then(function (j) {
+                            if (j && j.error === 'locked') { setMsg(lockedText(j), false); b.disabled = false; return; }
+                            if (j && j.error === 'only-admin-clears') { setMsg(onlyAdminClearsText(), false); b.disabled = false; return; }
+                            if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                            setMsg(send ? L('Saved.', 'تم الحفظ.') : L('Back to still scheduled.', 'رجعت إلى «لسه متجدولة».'), true);
+                            return loadLessons(true);
+                        })
+                        .catch(function (e) { setMsg(errText(e && e.message), false); b.disabled = false; });
+                });
+            });
+            [].forEach.call(box.querySelectorAll('[data-sedit]'), function (b) {
+                b.addEventListener('click', function () {
+                    sessionEdit = b.getAttribute('data-sedit');
+                    render();
+                });
+            });
+            [].forEach.call(box.querySelectorAll('[data-scancel]'), function (b) {
+                b.addEventListener('click', function () { sessionEdit = null; render(); });
+            });
+            [].forEach.call(box.querySelectorAll('[data-ssave]'), function (b) {
+                b.addEventListener('click', function () {
+                    var id = b.getAttribute('data-ssave');
+                    var x = lessons.filter(function (y) { return y.lesson_id === id; })[0];
+                    if (!x) return;
+                    var st = document.getElementById('s-status').value;
+                    var body = { action: 'lessonEdit', lesson_id: id,
+                                 date: document.getElementById('s-date').value,
+                                 time: document.getElementById('s-time').value,
+                                 length: Number(document.getElementById('s-length').value) };
+                    /* the status is only sent when she actually changed it, so an untouched
+                       "still scheduled" never reads as a request to clear */
+                    if (st !== (x.status || '')) {
+                        if (st === '') body.clear = true; else body.status = st;
+                    }
+                    b.disabled = true;
+                    post(body)
+                        .then(function (j) {
+                            if (j && j.error === 'locked') { setMsg(lockedText(j), false); b.disabled = false; return; }
+                            if (j && j.error === 'only-admin-clears') { setMsg(onlyAdminClearsText(), false); b.disabled = false; return; }
+                            if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                            sessionEdit = null;
+                            setMsg(L('Saved.', 'تم الحفظ.'), true);
+                            return loadLessons(true);
+                        })
+                        .catch(function (e) { setMsg(errText(e && e.message), false); b.disabled = false; });
+                });
+            });
+            [].forEach.call(box.querySelectorAll('[data-sdel]'), function (b) {
+                b.addEventListener('click', function () {
+                    var id = b.getAttribute('data-sdel');
+                    var x = lessons.filter(function (y) { return y.lesson_id === id; })[0];
+                    if (!x) return;
+                    if (sDelArmed !== id) { armSessionDelete(id, b, x); return; }
+                    disarmSessionDelete();
+                    b.disabled = true;
+                    post({ action: 'lessonDelete', lesson_id: id })
+                        .then(function (j) {
+                            if (j && j.error === 'locked') { setMsg(lockedText(j), false); b.disabled = false; return; }
+                            if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                            setMsg(L('Lesson deleted.', 'تم حذف الحصة.'), true);
+                            return loadLessons(true);
+                        })
+                        .catch(function (e) { setMsg(errText(e && e.message), false); b.disabled = false; });
+                });
+            });
+
             [].forEach.call(box.querySelectorAll('[data-delsched]'), function (b) {
                 b.addEventListener('click', function () { openDelete(b.getAttribute('data-delsched')); });
             });
@@ -1385,6 +1535,34 @@
         /* a lesson delete asks twice, inside the page: the second tap is the confirmation,
            and the armed button carries the lesson's own date and time */
         var lDelArmed = null, lDelTimer = null;
+        /* the same, for a session in the "Sessions in this period" block, and which row is
+           open for a correction */
+        var sDelArmed = null, sDelTimer = null;
+        var sessionEdit = null;
+        function disarmSessionDelete() {
+            if (sDelTimer) { clearTimeout(sDelTimer); sDelTimer = null; }
+            if (sDelArmed === null) return;
+            var old = document.querySelector('[data-sdel="' + sDelArmed + '"]');
+            if (old) { old.textContent = L('Delete', 'حذف'); old.className = 'mini'; }
+            sDelArmed = null;
+        }
+        function armSessionDelete(id, b, x) {
+            disarmSessionDelete();
+            sDelArmed = id;
+            b.textContent = L('Delete ' + shortDate(x.date) + ' ' + x.time + '? tap again',
+                              'احذف ' + shortDate(x.date) + ' ' + x.time + '؟ دوسي تاني');
+            b.className = 'mini del armed';
+            sDelTimer = setTimeout(disarmSessionDelete, 6000);
+        }
+        document.addEventListener('click', function (e) {
+            if (sDelArmed === null) return;
+            var t = e.target;
+            while (t && t !== document) {
+                if (t.getAttribute && t.getAttribute('data-sdel') === sDelArmed) return;
+                t = t.parentNode;
+            }
+            disarmSessionDelete();
+        }, true);
         function disarmLessonDelete() {
             if (lDelTimer) { clearTimeout(lDelTimer); lDelTimer = null; }
             if (lDelArmed === null) return;

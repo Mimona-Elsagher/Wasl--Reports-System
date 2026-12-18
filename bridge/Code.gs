@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 47;
+var VERSION = 48;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -1000,7 +1000,7 @@ function scheduleDeleteLessons(body) {
 var LESSON_TAB = 'Lessons';
 var LESSON_HEADERS = ['lesson_id', 'schedule_id', 'date', 'time', 'length', 'teacher', 'student',
                       'status', 'marked_at', 'marked_by', 'edited_at', 'edited_by', 'created_at', 'trial',
-                      'start_utc', 'tz'];
+                      'start_utc', 'tz', 'marked_role'];
 var LESSON_COLS = LESSON_HEADERS.length;
 var LESSON_STATUSES = ['done', 'apologized', 'absent'];
 
@@ -1054,6 +1054,12 @@ function lessonTab() {
     sh.getRange(1, LESSON_COLS - 1).setFontWeight('bold').setBackground('#f4ecdc');
     sh.setColumnWidth(LESSON_COLS - 1, 190);
   }
+  /* who recorded a status, by role: the first-recorder rule reads it. An older tab gets it once */
+  if (String(sh.getRange(1, LESSON_COLS).getValue() || '').trim() !== 'marked_role') {
+    sh.getRange(1, LESSON_COLS).setValue('marked_role');
+    sh.getRange(1, LESSON_COLS).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setColumnWidth(LESSON_COLS, 120);
+  }
   /* a lesson marked as a trial never counts for money; an older tab gets the column once */
   if (String(sh.getRange(1, LESSON_COLS - 2).getValue() || '').trim() !== 'trial') {
     sh.getRange(1, LESSON_COLS - 2).setValue('trial');
@@ -1089,7 +1095,8 @@ function readLessons() {
       created_at: String(v[i][12] || '').trim(),
       trial: String(v[i][13] || '').trim().toLowerCase() === 'yes',
       start_utc: String(v[i][14] || '').trim(),
-      tz: String(v[i][15] || '').trim()
+      tz: String(v[i][15] || '').trim(),
+      marked_role: String(v[i][16] || '').trim().toLowerCase()
     });
   }
   return out;
@@ -1224,7 +1231,7 @@ function makeLessonsBetween_(sch, fromKey, toKey) {
   var rows = [];
   for (var d = 0; d < dates.length; d++) {
     rows.push([lessonId(), sch.schedule_id, dates[d], sch.time, sch.length, sch.teacher, sch.student,
-               '', '', '', '', '', nowStamp(), '', startUtcOf(dates[d], sch.time, sch.tz), sch.tz || '']);
+               '', '', '', '', '', nowStamp(), '', startUtcOf(dates[d], sch.time, sch.tz), sch.tz || '', '']);
   }
   if (!rows.length) return 0;
   var sh = lessonTab();
@@ -1452,6 +1459,28 @@ function lessonList(body) {
   return { ok: true, version: VERSION, lessons: out };
 }
 
+/* ---------------- who may change a recorded status ----------------
+   Every status row keeps the role that set it. Whoever recorded it may change it, and
+   administration stands above everyone: a teacher may correct their own mark and nobody
+   else's, support may change what support recorded, and a status support or a teacher
+   recorded is administration's alone. A lesson with no status yet is open to all three. */
+
+function canSetStatus_(role, me, l) {
+  if (!l.status) return true;
+  if (role === 'admin') return true;
+  if (role === 'support') return String(l.marked_role || '') === 'support';
+  if (role === 'teacher') {
+    return String(l.marked_role || '') === 'teacher' && normText(l.teacher) === normText(me);
+  }
+  return false;
+}
+
+/* the refusal the page turns into a sentence: who recorded it, and that admin alone can change it */
+function lockedOut_(l) {
+  return { ok: false, error: 'locked', version: VERSION, lesson_id: l.lesson_id,
+           recorded_by: l.marked_by || '', recorded_role: String(l.marked_role || '') };
+}
+
 /* the teacher's tap is final. Administration may correct a recorded lesson. */
 /* A lesson on its own, outside any schedule: a single session, or a trial.
    A trial never counts for money, whatever its status or its report. */
@@ -1487,7 +1516,7 @@ function lessonAdd(body) {
     var id = lessonId();
     var zone = String(body.tz || '').trim() || Session.getScriptTimeZone();
     var row = [id, '', date, time, length, teacher, student, '', '', '', '', '', nowStamp(), trial ? 'yes' : '',
-               startUtcOf(date, time, zone), zone];
+               startUtcOf(date, time, zone), zone, ''];
     var last = sh.getLastRow();
     if (last < 2) sh.getRange(2, 1, 1, LESSON_COLS).setValues([row]);
     else sh.getRange(last + 1, 1, 1, LESSON_COLS).setValues([row]);
@@ -1841,10 +1870,12 @@ function earnings(body) {
 function lessonMark(body) {
   var id = String((body && body.lesson_id) || '').trim();
   var status = String((body && body.status) || '').trim().toLowerCase();
+  var clearing = (status === '' || status === 'clear');
   if (!id) throw new Error('missing lesson');
-  if (LESSON_STATUSES.indexOf(status) < 0) throw new Error('bad status');
+  if (!clearing && LESSON_STATUSES.indexOf(status) < 0) throw new Error('bad status');
   var role = String((body && body.__role) || '');
   var who = cleanName(body && body.__staff) || cleanName(body && body.name);
+  if (role !== 'admin' && role !== 'support' && role !== 'teacher') throw new Error('not-admin');
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -1853,16 +1884,25 @@ function lessonMark(body) {
     var target = null;
     for (var i = 0; i < lessons.length; i++) if (lessons[i].lesson_id === id) target = lessons[i];
     if (!target) throw new Error('lesson not found');
-    if (role === 'teacher') {
-      if (normText(target.teacher) !== normText(who)) throw new Error('not-your-lesson');
-      if (target.status) throw new Error('already-marked');
-    } else if (role !== 'admin') {
-      throw new Error('not-admin');
+    /* a teacher marks only their own lesson */
+    if (role === 'teacher' && normText(target.teacher) !== normText(who)) throw new Error('not-your-lesson');
+    /* back to "still scheduled" is administration's: tapping the set status a second time */
+    if (clearing && role !== 'admin') {
+      return { ok: false, error: 'only-admin-clears', version: VERSION, lesson_id: id };
+    }
+    if (!clearing && !canSetStatus_(role, who, target)) return lockedOut_(target);
+    if (clearing) {
+      sh.getRange(target.row, 8).setValue('');
+      sh.getRange(target.row, 9).setValue('');
+      sh.getRange(target.row, 10).setValue('');
+      sh.getRange(target.row, LESSON_COLS).setValue('');
+      return { ok: true, version: VERSION, lesson_id: id, status: '' };
     }
     sh.getRange(target.row, 8).setValue(status);
     sh.getRange(target.row, 9).setValue(nowStamp());
     sh.getRange(target.row, 10).setValue(who);
-    return { ok: true, version: VERSION, lesson_id: id, status: status };
+    sh.getRange(target.row, LESSON_COLS).setValue(role);
+    return { ok: true, version: VERSION, lesson_id: id, status: status, recorded_role: role };
   } finally {
     lock.releaseLock();
   }
@@ -1870,7 +1910,10 @@ function lessonMark(body) {
 
 /* administration only: correcting a lesson that is already recorded */
 function lessonEdit(body) {
-  checkAdmin(body);
+  /* administration and support correct a lesson; a teacher does not */
+  var editRole = String((body && body.__role) || '');
+  var editWho = cleanName(body && body.__staff);
+  if (editRole !== 'admin' && editRole !== 'support') throw new Error('not-admin');
   var id = String((body && body.lesson_id) || '').trim();
   if (!id) throw new Error('missing lesson');
   var lock = LockService.getScriptLock();
@@ -1881,13 +1924,20 @@ function lessonEdit(body) {
     var target = null;
     for (var i = 0; i < lessons.length; i++) if (lessons[i].lesson_id === id) target = lessons[i];
     if (!target) throw new Error('lesson not found');
+    /* what someone else recorded is administration's to change, not support's */
+    if (!canSetStatus_(editRole, editWho, target)) return lockedOut_(target);
     var date = body.date ? normDate(body.date) : target.date;
     var time = body.time ? cleanTime(body.time) : target.time;
     var length = body.length ? Number(body.length) : target.length;
     var teacher = body.teacher ? cleanName(body.teacher) : target.teacher;
     var student = body.student ? cleanName(body.student) : target.student;
-    var status = body.status === undefined || body.status === null || body.status === ''
-      ? target.status : String(body.status).trim().toLowerCase();
+    var clearWanted = body.clear === true || (body.status !== undefined && body.status !== null && String(body.status) === '');
+    if (clearWanted && editRole !== 'admin') {
+      return { ok: false, error: 'only-admin-clears', version: VERSION, lesson_id: id };
+    }
+    var status = clearWanted ? ''
+      : (body.status === undefined || body.status === null ? target.status : String(body.status).trim().toLowerCase());
+    if (status !== target.status && !canSetStatus_(editRole, editWho, target)) return lockedOut_(target);
     var trial = body.trial === undefined || body.trial === null || body.trial === ''
       ? target.trial : !!body.trial;
     if (status && LESSON_STATUSES.indexOf(status) < 0) throw new Error('bad status');
@@ -1903,10 +1953,15 @@ function lessonEdit(body) {
     var zone = target.tz || String(body.tz || '').trim() || Session.getScriptTimeZone();
     sh.getRange(target.row, LESSON_COLS - 1).setValue(startUtcOf(date, time, zone));
     sh.getRange(target.row, 8).setValue(status);
-    sh.getRange(target.row, LESSON_COLS).setValue(trial ? 'yes' : '');
+    sh.getRange(target.row, LESSON_COLS - 1).setValue(trial ? 'yes' : '');
     if (status && status !== target.status) {
       sh.getRange(target.row, 9).setValue(nowStamp());
       sh.getRange(target.row, 10).setValue(cleanName(body.__staff) || cleanName(body.actor));
+      sh.getRange(target.row, LESSON_COLS).setValue(editRole);
+    } else if (!status && target.status) {
+      sh.getRange(target.row, 9).setValue('');
+      sh.getRange(target.row, 10).setValue('');
+      sh.getRange(target.row, LESSON_COLS).setValue('');
     }
     sh.getRange(target.row, 11).setValue(nowStamp());
     sh.getRange(target.row, 12).setValue(cleanName(body.__staff) || cleanName(body.actor));
@@ -1919,7 +1974,9 @@ function lessonEdit(body) {
 /* the lessons a teacher still has to mark, and the money they add up to */
 /* administration removes a lesson that should not be there at all */
 function lessonDelete(body) {
-  checkAdmin(body);
+  var delRole = String((body && body.__role) || '');
+  var delWho = cleanName(body && body.__staff);
+  if (delRole !== 'admin' && delRole !== 'support') throw new Error('not-admin');
   var id = String((body && body.lesson_id) || '').trim();
   if (!id) throw new Error('missing lesson');
   var lock = LockService.getScriptLock();
@@ -1930,6 +1987,8 @@ function lessonDelete(body) {
     var target = null;
     for (var i = 0; i < lessons.length; i++) if (lessons[i].lesson_id === id) target = lessons[i];
     if (!target) throw new Error('lesson not found');
+    /* a lesson someone else recorded is administration's to remove */
+    if (!canSetStatus_(delRole, delWho, target)) return lockedOut_(target);
     sh.deleteRow(target.row);
     return { ok: true, version: VERSION, lesson_id: id };
   } finally {
