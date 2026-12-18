@@ -57,9 +57,24 @@ function boot(sheets) {
       const p = new Intl.DateTimeFormat('en-CA', { timeZone: tz || 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).formatToParts(d)
         .reduce((o, x) => (o[x.type] = x.value, o), {});
       const day = p.year + '-' + p.month + '-' + p.day;
+      if (String(fmt).indexOf("'T'") >= 0) return day + 'T' + p.hour + ':' + p.minute + ':' + p.second + 'Z';
       if (String(fmt).indexOf('HH') >= 0) return day + ' ' + p.hour + ':' + p.minute + ':' + p.second;
       return day;
+    },
+    parseDate: (str, tz, fmt) => {
+      const m = String(str).match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/);
+      if (!m) return new Date(NaN);
+      const want = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+      let guess = want;
+      for (let i = 0; i < 3; i++) {
+        const p = new Intl.DateTimeFormat('en-CA', { timeZone: tz || 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+          .formatToParts(new Date(guess)).reduce((o, x) => (o[x.type] = x.value, o), {});
+        const seen = Date.UTC(+p.year, +p.month - 1, +p.day, Number(p.hour) % 24, +p.minute);
+        guess += want - seen;
+      }
+      return new Date(guess);
     } },
+    /* the wall clock in a zone is what the bridge hands parseDate; give it back as the instant */
     Session: { getScriptTimeZone: () => 'Africa/Cairo' },
     CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; }, deleteProperty: k => { delete props[k]; } }) },
@@ -184,6 +199,41 @@ const base = { student: 'Haroun Alqirsh', teacher: 'Menna Nour', days: '0,2', ti
 
   /* nothing leaks a password */
   ok('no password in the schedule payload', JSON.stringify(ctx.scheduleList(admin)).indexOf('adminpass1') < 0);
+}
+
+
+/* an edit of a schedule's time must land the new instant in start_utc, leave the zone where it
+   belongs, and never write anything into marked_role (a mark is a person's, never a zone) */
+{
+  const { ctx } = fixture();
+  const admin = { __role: 'admin' };
+  const plan = Object.assign({}, base, { days: '0', time: '09:00', length: 30, start_date: '2026-12-20', end_date: '2026-12-27' });
+  const made = ctx.scheduleSave(Object.assign({ __role: 'admin' }, plan));
+  const sid = made.schedule_id;
+  const ls = ctx.lessonTab();
+  function rowsFor(sid) {
+    const last = ls.getLastRow();
+    const vals = ls.getRange(1, 1, last, 17).getDisplayValues();
+    return { header: vals[0], rows: vals.slice(1).filter(r => r[1] === sid) };
+  }
+  const before = rowsFor(sid);
+  ok('the lessons tab header ends trial, start_utc, tz, marked_role',
+     before.header.slice(13).join('|') === 'trial|start_utc|tz|marked_role' && before.header.length === 17,
+     before.header.slice(13).join('|'));
+  ok('a new lesson row is made for the schedule', before.rows.length > 0, String(before.rows.length));
+  const b = before.rows[0];
+  const edit = ctx.scheduleSave(Object.assign({ __role: 'admin' }, plan, { schedule_id: sid, time: '11:00' }));
+  ok('the edit of the time went through', edit.ok === true && edit.updated === true, JSON.stringify(edit && edit.replaced));
+  const a = rowsFor(sid).rows[0];
+  ok('the lesson row took the new time', a[3] === '11:00', a[3]);
+  ok('start_utc holds the new instant', a[14] !== b[14] && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(a[14]), b[14] + ' -> ' + a[14]);
+  ok('start_utc reads back as the new local time', (function () {
+    const d = new Date(a[14]);
+    const t = new Intl.DateTimeFormat('en-GB', { timeZone: a[15] || 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: false }).format(d);
+    return t === '11:00';
+  })(), a[14] + ' in ' + a[15]);
+  ok('tz still holds the zone, not the instant', /Africa\//.test(a[15]) && a[15] === b[15], a[15]);
+  ok('marked_role stayed empty', a[16] === '', JSON.stringify(a[16]));
 }
 
 console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');
