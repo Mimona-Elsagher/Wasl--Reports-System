@@ -134,6 +134,14 @@ window.confirm = function () { window.__confirmed = (window.__confirmed || 0) + 
       out.schedLine = flat(document.getElementById('del-sched'));
       out.note = flat(document.getElementById('del-note'));
       out.countEmpty = flat(document.getElementById('d-count'));
+      /* which box sits under which label: in Arabic the first one is on the right */
+      var rect = function (id) { var r = document.getElementById(id).getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom) }; };
+      out.rects = {
+        fromLabel: rect('lbl-del-from'), from: rect('d-from'),
+        toLabel: rect('lbl-del-to'), to: rect('d-to'),
+        fromText: flat(document.getElementById('lbl-del-from')),
+        toText: flat(document.getElementById('lbl-del-to'))
+      };
       out.confirmOffWithNoDates = document.getElementById('d-confirm').disabled;
 
       var who = ${JSON.stringify(who)};
@@ -277,6 +285,20 @@ function ok(label, cond, extra) {
   ok('the delete icon comes after Stop in the row',
      arAdmin && arAdmin.acts[0] && arAdmin.acts[0].length === 3 && /^icon:/.test(arAdmin.acts[0][2]) && /^text:إيقاف/.test(arAdmin.acts[0][1]),
      JSON.stringify(arAdmin && arAdmin.acts[0]));
+
+  /* ---- which box is under which label ---- */
+  const rc = (arAdmin && arAdmin.rects) || {};
+  const under = (label, input) => !!label && !!input && Math.abs(label.l - input.l) < 6 && Math.abs(label.r - input.r) < 6
+    && label.b <= input.t + 2 && (input.t - label.b) < 30;
+  ok('Arabic: the box under من تاريخ is the from box', rc.fromText === 'من تاريخ' && under(rc.fromLabel, rc.from),
+     JSON.stringify(rc));
+  ok('Arabic: the box under إلى تاريخ is the to box', rc.toText === 'إلى تاريخ' && under(rc.toLabel, rc.to),
+     JSON.stringify(rc));
+  ok('Arabic: the from box is the one on the right, as Arabic reads', !!rc.from && !!rc.to && rc.from.l > rc.to.l,
+     JSON.stringify([rc.from, rc.to]));
+  ok('the bridge is given the earlier date as from and the later as to',
+     sentAdmin.length > 0 && sentAdmin[sentAdmin.length - 1].from === '2026-12-20' && sentAdmin[sentAdmin.length - 1].to === '2026-12-22',
+     JSON.stringify(sentAdmin[sentAdmin.length - 1]));
 
   /* ---- the panel ---- */
   ok('the icon opens a panel and hides the list', arAdmin && arAdmin.delCardShown === true && arAdmin.listHidden === true);
