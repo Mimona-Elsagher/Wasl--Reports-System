@@ -598,18 +598,20 @@ function fixture() {
   const t1 = ctx.lessonMark(Object.assign({}, T, { lesson_id: one.lesson_id, status: 'done' }));
   ok('a teacher records their own lesson, and the row keeps the role', t1.ok === true && t1.recorded_role === 'teacher');
   const t2 = ctx.lessonMark(Object.assign({}, T, { lesson_id: one.lesson_id, status: 'absent' }));
-  ok('a teacher can change the status they set', t2.ok === true && t2.status === 'absent', JSON.stringify(t2));
+  ok('a teacher cannot change a mark once it is set', t2.ok === false && t2.error === 'mark-final', JSON.stringify(t2));
+  const t2b = ctx.lessonMark(Object.assign({}, T, { lesson_id: one.lesson_id, status: '' }));
+  ok('and cannot take the choice back', t2b.ok === false && t2b.error === 'mark-final', JSON.stringify(t2b));
   ok('a teacher cannot change a status support recorded',
     (function () {
       ctx.lessonMark(Object.assign({}, S, { lesson_id: two.lesson_id, status: 'done' }));
       const r = ctx.lessonMark(Object.assign({}, T, { lesson_id: two.lesson_id, status: 'absent' }));
-      return r.ok === false && r.error === 'locked' && r.recorded_role === 'support';
+      return r.ok === false && r.error === 'mark-final' && r.recorded_role === 'support';
     })());
   ok('a teacher cannot change a status administration recorded',
     (function () {
       ctx.lessonMark(Object.assign({}, A, { lesson_id: three.lesson_id, status: 'done' }));
       const r = ctx.lessonMark(Object.assign({}, T, { lesson_id: three.lesson_id, status: 'absent' }));
-      return r.ok === false && r.error === 'locked' && r.recorded_role === 'admin';
+      return r.ok === false && r.error === 'mark-final' && r.recorded_role === 'admin';
     })());
   ok('support records a lesson nobody recorded yet, and changes it again',
     (function () {
@@ -635,7 +637,7 @@ function fixture() {
       const support = ctx.lessonMark(Object.assign({}, S, { lesson_id: four.lesson_id, status: '' }));
       const admin = ctx.lessonMark(Object.assign({}, A, { lesson_id: four.lesson_id, status: '' }));
       const back = ctx.lessonList(A).lessons.filter(l => l.lesson_id === four.lesson_id)[0];
-      return teacher.error === 'only-admin-clears' && support.error === 'only-admin-clears'
+      return teacher.error === 'mark-final' && support.error === 'only-admin-clears'
         && admin.ok === true && admin.status === '' && back.status === '' && back.marked_by === '' && back.marked_role === '';
     })());
   ok('support cannot delete a lesson the teacher recorded',

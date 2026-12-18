@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 48;
+var VERSION = 49;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -1469,9 +1469,8 @@ function canSetStatus_(role, me, l) {
   if (!l.status) return true;
   if (role === 'admin') return true;
   if (role === 'support') return String(l.marked_role || '') === 'support';
-  if (role === 'teacher') {
-    return String(l.marked_role || '') === 'teacher' && normText(l.teacher) === normText(me);
-  }
+  /* a teacher's mark is final: once chosen, done or absent or apology, it stands, and only
+     administration can change or undo it */
   return false;
 }
 
@@ -1884,8 +1883,12 @@ function lessonMark(body) {
     var target = null;
     for (var i = 0; i < lessons.length; i++) if (lessons[i].lesson_id === id) target = lessons[i];
     if (!target) throw new Error('lesson not found');
-    /* a teacher marks only their own lesson */
+    /* a teacher marks only their own lesson, and only once */
     if (role === 'teacher' && normText(target.teacher) !== normText(who)) throw new Error('not-your-lesson');
+    if (role === 'teacher' && target.status) {
+      return { ok: false, error: 'mark-final', version: VERSION, lesson_id: id,
+               recorded_by: target.marked_by || '', recorded_role: String(target.marked_role || '') };
+    }
     /* back to "still scheduled" is administration's: tapping the set status a second time */
     if (clearing && role !== 'admin') {
       return { ok: false, error: 'only-admin-clears', version: VERSION, lesson_id: id };

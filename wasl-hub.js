@@ -262,15 +262,26 @@
                 card.appendChild(st);
             }
 
-            if (role.role === 'teacher' && !les.status) {
+            if (role.role === 'teacher') {
                 var acts = document.createElement('div');
                 acts.className = 'lesson-acts';
+                var settled = !!les.status;
                 [['done', L('Done', 'تم')], ['apologized', L('Apologized', 'اعتذر')], ['absent', L('Absent', 'غياب')]].forEach(function (pair) {
                     var b = document.createElement('button');
                     b.type = 'button';
                     b.className = pair[0];
                     b.textContent = pair[1];
-                    b.addEventListener('click', function () { mark(les, pair[0]); });
+                    if (settled) {
+                        /* the mark is final: the buttons stay on screen and say why they do nothing */
+                        b.style.opacity = '.45';
+                        b.style.borderStyle = 'dashed';
+                        b.addEventListener('click', function () {
+                            hubMsg(L('This mark is recorded and cannot be changed. Only administration can change it.',
+                                     'تم تسجيل هذه الحصة ولا يمكن تغييرها. الإدارة وحدها تعدّلها.'));
+                        });
+                    } else {
+                        b.addEventListener('click', function () { mark(les, pair[0]); });
+                    }
                     acts.appendChild(b);
                 });
                 card.appendChild(acts);

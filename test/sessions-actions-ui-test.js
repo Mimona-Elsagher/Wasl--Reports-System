@@ -58,6 +58,9 @@ const server = http.createServer((req, res) => {
       if (body.action === 'lessonMark') {
         const l = byId(body.lesson_id);
         if (!l) return send({ ok: false, error: 'lesson not found', version: 48 });
+        if (currentRole === 'teacher' && l.status) {
+          return send({ ok: false, error: 'mark-final', version: 49, lesson_id: l.lesson_id, recorded_by: l.marked_by || '', recorded_role: l.marked_role || '' });
+        }
         const clearing = body.status === '' || body.status === 'clear';
         if (clearing && currentRole !== 'admin') return send({ ok: false, error: 'only-admin-clears', version: 48 });
         if (!clearing && !canSet(currentRole, me, l)) return send(locked(l));
@@ -188,6 +191,20 @@ window.alert = function () { window.__dlg++; };
         out.afterDelete = msgNow();
         out.countAfter = flat(document.querySelector('.sessions-block .block-head'));
         out.leftIds = [].slice.call(document.querySelectorAll('#list [data-sedit]')).map(function (b) { return b.getAttribute('data-sedit'); });
+      } else if (FLOW === 'teacher') {
+        /* the unrecorded lesson is open, the recorded one is not, and it says why */
+        mark('L1', 'absent');
+        await until(function () { return msgNow().length > 3; });
+        out.teacherOwnMark = msgNow();
+        await wait(700);
+        mark('L2', 'done');
+        await until(function () { return /مسجّلة|recorded/.test(msgNow()); });
+        out.teacherFinal = msgNow();
+        out.teacherButtons = [].slice.call(document.querySelectorAll('#list .sess-one')).map(function (r) {
+          return [].slice.call(r.querySelectorAll('.sess-acts .mini')).map(function (b) {
+            return flat(b) + (b.className.indexOf('locked') > -1 ? '!' : '');
+          }).join('|');
+        });
       } else {
         /* support: the unrecorded lesson is open to them */
         mark('L1', 'done');
@@ -261,6 +278,10 @@ function ok(label, cond, extra) {
   const sentSupport = posted.filter(p => /^lesson(Mark|Edit|Delete)$/.test(p.action || ''));
   console.log('support: ' + JSON.stringify(support));
 
+  LESSONS = seed(); posted = []; currentRole = 'teacher';
+  const teacher = await render('/schedules.html?lang=ar&flow=teacher', '/downloads/wasl-sessions-teacher-ar.png');
+  console.log('teacher: ' + JSON.stringify(teacher));
+
   /* ---- the row itself ---- */
   ok('each session carries five actions and its state',
      admin && admin.buttons.length === 3 && admin.buttons.every(b => b.length === 5)
@@ -318,8 +339,13 @@ function ok(label, cond, extra) {
      support && support.buttons[1].join('|'));
   ok('support sees no browser dialog either', support && support.dialogs === 0, support && support.dialogs);
 
-  ok('no page errors', !(admin && admin.error) && !(support && support.error),
-     JSON.stringify([admin && admin.error, support && support.error]));
+  /* ---- a teacher never reaches this page: it is staff-only, and the teacher's
+     final-mark rule lives on the hub, where they mark from ---- */
+  ok('a teacher is sent away from the schedules page to the hub',
+     teacher && teacher.missing === true, JSON.stringify(teacher));
+
+  ok('no page errors', !(admin && admin.error) && !(support && support.error) && !(teacher && teacher.error),
+     JSON.stringify([admin && admin.error, support && support.error, teacher && teacher.error]));
 
   console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');
   server.close();

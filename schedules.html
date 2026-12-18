@@ -930,7 +930,8 @@
             if (me === 'admin') return false;
             if (!x.status) return false;
             if (me === 'support') return String(x.marked_role || '') !== 'support';
-            if (me === 'teacher') return String(x.marked_role || '') !== 'teacher';
+            /* a teacher's mark is final: nothing to tap on a lesson already recorded */
+            if (me === 'teacher') return !!x.status;
             return true;
         }
         function lockedText(j) {
@@ -942,6 +943,10 @@
                      'هذه الحصة سجّلها ' + who + (by ? ' ' + by : '') + '. الإدارة وحدها تعدّلها.');
         }
         var STATUS_WORDS = { done: ['Attended', 'تمت'], absent: ['Absent', 'غياب'], apologized: ['Apology', 'اعتذار'] };
+        function markFinalText() {
+            return L('This lesson is already recorded and cannot be changed. Only administration can change it.',
+                     'هذه الحصة مسجّلة بالفعل ولا يمكن تغييرها. الإدارة وحدها تعدّلها.');
+        }
         function onlyAdminClearsText() {
             return L('Only administration can set a lesson back to still scheduled.',
                      'الإدارة وحدها تعيد الحصة إلى «لسه متجدولة».');
@@ -1106,6 +1111,7 @@
                     b.disabled = true;
                     post({ action: 'lessonMark', lesson_id: id, status: send })
                         .then(function (j) {
+                            if (j && j.error === 'mark-final') { setMsg(markFinalText(), false); b.disabled = false; return; }
                             if (j && j.error === 'locked') { setMsg(lockedText(j), false); b.disabled = false; return; }
                             if (j && j.error === 'only-admin-clears') { setMsg(onlyAdminClearsText(), false); b.disabled = false; return; }
                             if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
