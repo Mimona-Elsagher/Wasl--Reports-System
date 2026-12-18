@@ -145,6 +145,22 @@ window.confirm = function () { window.__confirmed = (window.__confirmed || 0) + 
         await until(function () { return !document.getElementById('d-confirm').disabled; });
         out.count = flat(document.getElementById('d-count'));
         out.confirmOn = !document.getElementById('d-confirm').disabled;
+        out.buttonReady = flat(document.getElementById('d-confirm'));
+        /* the first tap only arms the button: nothing may be deleted yet */
+        document.getElementById('d-confirm').click();
+        await wait(500);
+        out.armedText = flat(document.getElementById('d-confirm'));
+        out.armedClass = document.getElementById('d-confirm').className;
+        out.stillOpen = document.getElementById('del-card').style.display !== 'none';
+        out.noDialog = (window.__confirmed || 0) === 0;
+        /* it puts itself back when she does nothing */
+        await wait(7500);
+        out.revertedText = flat(document.getElementById('d-confirm'));
+        out.revertedClass = document.getElementById('d-confirm').className;
+        /* arm again, then the second tap is the confirmation */
+        document.getElementById('d-confirm').click();
+        await wait(500);
+        out.armedAgain = flat(document.getElementById('d-confirm'));
         document.getElementById('d-confirm').click();
         await until(function () { return (document.getElementById('msg').textContent || '').indexOf('emoved') > -1 || (document.getElementById('msg').textContent || '').indexOf('حُذفت') > -1; });
         out.msg = flat(document.getElementById('msg'));
@@ -163,6 +179,14 @@ window.confirm = function () { window.__confirmed = (window.__confirmed || 0) + 
         set('d-from', '2026-12-20'); set('d-to', '2026-12-22');
         await until(function () { return !document.getElementById('d-confirm').disabled; });
         out.count = flat(document.getElementById('d-count'));
+        /* one lesson on its own: the armed button says so in the singular */
+        set('d-from', '2026-12-27'); set('d-to', '2026-12-27');
+        await until(function () { return !document.getElementById('d-confirm').disabled; });
+        out.oneCount = flat(document.getElementById('d-count'));
+        document.getElementById('d-confirm').click();
+        await wait(500);
+        out.oneArmed = flat(document.getElementById('d-confirm'));
+        out.oneClass = document.getElementById('d-confirm').className;
       }
       out.scrollWidth = document.documentElement.scrollWidth;
       out.clientWidth = document.documentElement.clientWidth;
@@ -255,7 +279,15 @@ function ok(label, cond, extra) {
      && sentAdmin[sentAdmin.length - 1].from === '2026-12-20'
      && sentAdmin[sentAdmin.length - 1].to === '2026-12-22',
      JSON.stringify(sentAdmin));
-  ok('the confirmation dialog was shown once', arAdmin && arAdmin.confirmed === 1, String(arAdmin && arAdmin.confirmed));
+  ok('the first tap only arms the button, it deletes nothing',
+     arAdmin && arAdmin.armedText === 'احذف ٣ حصص؟ دوسي تاني' && /armed/.test(arAdmin.armedClass || '')
+     && arAdmin.stillOpen === true, JSON.stringify([arAdmin && arAdmin.armedText, arAdmin && arAdmin.armedClass]));
+  ok('the confirmation is inside the page, no browser dialog',
+     arAdmin && arAdmin.noDialog === true && (arAdmin.confirmed || 0) === 0, JSON.stringify([arAdmin && arAdmin.noDialog, arAdmin && arAdmin.confirmed]));
+  ok('the armed button puts itself back after a few seconds',
+     arAdmin && arAdmin.revertedText === 'احذف الحصص' && !/armed/.test(arAdmin.revertedClass || ''),
+     JSON.stringify([arAdmin && arAdmin.revertedText, arAdmin && arAdmin.revertedClass]));
+  ok('the second tap is the confirmation', arAdmin && arAdmin.armedAgain === 'احذف ٣ حصص؟ دوسي تاني', arAdmin && arAdmin.armedAgain);
   ok('the message says how many went', arAdmin && arAdmin.msg === 'حُذفت ٣ حصص.', arAdmin && arAdmin.msg);
   ok('the page comes back to the list, three sessions lighter', arAdmin && arAdmin.backOnList === true && arAdmin.afterSessions === 3,
      JSON.stringify(arAdmin && [arAdmin.backOnList, arAdmin.afterSessions]));
@@ -263,6 +295,7 @@ function ok(label, cond, extra) {
   /* ---- English ---- */
   ok('English reads Delete lessons in a range', enAdmin && enAdmin.title === 'Delete lessons in a range', enAdmin && enAdmin.title);
   ok('English counts the same three lessons', enAdmin && enAdmin.count === '3 lessons will be removed. One of them is already marked.', enAdmin && enAdmin.count);
+  ok('English arms the button with the same words', enAdmin && enAdmin.armedText === 'Delete 3 lessons? tap again', enAdmin && enAdmin.armedText);
   ok('English confirms and reports', enAdmin && enAdmin.msg === 'Removed 3 lessons.' && sentEn.filter(x => x.confirm === true).length === 1
      && sentEn[sentEn.length - 1].confirm === true,
      JSON.stringify([enAdmin && enAdmin.msg, sentEn.length]));
@@ -273,8 +306,12 @@ function ok(label, cond, extra) {
      arSupport && /اختر تاريخ بداية من اليوم/.test(arSupport.pastCount) && arSupport.pastConfirmOff === true && arSupport.pastCountIsError === true,
      JSON.stringify(arSupport && [arSupport.pastCount, arSupport.pastConfirmOff]));
   ok('support is not refused a future range', arSupport && arSupport.count === 'ستُحذف ٣ حصص. منها واحدة محدّدة بالفعل.', arSupport && arSupport.count);
-  ok('support never sent the bridge a past range, and asked only about the future one',
-     sentSupport.length === 2 && sentSupport.every(x => x.from === '2026-12-20' && x.confirm === undefined),
+  ok('one lesson reads in the singular, in the count and in the armed button',
+     arSupport && arSupport.oneCount === 'ستُحذف حصة واحدة.' && arSupport.oneArmed === 'احذف حصة واحدة؟ دوسي تاني'
+     && /armed/.test(arSupport.oneClass || ''),
+     JSON.stringify([arSupport && arSupport.oneCount, arSupport && arSupport.oneArmed]));
+  ok('support never sent the bridge a past range, and only ever asked, never deleted',
+     sentSupport.length === 4 && sentSupport.every(x => x.from >= '2026-12-20' && x.confirm === undefined),
      JSON.stringify(sentSupport));
 
   ok('the panel reads in English too', enSupport && enSupport.title === 'Delete lessons in a range'

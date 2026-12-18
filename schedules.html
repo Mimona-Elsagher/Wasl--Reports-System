@@ -138,6 +138,12 @@
             border-color: #a83228;
             background: linear-gradient(135deg, #c85a4a 0%, #a83228 100%);
         }
+        /* the second tap: the button itself says what is about to happen */
+        .btn.danger.armed {
+            background: linear-gradient(135deg, #a83228 0%, #7d2018 100%);
+            box-shadow: 0 0 0 3px rgba(168, 50, 40, .22);
+            line-height: 1.25;
+        }
         .del-sched { font-size: 12.5px; color: #8a7a5c; font-weight: 700; margin: 0 0 10px; overflow-wrap: anywhere; }
         .del-note { font-size: 11.5px; color: #a08a5f; font-weight: 700; margin: 0 0 10px; }
         .empty { font-size: 13px; color: var(--dark-gold); text-align: center; padding: 14px 4px; }
@@ -988,6 +994,11 @@
            the bridge, and the bridge refuses a past range on its own as well. */
         var delSched = null;
         var delBusy = false;
+        /* the confirmation is a second tap on the same button, inside the page: a phone's own
+           dialog can be swallowed by a home-screen app, and then a delete runs with nothing shown */
+        var delArmed = false;
+        var delArmTimer = null;
+        var DEL_ARM_MS = 6000;
 
         function todayKeyNow() { return dayKey(new Date()); }
 
@@ -1003,7 +1014,7 @@
             document.getElementById('del-title').textContent = L('Delete lessons in a range', 'حذف حصص في فترة');
             document.getElementById('lbl-del-from').textContent = L('From date', 'من تاريخ');
             document.getElementById('lbl-del-to').textContent = L('To date', 'إلى تاريخ');
-            document.getElementById('d-confirm').textContent = L('Delete lessons', 'احذف الحصص');
+            paintDeleteButton();
             document.getElementById('d-cancel').textContent = L('Cancel', 'إلغاء');
             document.getElementById('del-note').textContent = (role && role.role === 'support')
                 ? L('Support can delete a range that starts today or later.', 'الدعم الفني يحذف فترة تبدأ اليوم أو بعده فقط.')
@@ -1020,6 +1031,7 @@
             if (!s) return;
             delSched = s;
             setMsg('');
+            disarmDelete();
             document.getElementById('d-from').value = '';
             document.getElementById('d-to').value = '';
             go('del');
@@ -1035,12 +1047,33 @@
             return { from: from, to: to };
         }
 
+        /* the delete button, in its two states: ready, and the armed one that asks for a second tap */
+        function paintDeleteButton() {
+            var btn = document.getElementById('d-confirm');
+            var n = Number(btn.getAttribute('data-count') || 0);
+            if (btn.classList) btn.classList.toggle('armed', delArmed);
+            if (!delArmed) {
+                btn.textContent = L('Delete lessons', 'احذف الحصص');
+                return;
+            }
+            btn.textContent = L(n === 1 ? 'Delete 1 lesson? tap again' : 'Delete ' + n + ' lessons? tap again',
+                                 n === 1 ? 'احذف حصة واحدة؟ دوسي تاني' : 'احذف ' + arLessons(n) + '؟ دوسي تاني');
+        }
+
+        function disarmDelete() {
+            delArmed = false;
+            if (delArmTimer) { clearTimeout(delArmTimer); delArmTimer = null; }
+            paintDeleteButton();
+        }
+
         /* how many lessons would go, asked of the bridge without deleting anything */
         function refreshDelCount() {
             var box = document.getElementById('d-count');
             var btn = document.getElementById('d-confirm');
             box.className = 'msg';
             if (!delSched) return;
+            disarmDelete();
+            btn.setAttribute('data-count', '0');
             var r = delRange();
             if (!r.from || !r.to) {
                 box.textContent = L('Pick both dates to see how many lessons go.', 'اختر التاريخين لترى كم حصة ستُحذف.');
@@ -1070,7 +1103,9 @@
                     if (j.marked) line += ' ' + L(j.marked === 1 ? 'One of them is already marked.' : j.marked + ' of them are already marked.',
                                                  j.marked === 1 ? 'منها واحدة محدّدة بالفعل.' : 'منها ' + num(j.marked) + ' محدّدة بالفعل.');
                     box.textContent = line;
+                    btn.setAttribute('data-count', String(n));
                     btn.disabled = false;
+                    paintDeleteButton();
                 })
                 .catch(function (e) {
                     box.className = 'msg err';
@@ -1079,14 +1114,21 @@
                 });
         }
 
-        function deleteLessonsNow() {
+        /* one tap arms the button, the next tap is the confirmation. Nothing is deleted before it. */
+        function deleteLessonsTap() {
             if (!delSched || delBusy) return;
             var btn = document.getElementById('d-confirm');
             var r = delRange();
-            if (!r.from || !r.to) return;
-            var q = L('Delete the lessons of ' + delSched.student + ' with ' + delSched.teacher + ' between ' + r.from + ' and ' + r.to + '? The schedule itself stays.',
-                'حذف حصص ' + delSched.student + ' مع ' + delSched.teacher + ' من ' + r.from + ' إلى ' + r.to + '؟ الجدول نفسه يبقى.');
-            if (!window.confirm(q)) return;
+            if (!r.from || !r.to || btn.disabled) return;
+            if (!delArmed) {
+                delArmed = true;
+                paintDeleteButton();
+                if (delArmTimer) clearTimeout(delArmTimer);
+                delArmTimer = setTimeout(function () { delArmTimer = null; disarmDelete(); }, DEL_ARM_MS);
+                return;
+            }
+            delArmed = false;
+            if (delArmTimer) { clearTimeout(delArmTimer); delArmTimer = null; }
             delBusy = true;
             btn.disabled = true;
             post({ action: 'scheduleDeleteLessons', schedule_id: delSched.schedule_id, from: r.from, to: r.to, confirm: true })
@@ -1101,7 +1143,12 @@
                     loadLessons(true);
                 })
                 .catch(function (e) { setMsg(errText(e && e.message), false); })
-                .then(function () { delBusy = false; btn.disabled = false; });
+                .then(function () {
+                    delBusy = false;
+                    btn.disabled = false;
+                    btn.setAttribute('data-count', '0');
+                    paintDeleteButton();
+                });
         }
 
         function startEdit(id) {
@@ -1349,9 +1396,20 @@
         ['d-from', 'd-to'].forEach(function (id) {
             document.getElementById(id).addEventListener('change', function () { refreshDelCount(); });
         });
-        document.getElementById('d-confirm').addEventListener('click', deleteLessonsNow);
+        document.getElementById('d-confirm').addEventListener('click', deleteLessonsTap);
+        /* a tap anywhere else puts the button back: the second tap has to be on the button */
+        document.addEventListener('click', function (e) {
+            if (!delArmed) return;
+            var t = e.target;
+            while (t && t !== document) {
+                if (t.id === 'd-confirm') return;
+                t = t.parentNode;
+            }
+            disarmDelete();
+        }, true);
         document.getElementById('d-cancel').addEventListener('click', function () {
             setMsg('');
+            disarmDelete();
             delSched = null;
             go('list');
             render();
