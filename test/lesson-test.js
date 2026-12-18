@@ -250,13 +250,15 @@ function fixture() {
   const del = ctx.lessonDelete({ __role: 'admin', lesson_id: doomed });
   ok('administration deletes the lesson', del.ok && !ctx.lessonList({ __role: 'admin' }).lessons.some(l => l.lesson_id === doomed));
 
-  /* the size of a real load: 30 students, two lessons a week, eight weeks ahead */
+  /* the size of a real load: 30 students, two lessons a week, eight weeks ahead.
+     Each one gets its own teacher and hour, because two lessons in the same slot for one
+     teacher is exactly what the save now refuses. */
   const { ctx: ctx3 } = fixture();
   let total = 0;
   for (let i = 0; i < 30; i++) {
     const saved = ctx3.scheduleSave(Object.assign({ __role: 'admin' }, {
-      student: 'Student ' + i, teacher: 'Menna Nour', days: '0,3',
-      time: '16:00', length: 60, start_date: daysAgo(1), period: 'weekly'
+      student: 'Student ' + i, teacher: 'Teacher ' + (i % 6), days: '0,3',
+      time: ('0' + (8 + (i % 5))).slice(-2) + ':00', length: 60, start_date: daysAgo(1), period: 'weekly'
     }));
     total += saved.created || 0;
   }

@@ -81,7 +81,7 @@
         }
         .btn.plain { background: #f7f2e8; color: var(--brown); border-color: #e2d6bd; }
         .btn:disabled { opacity: .6; }
-        .msg { font-size: 12.5px; margin: 0 0 10px; min-height: 16px; font-weight: 700; }
+        .msg { font-size: 12.5px; margin: 0 0 10px; min-height: 16px; font-weight: 700; white-space: pre-line; }
         .msg.err { color: #c0392b; }
         .msg.ok { color: #2f7a4d; }
         .sch { border-bottom: 1px solid #f0e7d6; padding: 10px 2px; }
@@ -596,6 +596,40 @@
             if (m === 'missing from date' || m === 'missing to date') return L('Pick both dates.', 'اختر التاريخين.');
             if (m === 'unknown action') return L('The sheet bridge needs the new version first.', 'يحتاج الربط إلى النسخة الجديدة أولًا.');
             return L('Could not save, try again.', 'تعذّر الحفظ، حاول مرة أخرى.');
+        }
+        /* a save that would double book a teacher or a student comes back as a clash: the
+           bridge names what it runs into, and this says it the way the page talks */
+        function dmy(k) {
+            var p = String(k || '').split('-');
+            return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : String(k || '');
+        }
+        function clashLine(c) {
+            var when = L('on ' + dmy(c.date) + ' from ' + c.from + ' to ' + c.to,
+                         'يوم ' + dmy(c.date) + ' من ' + c.from + ' لـ ' + c.to);
+            var period = (c.period_start && c.period_end)
+                ? L(', schedule ' + dmy(c.period_start) + ' to ' + dmy(c.period_end),
+                    '، جدول من ' + dmy(c.period_start) + ' لـ ' + dmy(c.period_end))
+                : '';
+            var who = c.kind === 'teacher'
+                ? L(c.teacher + ' already has another lesson ' + when + ' with ' + c.student,
+                    'فيه حصة تانية للمعلم ' + c.teacher + ' ' + when + ' مع الطالب ' + c.student)
+                : L(c.student + ' already has another lesson ' + when + ' with ' + c.teacher,
+                    'فيه حصة تانية للطالب ' + c.student + ' ' + when + ' مع المعلم ' + c.teacher);
+            return '• ' + who + period + '.';
+        }
+        function moreText(n) {
+            if (!n) return '';
+            if (n === 1) return L('And 1 more clash.', 'وفيه تعارض واحد تاني.');
+            if (n === 2) return L('And 2 more clashes.', 'وفيه تعارضين تانيين.');
+            if (n <= 10) return L('And ' + n + ' more clashes.', 'وفيه ' + n + ' تعارضات تانية.');
+            return L('And ' + n + ' more clashes.', 'وفيه ' + n + ' تعارض تاني.');
+        }
+        function conflictText(j) {
+            var lines = ((j && j.conflicts) || []).map(clashLine);
+            var more = moreText(Number(j && j.more) || 0);
+            var out = [L('Can\'t save:', 'مش هينفع نحفظ:')].concat(lines);
+            if (more) out.push(more);
+            return out.join('\n');
         }
         function post(body) {
             return fetch(CFG.SCRIPT_URL, {
@@ -1211,6 +1245,8 @@
             btn.disabled = true;
             post(body)
                 .then(function (j) {
+                    /* nothing was written: the teacher or the student is already busy in that window */
+                    if (j && j.error === 'conflict') { setMsg(conflictText(j), false); return; }
                     if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                     schedules = j.schedules || [];
                     clearForm();

@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 44;
+var VERSION = 45;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -832,30 +832,32 @@ function scheduleSave(body) {
       var target = null;
       for (var j = 0; j < rows.length; j++) if (rows[j].schedule_id === id) target = rows[j];
       if (!target) throw new Error('schedule not found');
-      sh.getRange(target.row, 2, 1, 7).setValues([[student, teacher, days, time, length, start, period]]);
-      sh.getRange(target.row, 12).setValue(nowStamp());
-      sh.getRange(target.row, SCHEDULE_COLS - 1).setValue(end);
-      sh.getRange(target.row, SCHEDULE_COLS).setValue(String(body.tz || '').trim() || target.tz || Session.getScriptTimeZone());
+      var zoneEdit = String(body.tz || '').trim() || target.tz || Session.getScriptTimeZone();
+      var editSch = { schedule_id: id, student: student, teacher: teacher, days: days, time: time,
+                      length: length, start_date: start, end_date: end, tz: zoneEdit };
       /* an edit touches only the dates that are not made yet: what already exists keeps its
          own row, so a lesson she deleted is not made again by the edit, and a range that now
          reaches further gets its new dates here */
-      var zoneEdit = String(body.tz || '').trim() || target.tz || Session.getScriptTimeZone();
+      var nextDate = dayAfter_(target.end_date) || dayAfter_(horizonOf_(id));
+      /* nothing at all is written until the dates this edit would make are known to be free */
+      if (target.state === 'active') {
+        var editClash = scheduleClashes_(editSch, lessonPlan_(editSch, nextDate, end, null), null);
+        if (editClash.length) return conflictOut_(editClash);
+      }
+      sh.getRange(target.row, 2, 1, 7).setValues([[student, teacher, days, time, length, start, period]]);
+      sh.getRange(target.row, 12).setValue(nowStamp());
+      sh.getRange(target.row, SCHEDULE_COLS - 1).setValue(end);
+      sh.getRange(target.row, SCHEDULE_COLS).setValue(zoneEdit);
       var made = 0;
       var touched = 0;
       if (target.state === 'active') {
-        /* new rows start after the end date this schedule had until now, never inside its own
-           span, so a date she deleted from it is not made again by the edit */
-        var nextDate = dayAfter_(target.end_date) || dayAfter_(horizonOf_(id));
         /* the rows that already exist take the new time, teacher and length where they stand */
         touched = updateFutureLessons_(id, {
           student: student, teacher: teacher, time: time, length: length, tz: zoneEdit
         }, todayKey());
         /* and only a range that reaches further makes new rows: a date she deleted has no row,
            so nothing is made for it here or anywhere else */
-        made = makeLessonsFor_({
-          schedule_id: id, student: student, teacher: teacher, days: days, time: time, length: length,
-          start_date: start, end_date: end, tz: zoneEdit
-        }, nextDate);
+        made = makeLessonsFor_(editSch, nextDate);
       }
       return { ok: true, version: VERSION, updated: true, schedule_id: id,
                replaced: touched, created: made, schedules: readSchedules() };
@@ -871,27 +873,29 @@ function scheduleSave(body) {
     if (same) {
       var unionStart = (same.start_date && same.start_date < start) ? same.start_date : start;
       var unionEnd = (same.end_date && same.end_date > end) ? same.end_date : end;
+      var mergeSch = { schedule_id: same.schedule_id, student: student, teacher: teacher, days: days,
+                       time: time, length: length, start_date: unionStart, end_date: unionEnd, tz: same.tz };
+      /* only the dates this request covers are made: a hole she left elsewhere inside the
+         union is not filled by an extension */
+      var mergeClash = scheduleClashes_(mergeSch, lessonPlan_(mergeSch, start, end, null), null);
+      if (mergeClash.length) return conflictOut_(mergeClash);
       sh.getRange(same.row, 7).setValue(unionStart);
       sh.getRange(same.row, 12).setValue(nowStamp());
       sh.getRange(same.row, SCHEDULE_COLS - 1).setValue(unionEnd);
       if (same.state !== 'active') sh.getRange(same.row, 9).setValue('active');
-      /* only the dates this request covers are made: a hole she left elsewhere inside the
-         union is not filled by an extension */
-      var merged = makeLessonsBetween_({
-        schedule_id: same.schedule_id, student: student, teacher: teacher, days: days, time: time,
-        length: length, start_date: unionStart, end_date: unionEnd, tz: same.tz
-      }, start, end);
+      var merged = makeLessonsBetween_(mergeSch, start, end);
       return { ok: true, version: VERSION, updated: true, merged: true, schedule_id: same.schedule_id,
                created: merged, schedules: readSchedules() };
     }
     var newId = scheduleId();
     var zoneNew = String(body.tz || '').trim() || Session.getScriptTimeZone();
+    var newSch = { schedule_id: newId, student: student, teacher: teacher, days: days, time: time,
+                   length: length, start_date: start, end_date: end, tz: zoneNew };
+    var newClash = scheduleClashes_(newSch, lessonPlan_(newSch, '', null, null), null);
+    if (newClash.length) return conflictOut_(newClash);
     sh.appendRow([newId, student, teacher, days, time, length, start, period, 'active', nowStamp(), who, nowStamp(), end, zoneNew]);
     /* the whole range is made now, once, so she sees the lessons the moment she saves */
-    var first = makeLessonsFor_({
-      schedule_id: newId, student: student, teacher: teacher, days: days, time: time, length: length,
-      start_date: start, end_date: end, tz: zoneNew
-    }, '');
+    var first = makeLessonsFor_(newSch, '');
     return { ok: true, version: VERSION, added: true, schedule_id: newId, created: first, schedules: readSchedules() };
   } finally {
     lock.releaseLock();
@@ -1181,8 +1185,9 @@ function makeLessonsFor_(sch, fromKey) {
   return makeLessonsBetween_(sch, fromKey, sch.end_date);
 }
 
-/* every date this schedule covers between two dates that has no lesson row yet */
-function makeLessonsBetween_(sch, fromKey, toKey) {
+/* The dates a save would make a lesson on, and nothing else: the one rule both the generator
+   and the clash check read, so what is checked is exactly what would be written. */
+function lessonPlan_(sch, fromKey, toKey, lessons) {
   var today = todayKey();
   var from = String(fromKey || '').trim() || today;
   if (from < today) from = today;
@@ -1191,10 +1196,10 @@ function makeLessonsBetween_(sch, fromKey, toKey) {
   if (sch.end_date && to > sch.end_date) to = sch.end_date;
   var fromDay = parseDay(from);
   var toDay = parseDay(to);
-  if (!fromDay || !toDay || toDay < fromDay) return 0;
+  if (!fromDay || !toDay || toDay < fromDay) return [];
   var dates = lessonsWanted(sch, fromDay, toDay);
-  if (!dates.length) return 0;
-  var have = readLessons();
+  if (!dates.length) return [];
+  var have = lessons || readLessons();
   var existing = {};
   var who = {};
   for (var i = 0; i < have.length; i++) {
@@ -1203,12 +1208,21 @@ function makeLessonsBetween_(sch, fromKey, toKey) {
        the schedule also covers must not be made a second time under the schedule */
     who[normText(have[i].student) + '|' + normText(have[i].teacher) + '|' + have[i].date + '|' + have[i].time] = 1;
   }
+  var out = [];
+  for (var d = 0; d < dates.length; d++) {
+    if (existing[sch.schedule_id + '|' + dates[d] + '|' + sch.time]) continue;
+    if (who[normText(sch.student) + '|' + normText(sch.teacher) + '|' + dates[d] + '|' + sch.time]) continue;
+    out.push(dates[d]);
+  }
+  return out;
+}
+
+/* every date this schedule covers between two dates that has no lesson row yet */
+function makeLessonsBetween_(sch, fromKey, toKey) {
+  var dates = lessonPlan_(sch, fromKey, toKey, null);
+  if (!dates.length) return 0;
   var rows = [];
   for (var d = 0; d < dates.length; d++) {
-    var key = sch.schedule_id + '|' + dates[d] + '|' + sch.time;
-    if (existing[key]) continue;
-    if (who[normText(sch.student) + '|' + normText(sch.teacher) + '|' + dates[d] + '|' + sch.time]) continue;
-    existing[key] = 1;
     rows.push([lessonId(), sch.schedule_id, dates[d], sch.time, sch.length, sch.teacher, sch.student,
                '', '', '', '', '', nowStamp(), '', startUtcOf(dates[d], sch.time, sch.tz), sch.tz || '']);
   }
@@ -1218,6 +1232,88 @@ function makeLessonsBetween_(sch, fromKey, toKey) {
   if (last < 2) sh.getRange(2, 1, rows.length, LESSON_COLS).setValues(rows);
   else sh.getRange(last + 1, 1, rows.length, LESSON_COLS).setValues(rows);
   return rows.length;
+}
+
+/* ---------------- a save never double books a teacher or a student ----------------
+   Two lessons clash when their real intervals overlap on one date. A lesson occupies from its
+   start to its start plus its length, so 19:00-19:30 and 19:30-20:00 touch and do not clash.
+   Only the dates a save would actually make are checked: a date the schedule already has a row
+   for is not made again, so it is not checked, and a schedule's own rows are never a clash. */
+
+function minutesOf_(time) {
+  var m = /^(\d{1,2}):(\d{2})$/.exec(String(time || '').trim());
+  if (!m) return -1;
+  var h = Number(m[1]), mi = Number(m[2]);
+  if (h > 23 || mi > 59) return -1;
+  return h * 60 + mi;
+}
+
+function spanOf_(time, length) {
+  var s = minutesOf_(time);
+  var len = Number(length || 0) || 0;
+  if (s < 0 || len <= 0) return null;
+  return [s, s + len];
+}
+
+function hhmmOf_(mins) {
+  var m = Math.max(0, Number(mins) || 0);
+  return pad2(Math.floor(m / 60)) + ':' + pad2(m % 60);
+}
+
+/* touching ends are not an overlap: 19:00-19:30 and 19:30-20:00 sit next to each other */
+function overlap_(a, b) { return a[0] < b[1] && b[0] < a[1]; }
+
+/* every lesson already on one of these dates that overlaps the one about to be made, for the
+   same teacher or for the same student whoever the teacher is */
+function scheduleClashes_(sch, dates, lessons) {
+  if (!dates || !dates.length) return [];
+  var want = spanOf_(sch.time, sch.length);
+  if (!want) return [];
+  var day = {};
+  for (var i = 0; i < dates.length; i++) day[dates[i]] = 1;
+  var have = lessons || readLessons();
+  var periods = {};
+  var rows = readSchedules();
+  for (var r = 0; r < rows.length; r++) periods[rows[r].schedule_id] = rows[r];
+  var seen = {};
+  var out = [];
+  for (var j = 0; j < have.length; j++) {
+    var l = have[j];
+    if (!day[l.date]) continue;
+    if (l.schedule_id === sch.schedule_id) continue;
+    var span = spanOf_(l.time, l.length);
+    if (!span || !overlap_(want, span)) continue;
+    var sameTeacher = normText(l.teacher) === normText(sch.teacher);
+    var sameStudent = normText(l.student) === normText(sch.student);
+    if (!sameTeacher && !sameStudent) continue;
+    var key = l.schedule_id + '|' + l.date + '|' + l.time;
+    if (seen[key]) continue;
+    seen[key] = 1;
+    var p = periods[l.schedule_id] || null;
+    out.push({
+      kind: sameTeacher ? 'teacher' : 'student',
+      date: l.date,
+      from: l.time,
+      to: hhmmOf_(span[1]),
+      teacher: l.teacher,
+      student: l.student,
+      schedule_id: l.schedule_id,
+      period_start: p ? p.start_date : '',
+      period_end: p ? p.end_date : ''
+    });
+  }
+  out.sort(function (a, b) {
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    return minutesOf_(a.from) - minutesOf_(b.from);
+  });
+  return out;
+}
+
+/* what a save answers instead of writing a schedule row or a lesson */
+function conflictOut_(clashes) {
+  var shown = clashes.slice(0, 3);
+  return { ok: false, error: 'conflict', version: VERSION, conflicts: shown,
+           more: clashes.length - shown.length, total: clashes.length };
 }
 
 /* The lessons that already exist follow the new values of a schedule: each row is written
