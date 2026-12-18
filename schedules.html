@@ -127,6 +127,8 @@
         .sess-state.done svg { color: #2f7a4d; }
         .sess-state.absent svg { color: #c0392b; }
         .sess-state.apologized svg { color: #b4884a; }
+        .sess-state.teacher-apology svg { color: #8a6fb0; }
+        .sess-state.teacher-absent svg { color: #a03a2b; }
         .sess-state.scheduled svg { color: #9b8b6d; }
         .sess-none { font-size: 12px; color: #8a7a5c; font-weight: 700; padding: 2px 0 4px; }
         .sch .when { font-size: 12.5px; color: #8e733f; font-weight: 700; margin-top: 3px; }
@@ -888,6 +890,8 @@
         var STATUS_ICONS = {
             done: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.7 2.7L16 9.6"/></svg>',
             absent: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9.5" cy="8" r="3.4"/><path d="M3.5 19.2c0-3 2.7-5.3 6-5.3 1 0 2 .22 2.8.62"/><path d="M15.4 15.2l4.6 4.6M20 15.2l-4.6 4.6"/></svg>',
+            'teacher-absent': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9.5" cy="8" r="3.4"/><path d="M3.5 19.2c0-3 2.7-5.3 6-5.3 1 0 2 .22 2.8.62"/><path d="M15.4 15.2l4.6 4.6M20 15.2l-4.6 4.6"/></svg>',
+            'teacher-apology': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.4c0 3.5-3.4 6.3-7.5 6.3-.9 0-1.8-.13-2.6-.36L6 20.1v-3.2c-1.6-1.15-2.5-2.8-2.5-4.6 0-3.5 3.4-6.3 7.5-6.3s9.5 2 9.5 5.4z"/><path d="M12.4 13.4l-1 .9-1-.9c-1-.9-1.5-1.6-1.2-2.3.3-.7 1.4-.8 1.8-.1.4-.7 1.5-.8 1.8-.1.3.7-.2 1.4-1.4 2.5z"/></svg>',
             apologized: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.4c0 3.5-3.4 6.3-7.5 6.3-.9 0-1.8-.13-2.6-.36L6 20.1v-3.2c-1.6-1.15-2.5-2.8-2.5-4.6 0-3.5 3.4-6.3 7.5-6.3s9.5 2 9.5 5.4z"/><path d="M12.4 13.4l-1 .9-1-.9c-1-.9-1.5-1.6-1.2-2.3.3-.7 1.4-.8 1.8-.1.4-.7 1.5-.8 1.8-.1.3.7-.2 1.4-1.4 2.5z"/></svg>',
             scheduled: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.2V12l3.2 2"/></svg>'
         };
@@ -900,7 +904,7 @@
 
         /* the status of one session: the icon, and the word under it in small light type */
         function statusCell(st) {
-            var k = (st === 'done' || st === 'absent' || st === 'apologized') ? st : 'scheduled';
+            var k = STATUS_WORDS[st] ? st : 'scheduled';
             var word = k === 'scheduled' ? L('Still scheduled', 'مجدولة') : statusWord(k);
             return '<span class="sess-state ' + k + '">' + STATUS_ICONS[k]
                 + '<span class="lbl">' + esc(word) + '</span></span>';
@@ -942,7 +946,28 @@
             return L('This lesson was recorded by ' + who + (by ? ' ' + by : '') + '. Only administration can change it.',
                      'هذه الحصة سجّلها ' + who + (by ? ' ' + by : '') + '. الإدارة وحدها تعدّلها.');
         }
-        var STATUS_WORDS = { done: ['Attended', 'تمت'], absent: ['Absent', 'غياب'], apologized: ['Apology', 'اعتذار'] };
+        var STATUS_WORDS = { done: ['Attended', 'تمت'], absent: ['Absent', 'غياب'], apologized: ['Apology', 'اعتذار'],
+            'teacher-absent': ['Teacher absence', 'غياب من المعلم'],
+            'teacher-apology': ['Teacher apology', 'اعتذار من المعلم'] };
+        /* the five a session can be marked with, in the order the buttons read */
+        var MARK_KEYS = ['done', 'absent', 'apologized', 'teacher-absent', 'teacher-apology'];
+        /* when a teacher may record a lesson at all: on its own date, from its start time */
+        function nowHHMM() { var d = new Date(); var p = function (n) { return (n < 10 ? '0' : '') + n; }; return p(d.getHours()) + ':' + p(d.getMinutes()); }
+        function markWindowOf(x) {
+            var today = dayKey(new Date());
+            if (String(x.date) < today) return 'day-passed';
+            if (String(x.date) > today) return 'too-early';
+            if (x.time && String(x.time) > nowHHMM()) return 'too-early';
+            return 'open';
+        }
+        function markWindowText(x) {
+            if (markWindowOf(x) === 'day-passed') {
+                return L('That lesson day has passed, so it cannot be recorded now.',
+                         'انتهى يوم هذه الحصة، فلا يمكن تسجيلها الآن.');
+            }
+            return L('A lesson is recorded on its own day only, from its start time. This one starts at ' + x.time + '.',
+                     'الحصة تُسجَّل يومها فقط، من وقت بدايتها. هذه تبدأ ' + x.time + '.');
+        }
         function markFinalText() {
             return L('This lesson is already recorded and cannot be changed. Only administration can change it.',
                      'هذه الحصة مسجّلة بالفعل ولا يمكن تغييرها. الإدارة وحدها تعدّلها.');
@@ -974,7 +999,7 @@
                         }).join('') + '</select>'
                         + '<select id="s-status">'
                         + '<option value=""' + (!x.status ? ' selected' : '') + '>' + esc(L('Still scheduled', 'لسه متجدولة')) + '</option>'
-                        + ['done', 'absent', 'apologized'].map(function (k) {
+                        + MARK_KEYS.map(function (k) {
                             return '<option value="' + k + '"' + (x.status === k ? ' selected' : '') + '>' + esc(L(STATUS_WORDS[k][0], STATUS_WORDS[k][1])) + '</option>';
                         }).join('')
                         + '</select>'
@@ -993,8 +1018,11 @@
                         + statusCell(x.status)
                         + '</div>';
                 }
-                var acts = ['done', 'absent', 'apologized'].map(function (k) {
-                    return '<button type="button" class="mini' + (x.status === k ? ' on' : '') + lock + '" data-smark="' + esc(x.lesson_id) + '" data-st="' + k + '">'
+                /* the teacher's buttons are visible on every row and untappable outside the
+                   lesson's own window: the tap explains when instead of recording anything */
+                var windowLock = (iAm() === 'teacher' && markWindowOf(x) !== 'open') ? ' locked' : '';
+                var acts = MARK_KEYS.map(function (k) {
+                    return '<button type="button" class="mini' + (x.status === k ? ' on' : '') + lock + windowLock + '" data-smark="' + esc(x.lesson_id) + '" data-st="' + k + '">'
                         + esc(L(STATUS_WORDS[k][0], STATUS_WORDS[k][1])) + '</button>';
                 }).join('');
                 acts += '<button type="button" class="mini' + lock + '" data-sedit="' + esc(x.lesson_id) + '">' + esc(L('Edit', 'تعديل')) + '</button>';
@@ -1106,6 +1134,7 @@
                     var st = b.getAttribute('data-st');
                     var x = lessons.filter(function (y) { return y.lesson_id === id; })[0];
                     if (!x) return;
+                    if (iAm() === 'teacher' && !x.status && markWindowOf(x) !== 'open') { setMsg(markWindowText(x), false); return; }
                     /* tapping the status already set takes it back to still scheduled */
                     var send = (x.status === st) ? '' : st;
                     b.disabled = true;
@@ -1114,6 +1143,7 @@
                             if (j && j.error === 'mark-final') { setMsg(markFinalText(), false); b.disabled = false; return; }
                             if (j && j.error === 'locked') { setMsg(lockedText(j), false); b.disabled = false; return; }
                             if (j && j.error === 'only-admin-clears') { setMsg(onlyAdminClearsText(), false); b.disabled = false; return; }
+                            if (j && (j.error === 'too-early' || j.error === 'day-passed')) { setMsg(markWindowText(x), false); b.disabled = false; return; }
                             if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                             setMsg(send ? L('Saved.', 'تم الحفظ.') : L('Back to still scheduled.', 'رجعت إلى «لسه متجدولة».'), true);
                             return loadLessons(true);
@@ -1150,6 +1180,7 @@
                         .then(function (j) {
                             if (j && j.error === 'locked') { setMsg(lockedText(j), false); b.disabled = false; return; }
                             if (j && j.error === 'only-admin-clears') { setMsg(onlyAdminClearsText(), false); b.disabled = false; return; }
+                            if (j && (j.error === 'too-early' || j.error === 'day-passed')) { setMsg(markWindowText(x), false); b.disabled = false; return; }
                             if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                             sessionEdit = null;
                             setMsg(L('Saved.', 'تم الحفظ.'), true);
@@ -1434,6 +1465,8 @@
             if (st === 'done') return L('Done', 'تمت');
             if (st === 'apologized') return L('Apologized', 'اعتذار');
             if (st === 'absent') return L('Absent', 'غياب');
+            if (st === 'teacher-absent') return L('Teacher absence', 'غياب من المعلم');
+            if (st === 'teacher-apology') return L('Teacher apology', 'اعتذار من المعلم');
             return L('Not marked', 'لم يُسجَّل');
         }
 

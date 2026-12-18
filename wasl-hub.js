@@ -125,7 +125,7 @@
             var log = document.createElement('a');
             log.className = 'menu-btn';
             log.href = 'teacher-log.html';
-            log.textContent = L('My lessons', 'سجّل');
+            log.textContent = L('Sessions & Schedules', 'الجداول والحصص');
             menu.appendChild(log);
         }
 

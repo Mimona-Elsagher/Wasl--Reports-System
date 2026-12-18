@@ -283,15 +283,22 @@ function ok(label, cond, extra) {
   console.log('teacher: ' + JSON.stringify(teacher));
 
   /* ---- the row itself ---- */
-  ok('each session carries five actions and its state',
-     admin && admin.buttons.length === 3 && admin.buttons.every(b => b.length === 5)
+  ok('each session carries the five statuses, edit and delete, and its state',
+     admin && admin.buttons.length === 3 && admin.buttons.every(b => b.length === 7)
      && admin.stateWords[0] === 'مجدولة' && admin.stateWords[1] === 'تمت',
      JSON.stringify([admin && admin.buttons[0], admin && admin.stateWords]));
-  ok('the labels are the five she asked for',
-     admin && admin.buttons[0].join('|').replace(/[*!]/g, '') === 'تمت|غياب|اعتذار|تعديل|حذف',
+  ok('the labels are the five statuses she asked for, then edit and delete',
+     admin && admin.buttons[0].join('|').replace(/[*!]/g, '') === 'تمت|غياب|اعتذار|غياب من المعلم|اعتذار من المعلم|تعديل|حذف',
      admin && admin.buttons[0].join('|'));
   ok('a recorded status shows as the active button',
      admin && /تمت\*/.test(admin.buttons[1].join('|')), admin && admin.buttons[1].join('|'));
+  ok('the first session row is the earliest date in the filtered range',
+     admin && (function () {
+       const dates = admin.rowText.map(t => (t.match(/\d{4}-\d{2}-\d{2}/) || [])[0]).filter(Boolean);
+       return dates.length > 1 && dates[0] === dates.slice().sort()[0];
+     })(),
+     admin && admin.rowText.map(t => (t.match(/\d{4}-\d{2}-\d{2}/) || [])[0]).join(','));
+
   ok('the row still shows student, teacher, date, time and status',
      admin && /Haroun Alqirsh/.test(admin.rowText[0]) && /Menna Nour/.test(admin.rowText[0])
      && /2026-12-21/.test(admin.rowText[0]) && /19:00/.test(admin.rowText[0]),

@@ -38,6 +38,7 @@
         .lesson .who { font-size: 14px; font-weight: 800; margin: 2px 0 3px; }
         .lesson .st { font-size: 12.5px; font-weight: 800; }
         .st.done { color: #2f7a4d; } .st.apologized { color: #a08a5f; } .st.absent { color: #c0392b; }
+        .st.teacher-apology { color: #8a6fb0; } .st.teacher-absent { color: #a03a2b; }
         .st.none { color: #a08a5f; font-weight: 700; }
         .tag { display: inline-block; margin: 0 0 4px; padding: 2px 9px; border-radius: 999px;
                background: #f3e6c8; color: #8e733f; font-size: 11px; font-weight: 800; }
@@ -116,6 +117,8 @@
             if (st === 'done') return L('Done', 'تم');
             if (st === 'apologized') return L('Apologized', 'اعتذر');
             if (st === 'absent') return L('Absent', 'غياب');
+            if (st === 'teacher-absent') return L('Teacher absence', 'غياب من المعلم');
+            if (st === 'teacher-apology') return L('Teacher apology', 'اعتذار من المعلم');
             return L('Not recorded yet', 'لم يُسجَّل بعد');
         }
 
@@ -154,15 +157,18 @@
                 rows = rows.filter(function (x) { return dayOf(x) >= r.from && dayOf(x) <= r.to; });
             }
             rows = rows.slice().sort(function (a, b) {
-                if (dayOf(a) !== dayOf(b)) return dayOf(a) < dayOf(b) ? 1 : -1;
+                /* ascending: the earliest lesson in the period is the first row, then by time */
+                if (dayOf(a) !== dayOf(b)) return dayOf(a) < dayOf(b) ? -1 : 1;
                 return String(dayOf(b) + (TT ? TT.timeOf(b) : b.time)).localeCompare(String(dayOf(a) + (TT ? TT.timeOf(a) : a.time)));
             });
-            var counts = { done: 0, absent: 0, apologized: 0, none: 0, total: rows.length };
+            var counts = { done: 0, absent: 0, apologized: 0, none: 0, total: rows.length, teacher_absent: 0, teacher_apology: 0 };
             rows.forEach(function (x) {
                 if (x.trial) return;
                 if (x.status === 'done') counts.done++;
                 else if (x.status === 'absent') counts.absent++;
                 else if (x.status === 'apologized') counts.apologized++;
+                else if (x.status === 'teacher-absent') counts.teacher_absent++;
+                else if (x.status === 'teacher-apology') counts.teacher_apology++;
                 else counts.none++;
             });
 
@@ -189,6 +195,8 @@
                 '<div class="count"><b>' + counts.done + '</b><span>' + L('Done', 'تم') + '</span></div>'
                 + '<div class="count"><b>' + counts.absent + '</b><span>' + L('Absent', 'غياب') + '</span></div>'
                 + '<div class="count"><b>' + counts.apologized + '</b><span>' + L('Apologized', 'اعتذر') + '</span></div>'
+                + '<div class="count"><b>' + counts.teacher_absent + '</b><span>' + L('Teacher absence', 'غياب من المعلم') + '</span></div>'
+                + '<div class="count"><b>' + counts.teacher_apology + '</b><span>' + L('Teacher apology', 'اعتذار من المعلم') + '</span></div>'
                 + '<div class="count"><b>' + counts.none + '</b><span>' + L('Not recorded', 'لم يُسجَّل') + '</span></div>'
                 + '<div class="count"><b>' + counts.total + '</b><span>' + L('Total lessons', 'إجمالي الدروس') + '</span></div>';
             setMsg(rows.length ? L(rows.length + (rows.length === 1 ? ' lesson' : ' lessons'), rows.length + ' درس') : '', true);

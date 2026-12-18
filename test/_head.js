@@ -81,6 +81,15 @@ function boot(sheets) {
     ScriptApp: { getProjectTriggers: () => [], newTrigger: () => ({ timeBased: () => ({ everyDays: () => ({ atHour: () => ({ create: () => ({}) }) }) }) }) },
     Logger: { log() {} }, console
   };
+  /* the clock is settable, so a test can stand on the day a lesson happens */
+  const RealDate = Date;
+  let FIXED = null;
+  class ClockDate extends RealDate {
+    constructor(...a) { if (a.length === 0 && FIXED) { super(FIXED.getTime()); } else { super(...a); } }
+    static now() { return FIXED ? FIXED.getTime() : RealDate.now(); }
+  }
+  ctx.Date = ClockDate;
+  ctx.__setNow = v => { FIXED = v ? new RealDate(v) : null; };
   vm.createContext(ctx);
   vm.runInContext(code, ctx);
   return ctx;

@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 54;
+var VERSION = 55;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -1040,7 +1040,7 @@ var LESSON_HEADERS = ['lesson_id', 'schedule_id', 'date', 'time', 'length', 'tea
                       'status', 'marked_at', 'marked_by', 'edited_at', 'edited_by', 'created_at', 'trial',
                       'start_utc', 'tz', 'marked_role'];
 var LESSON_COLS = LESSON_HEADERS.length;
-var LESSON_STATUSES = ['done', 'apologized', 'absent'];
+var LESSON_STATUSES = ['done', 'apologized', 'absent', 'teacher-apology', 'teacher-absent'];
 
 /* the students a teacher is linked to: from their schedules and their lessons.
    A teacher's student field is a list to pick from, never typing. */
@@ -1870,7 +1870,10 @@ function earningsOf(lessons, rates, teacher, places) {
               waiting: 0, trial: 0, unpaid_done: 0, no_rate: 0, arabic: 0, english: 0, needs_two_rates: false,
               /* how many of those the teacher recorded himself: read from marked_role, never
                  guessed from the name */
-              absent_teacher: 0, apologized_teacher: 0 };
+              absent_teacher: 0, apologized_teacher: 0,
+              /* the two the teacher recorded about himself. They sit outside the pay until she
+                 says how they count: counted, shown, and never added or subtracted. */
+              teacher_absent: 0, teacher_apology: 0 };
   for (var j = 0; j < lessons.length; j++) {
     var l = lessons[j];
     if (l.trial) { out.trial++; continue; }
@@ -1884,6 +1887,12 @@ function earningsOf(lessons, rates, teacher, places) {
       out.absent++;
       if (String(l.marked_role || '') === 'teacher') out.absent_teacher++;
       pays = true;
+    } else if (l.status === 'teacher-absent') {
+      out.teacher_absent++;
+      continue;
+    } else if (l.status === 'teacher-apology') {
+      out.teacher_apology++;
+      continue;
     } else {
       out.apologized++;
       if (String(l.marked_role || '') === 'teacher') out.apologized_teacher++;
@@ -1933,7 +1942,9 @@ function earnings(body) {
   }
   names.sort(function (a, b) { return a.localeCompare(b, 'ar'); });
   var rows = [];
-  var total = { paid: 0, paid_minutes: 0, amount: 0 };
+  /* the grand total carries the two teacher-side counts too, so the page can show them for the
+     whole period as well as per teacher. They are never part of the amount. */
+  var total = { paid: 0, paid_minutes: 0, amount: 0, teacher_absent: 0, teacher_apology: 0 };
   for (var n = 0; n < names.length; n++) {
     var mineLessons = lessons.filter(function (x) { return normText(x.teacher) === normText(names[n]); });
     var e = earningsOf(mineLessons, rates, names[n], places);
@@ -1941,6 +1952,8 @@ function earnings(body) {
     total.paid += e.paid;
     total.paid_minutes += e.paid_minutes;
     total.amount += e.amount;
+    total.teacher_absent += Number(e.teacher_absent || 0);
+    total.teacher_apology += Number(e.teacher_apology || 0);
   }
   total.amount = Math.round(total.amount * 100) / 100;
   return { ok: true, version: VERSION, from: from, to: to, teachers: rows, total: total, rates: rates,
@@ -1980,6 +1993,16 @@ function lessonMark(body) {
       return { ok: false, error: 'only-admin-clears', version: VERSION, lesson_id: id };
     }
     if (!clearing && !canSetStatus_(role, who, target)) return lockedOut_(target);
+    /* the teacher records a lesson on its own day only, from its own start time until that day
+       ends. Support and administration record any date, past or future. A lesson already
+       recorded answers first, above, so the teacher hears that rather than the date. */
+    if (!clearing && role === 'teacher') {
+      var w = markWindow_(target);
+      if (w !== 'open') {
+        return { ok: false, error: w, version: VERSION, lesson_id: id,
+                 date: target.date, time: target.time, tz: target.tz || '' };
+      }
+    }
     if (clearing) {
       sh.getRange(target.row, 8).setValue('');
       sh.getRange(target.row, 9).setValue('');
@@ -2098,7 +2121,8 @@ function lessonSummary(body) {
     var d = findReports('daily', {});
     for (var i = 0; i < d.length; i++) if (d[i].lesson_id) withReport[d[i].lesson_id] = 1;
   } catch (e) {}
-  var out = { marked: 0, done: 0, apologized: 0, absent: 0, waiting: 0, paid: 0, paid_minutes: 0, unpaid_done: 0, trial: 0 };
+  var out = { marked: 0, done: 0, apologized: 0, absent: 0, waiting: 0, paid: 0, paid_minutes: 0, unpaid_done: 0, trial: 0,
+              teacher_absent: 0, teacher_apology: 0 };
   for (var j = 0; j < all.length; j++) {
     var l = all[j];
     /* a trial lesson is never paid: not for done, not for a report, not for absent */
@@ -2116,6 +2140,10 @@ function lessonSummary(body) {
       out.paid_minutes += l.length;
     } else if (l.status === 'apologized') {
       out.apologized++;
+    } else if (l.status === 'teacher-absent') {
+      out.teacher_absent++;
+    } else if (l.status === 'teacher-apology') {
+      out.teacher_apology++;
     }
   }
   return { ok: true, version: VERSION, summary: out };

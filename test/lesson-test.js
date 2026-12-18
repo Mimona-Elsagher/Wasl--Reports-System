@@ -101,8 +101,29 @@ function boot(sheets) {
     ScriptApp: { getProjectTriggers: () => [], newTrigger: () => ({ timeBased: () => ({ everyDays: () => ({ atHour: () => ({ create: () => ({}) }) }) }) }) },
     Logger: { log() {} }, console
   };
+  /* the clock is settable, so a test can stand on the day a lesson happens */
+  const RealDate = Date;
+  let FIXED = null;
+  class ClockDate extends RealDate {
+    constructor(...a) { if (a.length === 0 && FIXED) { super(FIXED.getTime()); } else { super(...a); } }
+    static now() { return FIXED ? FIXED.getTime() : RealDate.now(); }
+  }
+  ctx.Date = ClockDate;
+  ctx.__setNow = v => { FIXED = v ? new RealDate(v) : null; };
   vm.createContext(ctx);
   vm.runInContext(code, ctx);
+  /* The teacher may record a lesson only on its own day, from its start time. A test that means
+     "the teacher records this lesson" stands on that day; the window itself is tested directly. */
+  const rawMark = ctx.lessonMark;
+  ctx.__rawMark = rawMark;
+  ctx.lessonMark = function (b) {
+    if (!b || b.__role !== 'teacher' || b.status === '') return rawMark(b);
+    let l = null;
+    try { l = (ctx.lessonList({ __role: 'admin' }).lessons || []).filter(x => x.lesson_id === b.lesson_id)[0]; } catch (e) {}
+    if (!l || !l.date) return rawMark(b);
+    ctx.__setNow(l.date + 'T23:30:00+02:00');
+    try { return rawMark(b); } finally { ctx.__setNow(null); }
+  };
   return ctx;
 }
 
@@ -725,13 +746,18 @@ function fixture() {
     (function () { const r = ctx.lessonDelete(Object.assign({}, S, { lesson_id: one.lesson_id })); return r.ok === false && r.error === 'locked'; })());
   ok('support can delete a lesson nobody recorded',
     (function () {
-      const free = ctx.lessonList(A).lessons.filter(l => !l.status)[0];
+      let free = ctx.lessonList(A).lessons.filter(l => !l.status)[0];
+      if (!free) {
+        const made = ctx.lessonAdd({ __role: 'admin', date: daysAhead(120), time: '09:00', length: 30,
+                                     teacher: 'Menna Nour', student: 'Haroun Alqirsh' });
+        free = { lesson_id: made.lesson_id };
+      }
       return ctx.lessonDelete(Object.assign({}, S, { lesson_id: free.lesson_id })).ok === true;
     })());
   ok('administration deletes a lesson the teacher recorded',
     (function () { return ctx.lessonDelete(Object.assign({}, A, { lesson_id: one.lesson_id })).ok === true; })());
   ok('a teacher deletes nothing', err(() => ctx.lessonDelete(Object.assign({}, T, { lesson_id: two.lesson_id }))) === 'not-admin');
-  ok('support cannot edit a lesson the teacher recorded, administration can',
+  ok('support cannot edit a lesson administration recorded, and administration can',
     (function () {
       const s = ctx.lessonEdit(Object.assign({}, S, { lesson_id: two.lesson_id, time: '18:00' }));
       const a = ctx.lessonEdit(Object.assign({}, A, { lesson_id: two.lesson_id, time: '18:00' }));
@@ -742,6 +768,157 @@ function fixture() {
       const free = ctx.lessonList(A).lessons.filter(l => !l.status && l.teacher === 'Menna Nour')[0];
       return ctx.lessonEdit(Object.assign({}, S, { lesson_id: free.lesson_id, length: 60 })).ok === true;
     })());
+
+  /* the two statuses the teacher records about himself: five in all, outside the pay for now */
+  const five = ctx.lessonList(A).lessons.filter(l => !l.status && !l.trial).slice(0, 2);
+  const before5 = ctx.lessonSummary(A).summary;
+  ok('a teacher records a teacher absence',
+    (function () { const r = ctx.lessonMark(Object.assign({}, T, { lesson_id: five[0].lesson_id, status: 'teacher-absent' }));
+      return r.ok === true && r.status === 'teacher-absent' && r.recorded_role === 'teacher'; })());
+  ok('a teacher records a teacher apology',
+    (function () { const r = ctx.lessonMark(Object.assign({}, T, { lesson_id: five[1].lesson_id, status: 'teacher-apology' }));
+      return r.ok === true && r.status === 'teacher-apology' && r.recorded_role === 'teacher'; })());
+  ok('the teacher absence is not paid and not counted as an absence',
+    (function () { const t = ctx.lessonSummary(A).summary;
+      return t.teacher_absent === 1 && t.teacher_apology === 1
+        && t.absent === before5.absent && t.paid === before5.paid && t.paid_minutes === before5.paid_minutes; })());
+  ok('support records a teacher absence too, and the role says support',
+    (function () { const free = ctx.lessonList(A).lessons.filter(l => !l.status && !l.trial)[0];
+      const r = ctx.lessonMark(Object.assign({}, S, { lesson_id: free.lesson_id, status: 'teacher-absent' }));
+      return r.ok === true && r.recorded_role === 'support' && ctx.lessonSummary(A).summary.teacher_absent === 2; })());
+  ok('administration records a teacher apology, and it pays nothing',
+    (function () { const free = ctx.lessonList(A).lessons.filter(l => !l.status && !l.trial)[0];
+      const before = ctx.lessonSummary(A).summary;
+      const r = ctx.lessonMark(Object.assign({}, A, { lesson_id: free.lesson_id, status: 'teacher-apology' }));
+      const after = ctx.lessonSummary(A).summary;
+      return r.ok === true && r.recorded_role === 'admin'
+        && after.teacher_apology === before.teacher_apology + 1 && after.paid === before.paid; })());
+  ok('a made up sixth status is still refused',
+    err(() => ctx.lessonMark(Object.assign({}, A, { lesson_id: five[0].lesson_id, status: 'teacher-maybe' })) ) === 'bad status');
+
+  /* the five statuses priced one by one, then a period mixing all five, on lessons of its own */
+  const mix = [];
+  for (let i = 0; i < 6; i++) {
+    const d = daysAhead(2 + i), tm = '1' + i + ':00';
+    const made = ctx.lessonAdd({ __role: 'admin', date: d, time: tm, length: 30,
+                                 teacher: 'Menna Nour', student: 'Haroun Alqirsh' });
+    if (made && made.ok) mix.push({ lesson_id: made.lesson_id, date: d, time: tm,
+                                    teacher: 'Menna Nour', student: 'Haroun Alqirsh' });
+  }
+  ok('six lessons made for the mixed period', mix.length === 6, mix.length + ' made');
+  function earnNow() {
+    return ctx.earnings(Object.assign({}, A, { from: daysAgo(1), to: daysAhead(9) }));
+  }
+  function mennaRow(e) { return e.teachers.filter(t => t.teacher === 'Menna Nour')[0] || { paid: 0, amount: 0 }; }
+  const payable = t => Number(t.paid || 0) + Number(t.no_rate || 0);
+  const e0 = earnNow();
+  const r1 = ctx.lessonMark(Object.assign({}, A, { lesson_id: mix[0].lesson_id, status: 'done' }));
+  const e1 = earnNow();
+  ok('done without a report is priced at nothing yet',
+    r1.ok === true && mennaRow(e1).paid === mennaRow(e0).paid && mennaRow(e1).unpaid_done === mennaRow(e0).unpaid_done + 1,
+    JSON.stringify(mennaRow(e1)));
+
+  const r2 = ctx.lessonMark(Object.assign({}, A, { lesson_id: mix[1].lesson_id, status: 'absent' }));
+  const e2 = earnNow();
+  ok('the student absence is paid',
+    r2.ok === true && mennaRow(e2).absent === mennaRow(e1).absent + 1
+      && payable(mennaRow(e2)) === payable(mennaRow(e1)) + 1,
+    JSON.stringify(mennaRow(e2)));
+
+  const r3 = ctx.lessonMark(Object.assign({}, A, { lesson_id: mix[2].lesson_id, status: 'apologized' }));
+  const e3 = earnNow();
+  ok('the student apology is not paid',
+    r3.ok === true && mennaRow(e3).paid === mennaRow(e2).paid && mennaRow(e3).apologized === mennaRow(e2).apologized + 1,
+    JSON.stringify(mennaRow(e3)));
+
+  const r4 = ctx.lessonMark(Object.assign({}, A, { lesson_id: mix[3].lesson_id, status: 'teacher-absent' }));
+  const e4 = earnNow();
+  ok('a teacher absence is counted on its own line and paid nothing',
+    r4.ok === true && mennaRow(e4).paid === mennaRow(e3).paid
+      && mennaRow(e4).teacher_absent === mennaRow(e3).teacher_absent + 1
+      && mennaRow(e4).absent === mennaRow(e3).absent
+      && mennaRow(e4).amount === mennaRow(e3).amount,
+    JSON.stringify(mennaRow(e4)));
+
+  const r5 = ctx.lessonMark(Object.assign({}, A, { lesson_id: mix[4].lesson_id, status: 'teacher-apology' }));
+  const e5 = earnNow();
+  ok('a teacher apology is counted on its own line and paid nothing',
+    r5.ok === true && mennaRow(e5).paid === mennaRow(e4).paid
+      && mennaRow(e5).teacher_apology === mennaRow(e4).teacher_apology + 1
+      && mennaRow(e5).apologized === mennaRow(e4).apologized
+      && mennaRow(e5).amount === mennaRow(e4).amount,
+    JSON.stringify(mennaRow(e5)));
+
+  const r6 = ctx.lessonMark(Object.assign({}, T, { lesson_id: mix[5].lesson_id, status: 'done' }));
+  ctx.saveReport({ __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour', kind: 'daily', date: mix[5].date,
+    teacher: mix[5].teacher, student: mix[5].student, report: 'a real report', lesson_id: mix[5].lesson_id });
+  const e6 = earnNow();
+  ok('done with its report is paid, and the five statuses share one period',
+    r6.ok === true && payable(mennaRow(e6)) === payable(mennaRow(e5)) + 1
+      && mennaRow(e6).done === mennaRow(e5).done + 1
+      && mennaRow(e6).teacher_absent === 1 && mennaRow(e6).teacher_apology === 1
+      && mennaRow(e6).absent === mennaRow(e5).absent && mennaRow(e6).apologized === mennaRow(e5).apologized,
+    JSON.stringify(mennaRow(e6)));
+  ok('the grand total is the sum of the teachers and leaves the two teacher statuses out',
+    (function () {
+      const g = e6.total, sum = e6.teachers.reduce((x, t) => x + Number(t.amount || 0), 0);
+      return Math.abs(Number(g.amount) - sum) < 0.005
+        && g.paid === e6.teachers.reduce((x, t) => x + Number(t.paid || 0), 0)
+        && Number(g.teacher_absent || 0) === e6.teachers.reduce((x, t) => x + Number(t.teacher_absent || 0), 0);
+    })(), JSON.stringify(e6.total));
+
+  const ADM = { __role: 'admin' };
+  const TCH = { __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour' };
+  const SUP = { __role: 'support', __staff: 'Rabab' };
+  const raw = ctx.__rawMark;
+  const wl = [];
+  for (let i = 0; i < 4; i++) {
+    const d = daysAhead(60 + i);
+    const made = ctx.lessonAdd({ __role: 'admin', date: d, time: '09:00', length: 30,
+                                 teacher: 'Menna Nour', student: 'Haroun Alqirsh' });
+    if (made && made.ok) wl.push({ lesson_id: made.lesson_id, date: d });
+  }
+  ok('four lessons made for the window', wl.length === 4, wl.length + ' made');
+
+  ok('a teacher cannot record a lesson before its own day',
+    (function () { ctx.__setNow(daysAhead(59) + 'T12:00:00+02:00');
+      const r = raw(Object.assign({}, TCH, { lesson_id: wl[0].lesson_id, status: 'done' }));
+      ctx.__setNow(null);
+      return r.ok === false && r.error === 'too-early' && r.date === wl[0].date; })());
+
+  ok('a teacher cannot record it before its start time on its own day',
+    (function () { ctx.__setNow(wl[0].date + 'T08:00:00+02:00');
+      const r = raw(Object.assign({}, TCH, { lesson_id: wl[0].lesson_id, status: 'done' }));
+      ctx.__setNow(null);
+      return r.ok === false && r.error === 'too-early'; })());
+
+  ok('a teacher records it once its start time has come',
+    (function () { ctx.__setNow(wl[0].date + 'T10:00:00+02:00');
+      const r = raw(Object.assign({}, TCH, { lesson_id: wl[0].lesson_id, status: 'done' }));
+      ctx.__setNow(null);
+      return r.ok === true && r.status === 'done' && r.recorded_role === 'teacher'; })());
+
+  ok('a teacher cannot record a lesson once its day has passed',
+    (function () { ctx.__setNow(daysAhead(70) + 'T12:00:00+02:00');
+      const r = raw(Object.assign({}, TCH, { lesson_id: wl[1].lesson_id, status: 'absent' }));
+      ctx.__setNow(null);
+      return r.ok === false && r.error === 'day-passed'; })());
+
+  ok('a recorded lesson answers with that, not with the date',
+    (function () { ctx.__setNow(daysAhead(80) + 'T12:00:00+02:00');
+      const r = raw(Object.assign({}, TCH, { lesson_id: wl[0].lesson_id, status: 'absent' }));
+      ctx.__setNow(null);
+      return r.ok === false && r.error === 'mark-final'; })());
+
+  ok('support records a lesson on a day that has passed',
+    (function () { ctx.__setNow(daysAhead(90) + 'T12:00:00+02:00');
+      const r = raw(Object.assign({}, SUP, { lesson_id: wl[2].lesson_id, status: 'teacher-absent' }));
+      ctx.__setNow(null);
+      return r.ok === true && r.status === 'teacher-absent' && r.recorded_role === 'support'; })());
+
+  ok('administration records a lesson that has not come yet',
+    (function () { const r = raw(Object.assign({}, ADM, { lesson_id: wl[3].lesson_id, status: 'teacher-apology' }));
+      return r.ok === true && r.recorded_role === 'admin'; })());
 }
 
 console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');

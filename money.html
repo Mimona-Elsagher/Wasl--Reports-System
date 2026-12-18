@@ -91,6 +91,7 @@
             <div class="total"><b id="total-amount">0</b><span id="total-sub"></span></div>
             <div id="lines"></div>
             <p class="note" id="trials-line" style="display:none"></p>
+            <p class="note" id="teacher-out-line" style="display:none"></p>
             <p class="note" id="rules"></p>
         </div>
 
@@ -164,8 +165,8 @@
             document.getElementById('f-show').textContent = L('Show', 'اعرض');
             document.getElementById('total-title').textContent = L('The total', 'الإجمالي');
             document.getElementById('rules').textContent = L(
-                'A done lesson counts only once its report is saved. An absence counts. An apology does not. A trial never counts.',
-                'الحصة التي تمت تُحتسب عند تسجيل التقرير. الغياب يُحتسب. الاعتذار لا يُحتسب. الحصة التجريبية لا تُحتسب إطلاقًا.');
+                'A done lesson counts only once its report is saved. An absence counts. An apology does not. A trial never counts. A teacher absence and a teacher apology are shown but not counted in any total yet.',
+                'الحصة التي تمت تُحتسب عند تسجيل التقرير. الغياب يُحتسب. الاعتذار لا يُحتسب. الحصة التجريبية لا تُحتسب إطلاقًا. «غياب من المعلم» و«اعتذار من المعلم» يظهران في السجل لكن لا يدخلان في أي إجمالي حاليًا.');
             document.getElementById('back').textContent = L('← Back', '→ رجوع');
             document.getElementById('back-list').textContent = L('⬅️ Back to the hub', '⬅️ رجوع للقائمة');
             document.getElementById('lang-btn').textContent = L('العربية', 'English');
@@ -218,6 +219,8 @@
                      num(t.absent_teacher) ? L('of them ' + t.absent_teacher + ' recorded by the teacher', 'منها ' + t.absent_teacher + ' سجّلها المعلم') : ''],
                     [L('apology', 'اعتذار'), num(t.apologized),
                      num(t.apologized_teacher) ? L('of them ' + t.apologized_teacher + ' recorded by the teacher', 'منها ' + t.apologized_teacher + ' سجّلها المعلم') : ''],
+                    [L('teacher absence', 'غياب من المعلم'), num(t.teacher_absent), L('outside the money', 'خارج الحساب')],
+                    [L('teacher apology', 'اعتذار من المعلم'), num(t.teacher_apology), L('outside the money', 'خارج الحساب')],
                     [L('not recorded', 'لسه من غير حالة'), num(t.waiting), ''],
                     [L('done without a report', 'تمت من غير تقرير'), num(t.unpaid_done), '']
                 ];
@@ -235,6 +238,20 @@
             }).join('');
             document.getElementById('lines').innerHTML = lines || '<div class="empty">' + L('Nothing in that period.', 'لا يوجد شيء في هذه الفترة.') + '</div>';
             /* trials are outside the money: a count on its own line, never inside a total */
+            /* the teacher's own absence and apology: counted and shown, never inside a total */
+            var tAbs = rows.reduce(function (s3, t) { return s3 + num(t && t.teacher_absent); }, 0);
+            var tApo = rows.reduce(function (s3, t) { return s3 + num(t && t.teacher_apology); }, 0);
+            var outEl = document.getElementById('teacher-out-line');
+            if (tAbs + tApo > 0) {
+                outEl.textContent = L(
+                    'The teacher cancelled or missed: ' + tApo + (tApo === 1 ? ' apology' : ' apologies') + ' and '
+                        + tAbs + (tAbs === 1 ? ' absence' : ' absences') + ', outside the money and not counted in any total.',
+                    'اعتذر عنها المعلم أو غاب: ' + tApo + ' اعتذار من المعلم و' + tAbs + ' غياب من المعلم، خارج الحساب ولم تُحتسب في أي إجمالي.');
+                outEl.style.display = '';
+            } else {
+                outEl.textContent = '';
+                outEl.style.display = 'none';
+            }
             var trials = rows.reduce(function (s2, t) { return s2 + num(t && t.trial); }, 0);
             var trialEl = document.getElementById('trials-line');
             if (trials > 0) {
