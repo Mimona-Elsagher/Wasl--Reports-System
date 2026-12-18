@@ -446,6 +446,46 @@ function fixture() {
     ok('a teacher still gets the status of his own', ctx6.lessonList(T).lessons.every(l => 'status' in l));
   }
 
+  /* one period that contains a rate change: every lesson pays at the rate in force on its own
+     date, each teacher's total adds those up, and the grand total is the sum of the teachers */
+  {
+    const { ctx: ctxR } = fixture();
+    ctxR.rateSet({ __role: 'admin', teacher: 'Menna Nour', rate: 100, from_date: '2026-12-01' });
+    ctxR.rateSet({ __role: 'admin', teacher: 'Menna Nour', rate: 120, from_date: '2026-12-15' });
+    ctxR.rateSet({ __role: 'admin', teacher: 'Aziza Elnelly', rate: 200, from_date: '2026-12-01' });
+    ctxR.rateSet({ __role: 'admin', teacher: 'Aziza Elnelly', rate: 240, from_date: '2026-12-15' });
+    const add = (teacher, date, time, length, status, withReport) => {
+      const r = ctxR.lessonAdd({ __role: 'admin', date: date, time: time, length: length, teacher: teacher, student: 'Haroun Alqirsh' });
+      ctxR.lessonMark({ __role: 'teacher', __staff: teacher, name: teacher, lesson_id: r.lesson_id, status: status });
+      if (withReport) {
+        ctxR.saveReport({ __role: 'teacher', __staff: teacher, name: teacher, kind: 'daily', date: date,
+                          teacher: teacher, student: 'Haroun Alqirsh', report: 'a real report', lesson_id: r.lesson_id });
+      }
+      return r;
+    };
+    add('Menna Nour', '2026-12-10', '09:00', 60, 'done', true);      /* 1.00h at 100 = 100 */
+    add('Menna Nour', '2026-12-20', '09:00', 30, 'done', true);      /* 0.50h at 120 =  60 */
+    add('Menna Nour', '2026-12-22', '09:00', 60, 'absent', false);   /* 1.00h at 120 = 120 */
+    add('Aziza Elnelly', '2026-12-12', '11:00', 45, 'done', true);   /* 0.75h at 200 = 150 */
+    add('Aziza Elnelly', '2026-12-18', '11:00', 45, 'done', true);   /* 0.75h at 240 = 180 */
+
+    const dec = ctxR.earnings({ __role: 'admin', from: '2026-12-01', to: '2026-12-31' });
+    const by = {};
+    dec.teachers.forEach(t => { by[t.teacher] = t; });
+    ok('a period with a rate change pays each lesson at the rate in force on its own date',
+       by['Menna Nour'] && by['Menna Nour'].amount === 280, by['Menna Nour'] && JSON.stringify(by['Menna Nour']));
+    ok("the other teacher's total uses her own two rates", by['Aziza Elnelly'] && by['Aziza Elnelly'].amount === 330,
+       by['Aziza Elnelly'] && JSON.stringify(by['Aziza Elnelly']));
+    ok('the grand total is the sum of the teachers', dec.total.amount === 610, JSON.stringify(dec.total));
+    ok('the paid lessons and minutes add up too', dec.total.paid === 5 && dec.total.paid_minutes === 240,
+       JSON.stringify(dec.total));
+    const a = ctxR.earnings({ __role: 'admin', from: '2026-12-01', to: '2026-12-14' });
+    const b = ctxR.earnings({ __role: 'admin', from: '2026-12-15', to: '2026-12-31' });
+    ok('cutting the range at the rate change gives the same totals',
+       Math.round((a.total.amount + b.total.amount) * 100) / 100 === dec.total.amount,
+       a.total.amount + ' + ' + b.total.amount + ' vs ' + dec.total.amount);
+  }
+
   /* the instant behind the wall clock: Cairo keeps 16:00 across its daylight saving change */
   {
     const { ctx: ctx7 } = fixture();

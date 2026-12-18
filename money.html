@@ -41,8 +41,6 @@
         .line .who { font-weight: 800; }
         .line .num { font-weight: 800; color: var(--dark-gold); white-space: nowrap; }
         .line .small { font-size: 11.5px; color: #a08a5f; font-weight: 600; }
-        .rate { display: flex; justify-content: space-between; border-top: 1px solid #f2e8d6; padding: 8px 2px; font-size: 13px; }
-        .rate:first-child { border-top: 0; }
         .flag { margin-top: 4px; font-size: 11.5px; font-weight: 800; color: #c0392b; line-height: 1.45; }
         .empty { font-size: 13px; color: #a08a5f; padding: 12px 2px; text-align: center; }
         .note { font-size: 11.5px; color: #a08a5f; margin: 8px 2px 0; line-height: 1.5; }
@@ -86,13 +84,8 @@
             <h3 id="total-title"></h3>
             <div class="total"><b id="total-amount">0</b><span id="total-sub"></span></div>
             <div id="lines"></div>
+            <p class="note" id="trials-line" style="display:none"></p>
             <p class="note" id="rules"></p>
-        </div>
-
-        <div class="card" id="rates-card">
-            <h3 id="rates-title"></h3>
-            <p class="note" id="rates-where"></p>
-            <div id="rates"></div>
         </div>
 
         <button type="button" class="pill" id="back-list" style="width:100%;padding:12px">⬅️ رجوع للقائمة</button>
@@ -109,10 +102,9 @@
         var OK = { admin: 1, support: 1, teacher: 1 };
         if (!role || !OK[role.role]) { location.replace('hub.html'); return; }
         var CFG = window.WASL_CONFIG || {};
+        /* the totals are administration's; a teacher's own rate lives on the teacher's record,
+           in the teachers list, and is never shown or set on this page */
         var isAdmin = role.role === 'admin' || role.role === 'support';
-        /* the rates card and the totals are administration's: support sets a teacher's
-           rate on the teacher's own record, never here */
-        var isBoss = role.role === 'admin';
 
         function L(en, ar) { return (window.WASL_LANG && WASL_LANG.get() === 'ar') ? ar : en; }
         function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -158,17 +150,13 @@
         function paintStatic() {
             document.getElementById('title').textContent = L('Money', 'الفلوس');
             document.getElementById('sub').textContent = isAdmin
-                ? L('What each teacher earned, and the rate behind it.', 'كم كسب كل معلم، والسعر الذي حُسب به.')
+                ? L('What each teacher earned in a period.', 'كم كسب كل معلم في فترة.')
                 : L('What I earned in a period.', 'كم كسبت في فترة.');
             document.getElementById('lbl-from').textContent = L('From', 'من');
             document.getElementById('lbl-to').textContent = L('To', 'إلى');
             document.getElementById('lbl-teacher').textContent = L('Teacher', 'المعلم');
             document.getElementById('f-show').textContent = L('Show', 'اعرض');
             document.getElementById('total-title').textContent = L('The total', 'الإجمالي');
-            document.getElementById('rates-title').textContent = L('The hourly rate', 'سعر الساعة');
-            document.getElementById('rates-where').textContent = L(
-                'Rates are set on the teacher\'s own record, in the teachers list. Here you only see the totals.',
-                'تُحدَّد الأسعار من سجل المعلم نفسه في قائمة المعلمين. هنا تشاهد الإجماليات فقط.');
             document.getElementById('rules').textContent = L(
                 'A done lesson counts only once its report is saved. An absence counts. An apology does not. A trial never counts.',
                 'الحصة التي تمت تُحتسب عند تسجيل التقرير. الغياب يُحتسب. الاعتذار لا يُحتسب. الحصة التجريبية لا تُحتسب إطلاقًا.');
@@ -176,8 +164,6 @@
             document.getElementById('back-list').textContent = L('⬅️ Back to the hub', '⬅️ رجوع للقائمة');
             document.getElementById('lang-btn').textContent = L('العربية', 'English');
             if (!isAdmin) document.getElementById('teacher-row').style.display = 'none';
-            /* the rates card is administration's, so support never sees it here */
-            if (!isBoss) document.getElementById('rates-card').style.display = 'none';
         }
 
         function fillTeachers(list, selectId, withAll) {
@@ -224,32 +210,25 @@
                 if (t.apologized) bits.push(L('apologized ' + t.apologized, 'اعتذر ' + t.apologized));
                 if (t.waiting) bits.push(L('not recorded ' + t.waiting, 'لم يُسجَّل ' + t.waiting));
                 if (t.unpaid_done) bits.push(L('done without a report ' + t.unpaid_done, 'تم بدون تقرير ' + t.unpaid_done));
-                if (t.trial) bits.push(L('trials ' + t.trial, 'تجريبية ' + t.trial));
-                if (t.no_rate) bits.push(L('no rate set ' + t.no_rate, 'لا يوجد سعر ' + t.no_rate));
+                if (t.no_rate) bits.push(L(t.no_rate + ' without a pay rate', t.no_rate + ' بلا أجر محدَّد'));
                 if (t.arabic) bits.push(L('Arabic ' + t.arabic, 'عربي ' + t.arabic));
                 if (t.english) bits.push(L('English ' + t.english, 'إنجليزي ' + t.english));
-                var flag = t.needs_two_rates
-                    ? '<div class="flag">' + L('Teaches Arabic and English students but has only one rate. Set a rate for each language.',
-                                               'يدرّس لطلاب عربي وإنجليزي وبحوزته سعر واحد فقط. حدّد سعرًا لكل لغة.') + '</div>'
-                    : '';
                 return '<div class="line"><div><div class="who">' + esc(rowName(t, i, rows.length, pick)) + '</div><div class="small">'
-                    + esc(bits.join(' · ')) + '</div>' + flag + '</div><div class="num">' + money(t.amount) + '</div></div>';
+                    + esc(bits.join(' · ')) + '</div></div><div class="num">' + money(t.amount) + '</div></div>';
             }).join('');
             document.getElementById('lines').innerHTML = lines || '<div class="empty">' + L('Nothing in that period.', 'لا يوجد شيء في هذه الفترة.') + '</div>';
-        }
-
-        function renderRates(rates) {
-            var box = document.getElementById('rates');
-            if (!rates || !rates.length) {
-                box.innerHTML = '<div class="empty">' + L('No rate set yet.', 'لا توجد أسعار بعد.') + '</div>';
-                return;
+            /* trials are outside the money: a count on its own line, never inside a total */
+            var trials = rows.reduce(function (s2, t) { return s2 + num(t && t.trial); }, 0);
+            var trialEl = document.getElementById('trials-line');
+            if (trials > 0) {
+                trialEl.textContent = L(
+                    'Trials in this period: ' + trials + ', outside the money and not counted above.',
+                    'حصص تجريبية في هذه الفترة: ' + trials + '، خارج الحساب ولم تُحتسب أعلاه.');
+                trialEl.style.display = '';
+            } else {
+                trialEl.style.display = 'none';
+                trialEl.textContent = '';
             }
-            box.innerHTML = rates.slice().sort(function (a, b) { return String(b.from_date).localeCompare(String(a.from_date)); })
-                .map(function (r, i) {
-                    var lg = r.lang === 'en' ? L('English', 'إنجليزي') : (r.lang === 'ar' ? L('Arabic', 'عربي') : L('Both', 'كلتا اللغتين'));
-                    var who = String(r.teacher || '').trim() || L('Teacher ' + (i + 1), 'معلم ' + (i + 1));
-                    return '<div class="rate"><span>' + esc(who) + ' · ' + esc(lg) + ' · ' + esc(r.from_date) + '</span><b>' + money(r.rate) + '</b></div>';
-                }).join('');
         }
 
         function loadEarnings() {
@@ -261,7 +240,6 @@
                 .then(function (j) {
                     if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                     renderEarnings(j);
-                    if (isBoss && j.rates) renderRates(j.rates);
                     setMsg(rangeLine(j), true);
                 })
                 .catch(function () { setMsg(L('Could not load, try again.', 'تعذّر التحميل، حاول مرة أخرى.'), false); });
@@ -285,11 +263,6 @@
                     teachers = ((j && j.people) || []).map(function (p) { return p.name; });
                     fillTeachers(teachers, 'f-teacher', true);
                 })
-                .catch(function () {});
-        }
-        if (isBoss) {
-            post({ action: 'rateList' })
-                .then(function (j) { if (j && j.ok) renderRates(j.rates); })
                 .catch(function () {});
         }
         loadEarnings();

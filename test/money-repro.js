@@ -21,6 +21,10 @@ const lessons = ctx.lessonList(Object.assign({}, A, { from: '2026-12-01', to: '2
 if (lessons[0]) {
   ctx.lessonMark(Object.assign({}, A, { lesson_id: lessons[0].lesson_id, status: 'absent' }));
 }
+/* a trial in the period: it is outside the money and must sit on its own line */
+ctx.lessonAdd(Object.assign({}, A, {
+  date: '2026-12-22', time: '12:00', length: 30, teacher: 'Menna Nour', student: 'Haroun Alqirsh', trial: true
+}));
 const EARN = ctx.earnings(Object.assign({}, A, { from: '2026-12-01', to: '2026-12-31' }));
 const PEOPLE = ctx.teacherPeople(A).people;
 const RATES = ctx.rateList(A).rates;
@@ -66,7 +70,11 @@ const server = http.createServer((req, res) => {
       var d = document.createElement('div'); d.id='probe';
       d.textContent = JSON.stringify({ msg: (document.getElementById('msg')||{}).textContent,
         total: (document.getElementById('total-amount')||{}).textContent,
-        sub: (document.getElementById('total-sub')||{}).textContent, lines: lines });
+        sub: (document.getElementById('total-sub')||{}).textContent, lines: lines,
+        ratesCard: !!document.getElementById('rates-card'),
+        trials: (document.getElementById('trials-line')||{}).textContent,
+        trialsStyle: (function(){var e=document.getElementById('trials-line'); return e? (e.getAttribute('style')||'(none)')+'|'+getComputedStyle(e).display : 'missing';})(),
+        rateWords: ((document.body.innerText||'').match(/سعر|rate|السعر/gi)||[]).length });
       document.body.appendChild(d);
     }, 2000);</script></body>`);
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
