@@ -92,10 +92,34 @@
         .sch .kv { display: flex; align-items: baseline; gap: 10px; padding: 1.5px 0; }
         .sch .k { flex: 0 0 auto; min-width: 78px; font-size: 11.5px; font-weight: 800; color: #8a7a5c; }
         .sch .v { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 700; color: var(--brown); overflow-wrap: anywhere; }
-        /* every session of that schedule inside the range, each with its own date and status */
-        .sess { margin-top: 8px; border-top: 1px dashed #efe4cf; padding-top: 6px; }
-        .sess-one { background: #fdfaf3; border: 1px solid #f2e8d5; border-radius: 10px; padding: 6px 8px; margin-bottom: 6px; }
-        .sess-one .kv .k { min-width: 70px; }
+        /* two blocks, each with its own heading: the general info above, the sessions below */
+        .block { border: 1px solid #efe4cf; border-radius: 16px; padding: 12px 14px 10px; margin-bottom: 12px; background: #fff; }
+        .block-head {
+            margin: 0 0 10px; padding: 0 0 8px; border-bottom: 1px solid #f0e7d6;
+            font-size: 13px; font-weight: 800; color: var(--dark-gold); letter-spacing: .2px;
+        }
+        /* the header of a schedule sits in a block of its own, told apart from the sessions */
+        .info-block { background: #fdfaf3; border-color: #e8dcc2; }
+        .info-block .sch { border-bottom: none; padding: 2px 2px 4px; }
+        .info-block .sch + .sch { border-top: 1px dashed #efe4cf; padding-top: 10px; }
+        /* one session: its date and time, and its status as an icon with the word under it */
+        .sess-one {
+            display: flex; align-items: center; gap: 10px;
+            background: #fdfaf3; border: 1px solid #f2e8d5; border-radius: 12px; padding: 8px 10px; margin-bottom: 8px;
+        }
+        .sess-text { flex: 1 1 auto; min-width: 0; }
+        /* a session's own label and value: the .sch rules do not reach inside a session row */
+        .sess-one .kv { display: flex; align-items: baseline; gap: 8px; padding: 1px 0; }
+        .sess-one .kv .k { flex: 0 0 auto; min-width: 60px; font-size: 11px; font-weight: 800; color: #8a7a5c; }
+        .sess-one .kv .v { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 700; color: var(--brown); white-space: nowrap; }
+        .sess-who { font-size: 12.5px; font-weight: 800; color: var(--brown); margin: 0 0 3px; overflow-wrap: anywhere; }
+        .sess-state { flex: 0 0 auto; width: 64px; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+        .sess-state svg { width: 22px; height: 22px; display: block; }
+        .sess-state .lbl { font-size: 10px; font-weight: 500; line-height: 1.15; text-align: center; color: #a08a5f; }
+        .sess-state.done svg { color: #2f7a4d; }
+        .sess-state.absent svg { color: #c0392b; }
+        .sess-state.apologized svg { color: #b4884a; }
+        .sess-state.scheduled svg { color: #9b8b6d; }
         .sess-none { font-size: 12px; color: #8a7a5c; font-weight: 700; padding: 2px 0 4px; }
         .sch .when { font-size: 12.5px; color: #8e733f; font-weight: 700; margin-top: 3px; }
         .sch .acts { display: flex; gap: 6px; margin-top: 8px; }
@@ -341,6 +365,8 @@
 
         function L(en, ar) { return (window.WASL_LANG && WASL_LANG.get() === 'ar') ? ar : en; }
         function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+        /* a date or a time is wrapped so it keeps reading left to right inside an Arabic line */
+        function ltr(s) { return '\u2066' + String(s == null ? '' : s) + '\u2069'; }
         function dayLabel(n) {
             for (var i = 0; i < DAYS.length; i++) if (String(DAYS[i].n) === String(n)) return L(DAYS[i].en, DAYS[i].ar);
             return String(n);
@@ -712,24 +738,25 @@
                 || document.getElementById('q-from').value || document.getElementById('q-to').value);
         }
 
+        /* one filter value matches a name the way the search has always worked: any part of it, any case */
+        function matchAny(names, value) {
+            if (!names.length) return true;
+            var v = String(value || '').trim().toLowerCase();
+            for (var i = 0; i < names.length; i++) {
+                var q = String(names[i] || '').trim().toLowerCase();
+                if (q && v.indexOf(q) > -1) return true;
+            }
+            return false;
+        }
+
         function searched() {
             var student = chosen('q-student');
             var teacher = chosen('q-teacher');
             var from = document.getElementById('q-from').value;
             var to = document.getElementById('q-to').value;
-            var low = function (v) { return String(v || '').trim().toLowerCase(); };
-            var anyOf = function (names, value) {
-                if (!names.length) return true;
-                var v = low(value);
-                for (var i = 0; i < names.length; i++) {
-                    var q = low(names[i]);
-                    if (q && v.indexOf(q) > -1) return true;
-                }
-                return false;
-            };
             return schedules.filter(function (s) {
-                if (!anyOf(student, s.student)) return false;
-                if (!anyOf(teacher, s.teacher)) return false;
+                if (!matchAny(student, s.student)) return false;
+                if (!matchAny(teacher, s.teacher)) return false;
                 if (!inRange(s, from, to)) return false;
                 return true;
             });
@@ -751,68 +778,128 @@
             });
         }
 
-        /* every actual session of this schedule that falls inside the filtered range, with its status */
-        function sessionsUnder(s, kv) {
+        /* ---------- the sessions of the filtered period ---------- */
+        /* the count in the numerals the page is in */
+        function num(n) {
+            var s = String(n);
+            if (!(window.WASL_LANG && WASL_LANG.get() === 'ar')) return s;
+            var ar = '٠١٢٣٤٥٦٧٨٩';
+            return s.replace(/\d/g, function (d) { return ar.charAt(Number(d)); });
+        }
+
+        /* the four status icons. Each is drawn here and only here, so changing one is a single
+           edit; a teacher's recorded absence is the same absence and shows the same icon. */
+        var STATUS_ICONS = {
+            done: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.7 2.7L16 9.6"/></svg>',
+            absent: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9.5" cy="8" r="3.4"/><path d="M3.5 19.2c0-3 2.7-5.3 6-5.3 1 0 2 .22 2.8.62"/><path d="M15.4 15.2l4.6 4.6M20 15.2l-4.6 4.6"/></svg>',
+            apologized: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.4c0 3.5-3.4 6.3-7.5 6.3-.9 0-1.8-.13-2.6-.36L6 20.1v-3.2c-1.6-1.15-2.5-2.8-2.5-4.6 0-3.5 3.4-6.3 7.5-6.3s9.5 2 9.5 5.4z"/><path d="M12.4 13.4l-1 .9-1-.9c-1-.9-1.5-1.6-1.2-2.3.3-.7 1.4-.8 1.8-.1.4-.7 1.5-.8 1.8-.1.3.7-.2 1.4-1.4 2.5z"/></svg>',
+            scheduled: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.2V12l3.2 2"/></svg>'
+        };
+
+        /* the status of one session: the icon, and the word under it in small light type */
+        function statusCell(st) {
+            var k = (st === 'done' || st === 'absent' || st === 'apologized') ? st : 'scheduled';
+            var word = k === 'scheduled' ? L('Still scheduled', 'مجدولة') : statusWord(k);
+            return '<span class="sess-state ' + k + '">' + STATUS_ICONS[k]
+                + '<span class="lbl">' + esc(word) + '</span></span>';
+        }
+
+        /* the sessions themselves: the lessons of the range, narrowed by the same student and
+           teacher as the list, so a date range alone lists them with no header above */
+        function sessionsOf() {
+            var student = chosen('q-student');
+            var teacher = chosen('q-teacher');
             var from = document.getElementById('q-from').value;
             var to = document.getElementById('q-to').value;
-            if (!from && !to) return '';
-            var mine = lessons.filter(function (x) {
-                if (x.schedule_id) { if (x.schedule_id !== s.schedule_id) return false; }
-                else if (x.student !== s.student || x.teacher !== s.teacher) return false;
+            if (from && to && from > to) { var t = from; from = to; to = t; }
+            return lessons.filter(function (x) {
+                if (!matchAny(student, x.student)) return false;
+                if (!matchAny(teacher, x.teacher)) return false;
                 if (from && x.date < from) return false;
                 if (to && x.date > to) return false;
                 return true;
             }).sort(function (a, b) { return String(a.date + ' ' + a.time).localeCompare(String(b.date + ' ' + b.time)); });
-            if (!mine.length) return '<div class="sess"><div class="sess-none">' + L('No sessions in that range.', 'لا توجد حصص في هذه الفترة.') + '</div></div>';
-            return '<div class="sess">' + mine.map(function (x) {
-                return '<div class="sess-one">'
-                    + kv(L('Date', 'التاريخ'), dayNameOf(x.date) + ' ' + String(x.date))
-                    + kv(L('Time and length', 'الوقت والمدة'), String(x.time) + ' · ' + String(x.length) + ' ' + L('min', 'دقيقة'))
-                    + kv(L('Status', 'الحالة'), x.status ? statusWord(x.status) : L('Still scheduled', 'مجدولة'))
-                    + '</div>';
-            }).join('') + '</div>';
         }
 
-        function render() {
-            var box = document.getElementById('list');
-            if (!schedules.length) {
-                box.innerHTML = '<p class="empty">' + L('No schedules yet.', 'لا توجد جداول بعد.') + '</p>';
-                return;
-            }
-            /* the list opens empty: nothing shows until she picks a student, a teacher, a date or a month */
-            if (!anyFilter()) {
-                box.innerHTML = '<p class="empty">' + L('Pick a student, a teacher, or a date range to see the schedules.',
-                    'اختر طالبًا أو معلمًا أو فترة من تاريخ إلى تاريخ لتظهر الجداول.') + '</p>';
-                return;
-            }
-            var found = searched();
-            if (!found.length) {
-                box.innerHTML = '<p class="empty">' + L('Nothing matches that search.', 'لا يوجد ما يطابق هذا البحث.') + '</p>';
-                return;
-            }
-            var html = '';
+        function sessionRows(list) {
+            if (!list.length) return '<div class="sess-none">' + L('No sessions in that range.', 'لا توجد حصص في هذه الفترة.') + '</div>';
+            /* the names go on each session only when they would not all be the same one */
+            var pairs = {};
+            list.forEach(function (x) { pairs[x.student + '\u0000' + x.teacher] = 1; });
+            var showWho = Object.keys(pairs).length > 1 || !chosen('q-student').length;
+            return list.map(function (x) {
+                return '<div class="sess-one">'
+                    + '<div class="sess-text">'
+                    + (showWho ? '<div class="sess-who">' + esc(x.student) + ' · ' + esc(x.teacher) + '</div>' : '')
+                    + '<div class="kv"><span class="k">' + esc(L('Date', 'التاريخ')) + '</span><span class="v">' + esc(dayNameOf(x.date)) + ' ' + ltr(x.date) + '</span></div>'
+                    + '<div class="kv"><span class="k">' + esc(L('Time', 'الوقت')) + '</span><span class="v">' + ltr(x.time) + ' · ' + esc(String(x.length)) + ' ' + esc(L('min', 'دقيقة')) + '</span></div>'
+                    + '</div>'
+                    + statusCell(x.status)
+                    + '</div>';
+            }).join('');
+        }
+
+        /* the heading of the sessions block says how many there are in the filtered period */
+        function sessionsHead(n) {
+            var from = document.getElementById('q-from').value;
+            var to = document.getElementById('q-to').value;
+            var count = num(n);
+            if (from || to) return L('Sessions in this period · ' + count, 'الحصص في هذه الفترة · ' + count);
+            return L('Sessions · ' + count, 'الحصص · ' + count);
+        }
+
+        /* a schedule's own details: teacher, student, days, time and length, period, edit, stop */
+        function infoBlock(found) {
+            var kv = function (label, value) {
+                return '<div class="kv"><span class="k">' + esc(label) + '</span><span class="v">' + esc(value) + '</span></div>';
+            };
+            var html = '<div class="block info-block"><h3 class="block-head">' + esc(L('General info', 'معلومات عامة')) + '</h3>';
             found.slice().sort(function (a, b) {
                 if (a.state !== b.state) return a.state === 'active' ? -1 : 1;
                 return String(b.start_date).localeCompare(String(a.start_date));
             }).forEach(function (s) {
-                var kv = function (label, value) {
-                    return '<div class="kv"><span class="k">' + esc(label) + '</span><span class="v">' + esc(value) + '</span></div>';
-                };
                 html += '<div class="sch' + (s.state === 'active' ? '' : ' off') + '">'
                     + kv(L('Teacher', 'المعلم'), s.teacher)
                     + kv(L('Student', 'الطالب'), s.student)
                     + kv(L('Days', 'الأيام'), daysLabel(s.days))
                     + kv(L('Time and length', 'الوقت والمدة'), String(s.time) + ' · ' + String(s.length) + ' ' + L('min', 'دقيقة'))
-                    + kv(L('Period', 'الفترة'), String(s.start_date) + (s.end_date ? ' ' + L('to', 'حتى') + ' ' + String(s.end_date) : ''))
+                    + '<div class="kv"><span class="k">' + esc(L('Period', 'الفترة')) + '</span><span class="v">' + ltr(s.start_date) + (s.end_date ? ' ' + esc(L('to', 'حتى')) + ' ' + ltr(s.end_date) : '') + '</span></div>'
                     + (s.state === 'active' ? '' : '<div class="kv"><span class="k">' + esc(L('State', 'الحالة')) + '</span><span class="v">' + esc(L('stopped', 'موقوف')) + '</span></div>')
                     + '<div class="acts">'
                     + '<button type="button" class="mini gold" data-edit="' + esc(s.schedule_id) + '">' + L('Edit', 'تعديل') + '</button>'
                     + '<button type="button" class="mini" data-stop="' + esc(s.schedule_id) + '">'
                     + (s.state === 'active' ? L('Stop', 'إيقاف') : L('Restart', 'تشغيل')) + '</button>'
                     + '</div>'
-                    + sessionsUnder(s, kv)
                     + '</div>';
             });
+            return html + '</div>';
+        }
+
+        function render() {
+            var box = document.getElementById('list');
+            if (!schedules.length && !lessons.length) {
+                box.innerHTML = '<p class="empty">' + L('No schedules yet.', 'لا توجد جداول بعد.') + '</p>';
+                return;
+            }
+            /* the list opens empty: nothing shows until she picks a student, a teacher or a date */
+            if (!anyFilter()) {
+                box.innerHTML = '<p class="empty">' + L('Pick a student, a teacher, or a date range to see the schedules.',
+                    'اختر طالبًا أو معلمًا أو فترة من تاريخ إلى تاريخ لتظهر الجداول.') + '</p>';
+                return;
+            }
+            var student = chosen('q-student');
+            var found = searched();
+            var sess = sessionsOf();
+            if (!found.length && !sess.length) {
+                box.innerHTML = '<p class="empty">' + L('Nothing matches that search.', 'لا يوجد ما يطابق هذا البحث.') + '</p>';
+                return;
+            }
+            /* the schedule's own details belong to a chosen student: with no student there is
+               no header above the sessions, only the sessions of the date range */
+            var html = '';
+            if (student.length && found.length) html += infoBlock(found);
+            html += '<div class="block sessions-block"><h3 class="block-head">' + esc(sessionsHead(sess.length)) + '</h3>'
+                + sessionRows(sess) + '</div>';
             box.innerHTML = html;
 
             [].forEach.call(box.querySelectorAll('[data-edit]'), function (b) {
@@ -1064,6 +1151,8 @@
                 .then(function (j) {
                     if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                     lessons = j.lessons || [];
+                    /* the sessions block above the lessons card counts them: redraw it too */
+                    render();
                     renderLessons();
                     var n = lessons.length;
                     /* the dates are wrapped so they read left to right inside an Arabic line */

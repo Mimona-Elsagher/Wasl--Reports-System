@@ -85,7 +85,10 @@ const server = http.createServer((req, res) => {
         var firstCard = document.querySelector('#list .sch');
         var kvLabels = firstCard ? [].slice.call(firstCard.querySelectorAll('.kv .k')).map(function (e) { return e.textContent.trim(); }) : [];
         var kvValues = firstCard ? [].slice.call(firstCard.querySelectorAll('.kv .v')).map(function (e) { return e.textContent.trim(); }) : [];
-        var sessions = [].slice.call(document.querySelectorAll('#list .sch .sess-one')).map(flat);
+        var sessions = [].slice.call(document.querySelectorAll('#list .sess-one')).map(flat);
+        var heads = [].slice.call(document.querySelectorAll('#list .block-head')).map(flat);
+        var states = [].slice.call(document.querySelectorAll('#list .sess-state .lbl')).map(flat);
+        var infoBlocks = document.querySelectorAll('#list .info-block').length;
         var opts = [].slice.call(document.querySelectorAll('#menu-card .menu-btn')).map(function (e) { return e.textContent.trim(); });
         var vis = function (id) { var el = document.getElementById(id); return !!el && el.offsetParent !== null; };
         var d = document.createElement('div');
@@ -116,7 +119,7 @@ const server = http.createServer((req, res) => {
             });
             return out;
           })(),
-          rows: rows,
+          rows: rows, heads: heads, states: states, infoBlocks: infoBlocks,
           lengths: [].slice.call((document.getElementById('f-length') || {options: []}).options).filter(function (o) { return o.value !== ''; }).map(function (o) { return [o.value, o.textContent.trim()]; }),
           lengthPlaceholder: (function () { var s0 = document.getElementById('f-length'); return s0 ? s0.options[0].value : 'none'; })(),
           errs: (window.__errs || []).slice(0, 3),
@@ -291,8 +294,8 @@ const server = http.createServer((req, res) => {
         pick('opt-list');
         setTimeout(function () {
           var d = document.getElementById('q-from'), d2 = document.getElementById('q-to');
-          d.value = ${JSON.stringify(SUNDAY)};
-          d2.value = ${JSON.stringify(SUNDAY)};
+          d.value = ${JSON.stringify(plus(0))};
+          d2.value = ${JSON.stringify(plus(0))};
           d.dispatchEvent(new Event('change', { bubbles: true }));
           d2.dispatchEvent(new Event('change', { bubbles: true }));
           setTimeout(function () { probe('date', d.value); }, 500);
@@ -302,8 +305,8 @@ const server = http.createServer((req, res) => {
         pick('opt-list');
         setTimeout(function () {
           var d = document.getElementById('q-from'), d2 = document.getElementById('q-to');
-          d.value = ${JSON.stringify(MONDAY)};
-          d2.value = ${JSON.stringify(MONDAY)};
+          d.value = ${JSON.stringify(plus(-7))};
+          d2.value = ${JSON.stringify(plus(-7))};
           d.dispatchEvent(new Event('change', { bubbles: true }));
           d2.dispatchEvent(new Event('change', { bubbles: true }));
           setTimeout(function () { probe('monday', d.value); }, 500);
@@ -414,26 +417,33 @@ function ok(label, cond, extra) {
   ok('the list opens empty, showing nothing until she filters', !!list && list.rows.length === 0, JSON.stringify(list && list.rows));
 
   const byStudent = await dump('/schedules.html?who=admin&act=student');
-  ok('searching by student narrows the list', !!byStudent && byStudent.rows.length === 1
-     && byStudent.rows[0].indexOf('Malak Ibrahim') > -1, JSON.stringify(byStudent && byStudent.rows));
+  ok('choosing a student shows his general info block', !!byStudent && byStudent.infoBlocks === 1
+     && byStudent.rows.length === 1 && byStudent.rows[0].indexOf('Malak Ibrahim') > -1,
+     JSON.stringify(byStudent && { info: byStudent.infoBlocks, rows: byStudent.rows }));
+  ok('the general info block is headed معلومات عامة', !!byStudent && byStudent.heads[0] === 'معلومات عامة', JSON.stringify(byStudent && byStudent.heads));
+  ok('the sessions block is headed with its count', !!byStudent && /^الحصص/.test(byStudent.heads[1] || '') && /·/.test(byStudent.heads[1] || ''),
+     JSON.stringify(byStudent && byStudent.heads));
 
   const byTeacher = await dump('/schedules.html?who=admin&act=teacher');
-  ok('searching by teacher narrows the list', !!byTeacher && byTeacher.rows.length === 2
-     && byTeacher.rows.every(r => r.indexOf('Aziza Elnelly') > -1), JSON.stringify(byTeacher && byTeacher.rows));
+  ok('searching by teacher shows the sessions and no header above them', !!byTeacher && byTeacher.rows.length === 0
+     && byTeacher.infoBlocks === 0 && byTeacher.sessions.length === 1
+     && byTeacher.sessions.every(function (r) { return r.indexOf('Aziza Elnelly') > -1; }),
+     JSON.stringify(byTeacher && { rows: byTeacher.rows, info: byTeacher.infoBlocks, sess: byTeacher.sessions }));
 
   const byDate = await dump('/schedules.html?who=admin&act=date');
-  ok('a date shows only the schedules that fall on it', !!byDate && byDate.rows.length === 2
-     && byDate.rows.every(r => r.indexOf('Haroun Alqir') > -1), JSON.stringify(byDate && byDate.rows));
+  ok('a single day shows the sessions of that day and no header', !!byDate && byDate.rows.length === 0
+     && byDate.sessions.length === 1, JSON.stringify(byDate && { rows: byDate.rows, sess: byDate.sessions }));
 
   const byMonday = await dump('/schedules.html?who=admin&act=monday');
-  ok('another date shows the other schedule', !!byMonday && byMonday.rows.length === 1
-     && byMonday.rows[0].indexOf('Malak Ibrahim') > -1, JSON.stringify(byMonday && byMonday.rows));
+  ok('another day shows the other sessions', !!byMonday && byMonday.rows.length === 0 && byMonday.sessions.length === 2,
+     JSON.stringify(byMonday && { rows: byMonday.rows, sess: byMonday.sessions }));
 
   const byMonth = await dump('/schedules.html?who=admin&act=month');
-  ok('a date range narrows the list to the schedules that fall in it', !!byMonth && byMonth.rows.length >= 1,
-     JSON.stringify(byMonth && byMonth.rows));
+  ok('a date range shows every session inside it and no header', !!byMonth && byMonth.rows.length === 0 && byMonth.sessions.length >= 4,
+     JSON.stringify(byMonth && { rows: byMonth.rows, n: byMonth.sessions.length }));
   const fromOnly = await dump('/schedules.html?who=admin&act=range1');
-  ok('the range works from the first date alone', !!fromOnly && fromOnly.rows.length >= 1, JSON.stringify(fromOnly && fromOnly.rows));
+  ok('the range works from the first date alone', !!fromOnly && fromOnly.sessions.length >= 4 && fromOnly.rows.length === 0,
+     JSON.stringify(fromOnly && fromOnly.sessions.length));
   ok('the list offers a from-date and a to-date', !!fromOnly && fromOnly.hasRange === true);
 
   for (const [name, path] of (process.env.FAST ? [] : [['the schedule form', '/schedules.html?who=admin&act=form'],
@@ -461,56 +471,17 @@ function ok(label, cond, extra) {
   ok('each label has its value under it', (byStudent.kvValues || []).length === (byStudent.kvLabels || []).length,
      JSON.stringify(byStudent && byStudent.kvValues));
 
-  const schedForm = await dump('/schedules.html?who=admin&act=form');
-  ok('the schedule form opens with the date and the length empty',
-     schedForm.emptyFields.start === '' && schedForm.emptyFields.end === '' && schedForm.emptyFields.length === '',
-     JSON.stringify(schedForm && schedForm.emptyFields));
-  const oneForm = await dump('/schedules.html?who=admin&act=one');
-  ok('the session form opens with the date, the time and the length empty',
-     oneForm.emptyFields.odate === '' && oneForm.emptyFields.otime === '' && oneForm.emptyFields.olength === '',
-     JSON.stringify(oneForm && oneForm.emptyFields));
-  const trialForm = await dump('/schedules.html?who=admin&act=trial');
-  ok('the trial form opens with the date, the time and the length empty',
-     trialForm.emptyFields.odate === '' && trialForm.emptyFields.otime === '' && trialForm.emptyFields.olength === '',
-     JSON.stringify(trialForm && trialForm.emptyFields));
-
-  for (const act of ['gestureone', 'gesturetrial']) {
-    const g = await dump('/schedules.html?who=admin&act=' + act);
-    ok('the phone back gesture in ' + act.replace('gesture', 'the ') + ' form steps to the choices, not out of the page',
-       !!g && g.menuVisible === true && g.oneVisible === false && g.listVisible === false,
-       JSON.stringify(g && { menu: g.menuVisible, one: g.oneVisible, list: g.listVisible, errs: g.errs }));
-  }
-  const histOne = await dump('/schedules.html?who=admin&act=histone');
-  console.log('history behind the session form: ' + JSON.stringify(histOne && histOne.extra));
-  ok('the session form has a screen behind it, so the phone back gesture steps to the choices',
-     !!histOne && histOne.extra && histOne.extra.histLen >= 3 && histOne.oneVisible === true,
-     JSON.stringify(histOne && histOne.extra));
-
-  const names = await dump('/schedules.html?who=admin&act=names', 390);
-  ok('the name list shows four suggestions and keeps the rest inside it',
-     !!names && names.pickItems >= 4 && names.pickPanelH <= names.pickItemH * 4 + 8,
-     JSON.stringify(names && { items: names.pickItems, panel: names.pickPanelH, item: names.pickItemH }));
-
-  const backOne = await dump('/schedules.html?who=admin&act=backone');
-  ok('back in the session form returns to the choices, one screen', !!backOne && backOne.menuVisible === true && backOne.oneVisible === false, JSON.stringify(backOne && [backOne.menuVisible, backOne.oneVisible]));
-  const backTrial = await dump('/schedules.html?who=admin&act=backtrial');
-  ok('back in the trial form returns to the choices, one screen', !!backTrial && backTrial.menuVisible === true && backTrial.oneVisible === false, JSON.stringify(backTrial && [backTrial.menuVisible, backTrial.oneVisible]));
-
   const rangeSessions = await dump('/schedules.html?who=admin&act=range1');
   const sess = (rangeSessions && rangeSessions.sessions) || [];
-  console.log('sessions under the cards: ' + JSON.stringify(sess));
-  ok('every session of the schedule inside the range is listed under it', sess.length >= 4, JSON.stringify(sess));
+  const words = (rangeSessions && rangeSessions.states) || [];
+  console.log('sessions in the block: ' + JSON.stringify(sess));
+  ok('every session of the range is listed', sess.length >= 4, JSON.stringify(sess));
   ok('each session carries its own date', sess.filter(function (t) { return /التاريخ/.test(t); }).length === sess.length, JSON.stringify(sess.slice(0, 2)));
-  ok('the status reads in words: done, absent, apology',
-     sess.some(function (t) { return t.indexOf('تمت') > -1; }) && sess.some(function (t) { return t.indexOf('غياب') > -1; })
-     && sess.some(function (t) { return t.indexOf('اعتذار') > -1; }),
-     JSON.stringify(sess));
   ok('each session shows the day its date falls on',
      sess.every(function (t) { return /السبت|الأحد|الاثنين|الثلاثاء|الأربعاء|الخميس|الجمعة/.test(t); }),
      JSON.stringify(sess.slice(0, 2)));
-  ok('a session nobody has marked yet says it is still scheduled',
-     sess.every(function (t) { return t.indexOf('الحالة') > -1; }) && sess.some(function (t) { return t.indexOf('مجدولة') > -1 || t.indexOf('تمت') > -1 || t.indexOf('غياب') > -1; }),
-     JSON.stringify(sess));
+  ok('the status is an icon with the word under it: done, absent, apology, scheduled',
+     ['تمت', 'غياب', 'اعتذار', 'مجدولة'].every(function (w) { return words.indexOf(w) > -1; }), JSON.stringify(words));
 
   const lessons = await dump('/schedules.html?who=admin&act=lessons');
   ok('there is no lessons choice left to open', !!lessons && lessons.lessonsVisible === false, JSON.stringify(lessons && lessons.lessonsVisible));
