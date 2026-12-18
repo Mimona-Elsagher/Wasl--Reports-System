@@ -1026,20 +1026,11 @@
                 return '<div class="kv"><span class="k">' + esc(label) + '</span><span class="v">' + esc(value) + '</span></div>';
             };
             var html = '<div class="block info-block"><h3 class="block-head">' + esc(L('General info', 'معلومات عامة')) + '</h3>';
-            var many = found.length > 1;
-            var shown = 0;
             found.slice().sort(function (a, b) {
                 if (a.state !== b.state) return a.state === 'active' ? -1 : 1;
                 return String(b.start_date).localeCompare(String(a.start_date));
             }).forEach(function (s) {
-                shown++;
-                /* more than one schedule for this student: say which one this is, so two
-                   schedules with the same teacher and time are never read as one shown twice */
                 html += '<div class="sch' + (s.state === 'active' ? '' : ' off') + '">'
-                    + (many
-                        ? '<div class="kv sch-no"><span class="k">' + esc(L('Schedule ' + shown + ' of ' + found.length,
-                            'الجدول ' + num(shown) + ' من ' + num(found.length))) + '</span><span class="v"></span></div>'
-                        : '')
                     + kv(L('Teacher', 'المعلم'), s.teacher)
                     + kv(L('Student', 'الطالب'), s.student)
                     + kv(L('Days', 'الأيام'), daysLabel(s.days))
@@ -1422,9 +1413,9 @@
                     render();
                     /* the same details as a schedule she already has: its period was extended,
                        and she is told so, so a schedule that does not appear is no puzzle */
-                    setMsg(j.merged
-                        ? L('These are the details of a schedule she already has, so its period was extended instead of adding a second one.',
-                            'هذه نفس بيانات جدول موجود، فتم تمديد فترته ولم يُضف جدول ثانٍ.')
+                    setMsg(j.bulk
+                        ? L('Added ' + j.created + ' lesson(s) to the schedule he already has with this teacher. No second schedule is made: the schedule stays the one you set.',
+                            'أُضيفت ' + num(j.created) + ' حصة إلى الجدول الموجود مع هذا المعلم. لم يُنشأ جدول ثانٍ: الجدول يبقى كما حددتيه.')
                         : L('Saved.', 'تم الحفظ.'), true);
                     loadLessons(true);
                 })

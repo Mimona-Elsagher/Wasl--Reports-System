@@ -358,8 +358,8 @@ const again = ctx.scheduleSave(Object.assign({}, admin, {
   time: '16:15', length: 50, start_date: daysAhead(2), end_date: daysAhead(5)
 }));
 ok('the same details do not add a second schedule',
-   again.ok === true && again.merged === true && ctx.scheduleList(admin).schedules.length === rowsBefore,
-   JSON.stringify({ merged: again.merged, rows: ctx.scheduleList(admin).schedules.length }));
+   again.ok === true && again.bulk === true && ctx.scheduleList(admin).schedules.length === rowsBefore,
+   JSON.stringify({ bulk: again.bulk, rows: ctx.scheduleList(admin).schedules.length }));
 ok('it makes only the dates inside that request that had no row',
    again.created === 3 && ctx.lessonList(admin).lessons.length === lessonsBefore + 3,
    'created ' + again.created);
@@ -379,17 +379,18 @@ const extend3 = ctx.scheduleSave(Object.assign({}, admin, {
   time: '16:15', length: 50, start_date: daysAhead(-30), end_date: daysAhead(90)
 }));
 const same2 = ctx.scheduleList(admin).schedules.filter(x => x.schedule_id === extend3.schedule_id)[0];
-ok('an extension moves the end of the schedule it already has',
-   extend3.merged === true && same2.end_date === daysAhead(90), JSON.stringify(same2));
+/* the row she set is never altered by a later save: only lessons are added */
+ok('a wider range leaves the schedule row exactly as she set it',
+   extend3.bulk === true && same2.end_date === daysAhead(5) && same2.start_date === daysAgo(14), JSON.stringify(same2));
 ok('an extension makes the dates past the old end', extend3.created > 0, 'created ' + extend3.created);
-ok('an earlier start moves the start back without a second row',
+ok('an earlier start adds lessons without a second row and without moving the row',
    (function () {
      const back = ctx.scheduleSave(Object.assign({}, admin, {
        student: 'Haroun Alqirsh', teacher: 'Menna Nour', days: '0,1,2,3,4,5,6',
        time: '16:15', length: 50, start_date: daysAhead(-45), end_date: daysAhead(90)
      }));
      const r = ctx.scheduleList(admin).schedules.filter(x => x.schedule_id === back.schedule_id)[0];
-     return back.merged === true && r.start_date === daysAhead(-45) && ctx.scheduleList(admin).schedules.length === rowsBefore;
+     return back.bulk === true && r.start_date === daysAgo(14) && ctx.scheduleList(admin).schedules.length === rowsBefore;
    })());
 
 /* a hole she made elsewhere inside the union, and outside the request, is not filled */
@@ -406,7 +407,7 @@ const inner = ctx.scheduleSave(Object.assign({}, admin, {
   time: '16:15', length: 50, start_date: daysAhead(2), end_date: daysAhead(5)
 }));
 ok('a save over a smaller range leaves a hole it does not cover alone',
-   inner.merged === true && ctx.lessonList(admin).lessons.filter(l => l.schedule_id === SID && l.date === hole).length === 0,
+   inner.bulk === true && ctx.lessonList(admin).lessons.filter(l => l.schedule_id === SID && l.date === hole).length === 0,
    'hole ' + hole);
 
 /* ---- an older trigger for the nightly refill is taken away ---- */

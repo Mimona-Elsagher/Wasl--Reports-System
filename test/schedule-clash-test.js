@@ -227,8 +227,9 @@ const admin = { __role: 'admin' };
     student: 'Salma Adel', teacher: 'Hagar AbdulMoneam', days: '0,2', time: '17:00', length: 45,
     start_date: SUN, end_date: plusDays(SUN, 6)
   }));
-  ok('saving the same details again merges instead of clashing', again.ok === true && again.merged === true && again.created === 0,
-    JSON.stringify({ merged: again.merged, created: again.created, error: again.error }));
+  ok('saving the same details again adds no lessons and does not clash',
+    again.ok === true && again.bulk === true && again.created === 0,
+    JSON.stringify({ bulk: again.bulk, created: again.created, error: again.error }));
   ok('and it is still one schedule', ctx.scheduleList(admin).schedules.length === 1);
 
   /* an extension that reaches a busy date is refused, and the schedule keeps its old period */

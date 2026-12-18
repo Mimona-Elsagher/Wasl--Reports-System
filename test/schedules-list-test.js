@@ -150,10 +150,7 @@ function ok(label, cond, extra) {
   ok('a chosen student: the general info block is there, headed معلومات عامة',
      !!studAr && studAr.infoBlocks === 1 && studAr.heads[0] === 'معلومات عامة', JSON.stringify(studAr && studAr.heads));
   ok('a chosen student: his two schedules are in the block', !!studAr && studAr.schedBlocks === 2, String(studAr && studAr.schedBlocks));
-  ok('two schedules are numbered, so neither reads as the same one twice',
-     !!studAr && studAr.schNos.length === 2 && /الجدول ١ من ٢/.test(studAr.schNos[0]) && /الجدول ٢ من ٢/.test(studAr.schNos[1]),
-     JSON.stringify(studAr && studAr.schNos));
-  ok('one schedule carries no counter', !!rangeAr && rangeAr.schNos.length === 0, JSON.stringify(rangeAr && rangeAr.schNos));
+  ok('no counter is drawn above a schedule', !!studAr && studAr.schNos.length === 0, JSON.stringify(studAr && studAr.schNos));
   ok('a chosen student: the sessions heading counts his four', !!studAr && /الحصص في هذه الفترة · ٤/.test(studAr.heads[1] || ''), JSON.stringify(studAr && studAr.heads));
   ok('a chosen student: his four sessions are listed', !!studAr && studAr.sessions === 4, String(studAr && studAr.sessions));
   ok('the four statuses carry an icon and the word under it',

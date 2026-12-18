@@ -144,25 +144,45 @@ const base = { student: 'Haroun Alqirsh', teacher: 'Menna Nour', days: '0,2', ti
   const one = ctx.scheduleList(admin).schedules[0];
   ok('it is stored with every field', one.student === base.student && one.teacher === base.teacher && one.days === '0,2' && one.time === '17:30' && one.length === 45 && one.start_date === '2026-12-20' && one.period === 'weekly' && one.state === 'active', JSON.stringify(one));
 
-  /* the same arrangement is one schedule: saving it again extends its period, never adds a row */
-  ok('the same schedule twice updates it instead of adding a second one',
+  /* one row per student and teacher: a second save adds lessons in bulk, never a row */
+  ok('the same schedule twice adds no second row and no second lesson',
     (function () {
+      const before = ctx.readLessons().length;
       const again = ctx.scheduleSave(Object.assign({ __role: 'admin' }, base));
-      return again.ok === true && again.merged === true && ctx.scheduleList(admin).schedules.length === 1;
+      return again.ok === true && again.bulk === true && again.created === 0
+        && ctx.scheduleList(admin).schedules.length === 1 && ctx.readLessons().length === before;
     })());
-  ok('a different time is a different schedule',
-    ctx.scheduleSave(Object.assign({ __role: 'admin' }, base, { time: '18:30' })).ok === true);
+  ok('a different time for the same pair makes lessons, not a second schedule',
+    (function () {
+      const before = ctx.scheduleList(admin).schedules.length;
+      const lessonsBefore = ctx.readLessons().length;
+      const again = ctx.scheduleSave(Object.assign({ __role: 'admin' }, base, { time: '18:30' }));
+      return again.ok === true && again.bulk === true && ctx.scheduleList(admin).schedules.length === before
+        && ctx.readLessons().length > lessonsBefore;
+    })());
+  ok('the existing row keeps the days, time, length and period she set',
+    (function () {
+      const only = ctx.scheduleList(admin).schedules[0];
+      return only.days === '0,2' && only.time === '17:30' && only.length === 45
+        && only.start_date === '2026-12-20' && only.end_date === '2027-12-20';
+    })(), JSON.stringify(ctx.scheduleList(admin).schedules[0]));
+  /* a different teacher really is another schedule */
+  ok('a different teacher does make a second schedule',
+    (function () {
+      const again = ctx.scheduleSave(Object.assign({ __role: 'admin' }, base, { teacher: 'Aziza Elnelly', time: '20:00' }));
+      return again.ok === true && again.added === true && ctx.scheduleList(admin).schedules.length === 2;
+    })());
 
   ok('no days is refused', err(() => ctx.scheduleSave(Object.assign({ __role: 'admin' }, base, { days: '', time: '19:00' }))) === 'missing days');
   ok('a bad time is refused', err(() => ctx.scheduleSave(Object.assign({ __role: 'admin' }, base, { time: '25:99', days: '1' }))) === 'missing time');
   ok('a silly length is refused', err(() => ctx.scheduleSave(Object.assign({ __role: 'admin' }, base, { length: 5, days: '1' }))) === 'bad length');
   ok('a bad start date is refused', err(() => ctx.scheduleSave(Object.assign({ __role: 'admin' }, base, { start_date: '20-12-2026', days: '1' }))) === 'missing start date');
-  /* a schedule is weekly, full stop: there is no interval field to send, and one cannot make a second schedule */
+  /* a schedule is weekly, full stop: there is no interval field to send, and it cannot make a row */
   ok('a repeat interval changes nothing', (function () {
     const before = ctx.scheduleList(admin).schedules.length;
     const again = ctx.scheduleSave(Object.assign({ __role: 'admin' }, base, { period: 'daily' }));
     const mine = ctx.scheduleList(admin).schedules.filter(x => x.time === '17:30' && x.days === '0,2');
-    return again.ok === true && again.merged === true && ctx.scheduleList(admin).schedules.length === before && mine.length === 1;
+    return again.ok === true && ctx.scheduleList(admin).schedules.length === before && mine.length === 1;
   })());
 
   /* editing */
@@ -186,11 +206,15 @@ const base = { student: 'Haroun Alqirsh', teacher: 'Menna Nour', days: '0,2', ti
 
   /* a teacher reads only their own, a student only theirs */
   const t = ctx.scheduleList({ __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour' });
-  ok('a teacher sees their own schedules', t.schedules.length === 2 && t.schedules.every(s => s.teacher === 'Menna Nour'));
+  ok('a teacher sees their own schedules', t.schedules.length === 1 && t.schedules.every(s => s.teacher === 'Menna Nour'), JSON.stringify(t.schedules.length));
   const t2 = ctx.scheduleList({ __role: 'teacher', __staff: 'Aziza Elnelly', name: 'Aziza Elnelly' });
-  ok('another teacher sees none of them', t2.schedules.length === 0);
+  ok('another teacher sees only their own', t2.schedules.length === 1 && t2.schedules.every(s => s.teacher === 'Aziza Elnelly'),
+     JSON.stringify(t2.schedules.length));
   const st = ctx.scheduleList({ __role: 'student', __staff: 'Haroun Alqirsh', name: 'Haroun Alqirsh' });
-  ok('a student sees their own schedules', st.schedules.length === 2 && st.schedules.every(s => s.student === 'Haroun Alqirsh'));
+  ok('a student sees his own schedules', st.schedules.length === 2 && st.schedules.every(s => s.student === 'Haroun Alqirsh'),
+     JSON.stringify(st.schedules.length));
+  ok('the two rows he has are two different teachers', st.schedules.map(s => s.teacher).sort().join('|') === 'Aziza Elnelly|Menna Nour',
+     JSON.stringify(st.schedules.map(s => s.teacher)));
 
   /* the sheet really holds the columns, in order */
   const sh = ctx.scheduleTab();

@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 52;
+var VERSION = 53;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -903,30 +903,27 @@ function scheduleSave(body) {
       return { ok: true, version: VERSION, updated: true, schedule_id: id,
                replaced: touched, created: made, schedules: readSchedules() };
     }
-    /* the same arrangement is one schedule, never two: same student, teacher, weekdays, time
-       and length. What changes is the period, which becomes the union of the two ranges. */
-    var same = null;
+    /* One schedule row per student and teacher. A save for a pair that already has a schedule
+       adds lessons in bulk and nothing else: the row she set keeps its days, its time, its
+       length and its period, untouched. A second schedule exists only when she deletes the
+       first and makes a new one, or when the teacher is a different teacher. */
+    var pair = null;
     for (var m = 0; m < rows.length; m++) {
       var rr = rows[m];
-      if (normText(rr.student) === normText(student) && normText(rr.teacher) === normText(teacher)
-          && rr.days === days && rr.time === time && Number(rr.length) === Number(length)) { same = rr; break; }
+      if (normText(rr.student) === normText(student) && normText(rr.teacher) === normText(teacher)) { pair = rr; break; }
     }
-    if (same) {
-      var unionStart = (same.start_date && same.start_date < start) ? same.start_date : start;
-      var unionEnd = (same.end_date && same.end_date > end) ? same.end_date : end;
-      var mergeSch = { schedule_id: same.schedule_id, student: student, teacher: teacher, days: days,
-                       time: time, length: length, start_date: unionStart, end_date: unionEnd, tz: same.tz };
-      /* only the dates this request covers are made: a hole she left elsewhere inside the
-         union is not filled by an extension */
-      var mergeClash = scheduleClashes_(mergeSch, lessonPlan_(mergeSch, start, end, null), null);
-      if (mergeClash.length) return conflictOut_(mergeClash);
-      sh.getRange(same.row, 7).setValue(unionStart);
-      sh.getRange(same.row, 12).setValue(nowStamp());
-      sh.getRange(same.row, SCHEDULE_COLS - 1).setValue(unionEnd);
-      if (same.state !== 'active') sh.getRange(same.row, 9).setValue('active');
-      var merged = makeLessonsBetween_(mergeSch, start, end);
-      return { ok: true, version: VERSION, updated: true, merged: true, schedule_id: same.schedule_id,
-               created: merged, schedules: readSchedules() };
+    if (pair) {
+      /* the lessons this save is asking for: its own dates, days, time and length, for its own
+         range. A date that already has a lesson for this student, teacher and time is skipped. */
+      var bulkSch = { schedule_id: scheduleId(), student: student, teacher: teacher, days: days,
+                      time: time, length: length, start_date: start, end_date: end,
+                      tz: String(body.tz || '').trim() || pair.tz || Session.getScriptTimeZone() };
+      var bulkPlan = lessonPlan_(bulkSch, start, end, null);
+      var bulkClash = scheduleClashes_(bulkSch, bulkPlan, null);
+      if (bulkClash.length) return conflictOut_(bulkClash);
+      var bulkMade = makeLessonsBetween_(bulkSch, start, end);
+      return { ok: true, version: VERSION, added: true, bulk: true, schedule_id: pair.schedule_id,
+               created: bulkMade, schedules: readSchedules() };
     }
     var newId = scheduleId();
     var zoneNew = String(body.tz || '').trim() || Session.getScriptTimeZone();
