@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 51;
+var VERSION = 52;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -115,6 +115,7 @@ function doPost(e) {
     if (action === 'recent') return json(recentAdditions(body));
     if (action === 'staffLogin') return json(staffLogin(body));
     if (action === 'staffSave') return json(staffSave(body));
+    if (action === 'staffDelete') return json(staffDelete(body));
     if (action === 'split2') {
       var r = requireStaff(body);
       if (r !== 'admin') throw new Error('not-admin');
@@ -670,6 +671,41 @@ function staffSave(body) {
     if (!isAdmin && active !== target.active) throw new Error('not-admin');
     sh.getRange(row, 1, 1, 3).setValues([[role, name, active ? 'نعم' : 'لا']]);
     return { ok: true, version: VERSION, updated: true, staff: publicStaff() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* deleting a staff account: administration's alone. It removes the Staff row and nothing
+   else, so lessons, reports and rates already recorded under that name stay exactly as they
+   are, and the last administration account is never removed. */
+function staffDelete(body) {
+  var caller = String((body && body.__role) || '');
+  if (caller && caller !== 'admin') throw new Error('only-admin-deletes');
+  try {
+    checkAdmin(body);
+  } catch (e) {
+    if (String((e && e.message) || '') === 'not-admin') throw new Error('only-admin-deletes');
+    throw e;
+  }
+  var row = Number(body.row || 0) || 0;
+  if (!row) throw new Error('missing row');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = staffTab();
+    var rows = readStaff();
+    var target = null;
+    for (var i = 0; i < rows.length; i++) if (rows[i].row === row) target = rows[i];
+    if (!target) throw new Error('staff not found');
+    /* nobody left to run the app is worse than a stale account */
+    if (target.role === 'admin') {
+      var admins = rows.filter(function (r) { return r.role === 'admin' && r.active; });
+      if (admins.length <= 1) throw new Error('last-admin');
+    }
+    sh.deleteRow(row);
+    try { ensurePeople(); } catch (e2) {}
+    return { ok: true, version: VERSION, deleted: true, staff: publicStaff() };
   } finally {
     lock.releaseLock();
   }

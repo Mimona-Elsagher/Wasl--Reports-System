@@ -218,6 +218,9 @@
         }
         function errText(m) {
             if (m === 'not-admin') return L('Only an administration account can change the team.', 'الإدارة وحدها تستطيع تعديل الفريق.');
+            if (m === 'only-admin-deletes') return L('Only administration deletes users.', 'الإدارة وحدها تحذف المستخدمين.');
+            if (m === 'last-admin') return L('This is the last administration account. It cannot be deleted.',
+                                            'هذا آخر حساب إدارة. لا يمكن حذفه.');
             if (m === 'wrong-password' || m === 'unauthorized') return L('Your session expired, sign in again.', 'انتهت الجلسة، سجّل الدخول مرة أخرى.');
             if (m === 'duplicate-name') return L('That name already exists. Add something to tell them apart.', 'هذا الاسم موجود بالفعل. أضف ما يميّزه.');
             if (m === 'missing password') return L('Type a password.', 'اكتب كلمة السر.');
@@ -228,6 +231,20 @@
 
         var staff = [];
         var names = [];
+
+        /* the delete asks twice inside the page, never in a browser dialog */
+        var armedStaff = null, armedTimer = null;
+        function disarmStaff() {
+            if (armedTimer) { clearTimeout(armedTimer); armedTimer = null; }
+            if (armedStaff === null) return;
+            var old = document.querySelector('[data-sdel="' + armedStaff + '"]');
+            if (old) {
+                old.textContent = '\uD83D\uDDD1\uFE0F';
+                old.className = 'mini del';
+            }
+            armedStaff = null;
+            setMsg('');
+        }
 
         function render() {
             var box = document.getElementById('staff');
@@ -267,6 +284,7 @@
                         + '<button type="button" class="mini" data-edit="' + x.row + '">' + L('Edit', 'تعديل') + '</button>'
                         + (isAdmin
                             ? '<button type="button" class="mini" data-toggle="' + x.row + '">' + (x.active ? L('Off', 'إيقاف') : L('On', 'تشغيل')) + '</button>'
+                              + '<button type="button" class="mini del" data-sdel="' + x.row + '" aria-label="' + L('Delete', 'حذف') + '" title="' + L('Delete', 'حذف') + '">🗑️</button>'
                             : '')
                         + '</div>'
                         + '<div class="edit" id="edit-' + x.row + '" style="display:none">'
@@ -298,6 +316,35 @@
                             setMsg(L('Saved.', 'تم الحفظ.'), true);
                         })
                         .catch(function (e) { setMsg(errText(e && e.message), false); });
+                });
+            });
+            [].forEach.call(box.querySelectorAll('[data-sdel]'), function (b) {
+                b.addEventListener('click', function () {
+                    var row = Number(b.getAttribute('data-sdel'));
+                    var m = staff.filter(function (x) { return x.row === row; })[0];
+                    if (!m) return;
+                    /* two taps inside the page, the same as everywhere else */
+                    if (armedStaff !== row) {
+                        disarmStaff();
+                        armedStaff = row;
+                        b.textContent = L('Confirm?', 'تأكيد؟');
+                        b.className = 'mini del armed';
+                        setMsg(L('Delete the account "' + m.name + '"? Tap the button again. Lessons, reports and rates already saved under that name stay as they are.',
+                                 'أحذف حساب "' + m.name + '"؟ دوسي على الزر مرة أخرى. الحصص والتقارير والأسعار المحفوظة بهذا الاسم تبقى كما هي.'), false);
+                        armedTimer = setTimeout(disarmStaff, 6000);
+                        return;
+                    }
+                    disarmStaff();
+                    b.disabled = true;
+                    post({ action: 'staffDelete', row: row })
+                        .then(function (j) {
+                            if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                            staff = j.staff || [];
+                            render();
+                            setMsg(L('Deleted.', 'تم الحذف.'), true);
+                        })
+                        .catch(function (e) { setMsg(errText(e && e.message), false); })
+                        .then(function () { b.disabled = false; });
                 });
             });
             [].forEach.call(box.querySelectorAll('[data-save]'), function (b) {

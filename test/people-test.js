@@ -205,5 +205,45 @@ function fixture() {
      !ctx.zoneList(A).places.some(x => x.name === 'Menna Nour' && x.role === 'teacher'));
 }
 
+/* deleting a staff account: administration only, never the last administration */
+{
+  const { ctx } = fixture();
+  const A = { __role: 'admin' };
+  const S = { __role: 'support' };
+  const rows = () => ctx.publicStaff();
+  const rowOf = (name) => (rows().filter(x => x.name === name)[0] || {}).row;
+
+  const supRow = rowOf('Rabab');
+  ok('the support account is there to begin with', !!supRow, String(supRow));
+  ok('support cannot delete a staff account',
+     err(() => ctx.staffDelete(Object.assign({}, S, { row: supRow }))) === 'only-admin-deletes');
+  ok('supervision cannot delete a staff account',
+     err(() => ctx.staffDelete({ __role: 'supervision', row: supRow })) === 'only-admin-deletes');
+  ok('the refusal left the account in place', !!rowOf('Rabab'));
+
+  /* the last administration account is never removed */
+  const adminRow = rowOf('Mimona Elsagher');
+  ok('the last administration account cannot be deleted',
+     err(() => ctx.staffDelete({ __role: 'admin', row: adminRow })) === 'last-admin');
+  ok('and it is still there', !!rowOf('Mimona Elsagher'));
+
+  /* with a second administration account, one of them can go */
+  ctx.staffSave({ __role: 'admin', role: 'admin', name: 'Second Admin', active: true });
+  const secondRow = rowOf('Second Admin');
+  ok('a second administration account was added', !!secondRow);
+  ok('administration deletes that second account',
+     ctx.staffDelete({ __role: 'admin', row: secondRow }).ok === true && !rowOf('Second Admin'));
+
+  /* deleting an account leaves the work recorded under that name alone */
+  const staffBefore = rows().length;
+  const teachersBefore = ctx.readNames('teacher').join('|');
+  const studentsBefore = ctx.readNames('student').join('|');
+  ok('administration deletes the support account',
+     ctx.staffDelete({ __role: 'admin', row: supRow }).ok === true && !rowOf('Rabab'));
+  ok('exactly one account went', rows().length === staffBefore - 1, rows().length + ' vs ' + staffBefore);
+  ok('the teacher and student lists are untouched by a staff delete',
+     ctx.readNames('teacher').join('|') === teachersBefore && ctx.readNames('student').join('|') === studentsBefore);
+}
+
 console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');
 process.exit(fails ? 1 : 0);
