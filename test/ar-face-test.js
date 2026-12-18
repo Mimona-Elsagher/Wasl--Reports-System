@@ -36,15 +36,16 @@ const PROBE = `
           var out = document.createElement('div');
           out.id = 'arface';
           var times = [].map.call(document.querySelectorAll('#f-daytimes [data-dtime]'), function (el) {
-            var w = el.parentNode && String(el.parentNode.className).indexOf('ar-face-wrap') > -1 ? el.parentNode : null;
-            var f = w && w.querySelector('.ar-face');
-            return f ? f.textContent : '';
+            /* a time is a list the page draws itself, so its own words are the Arabic ones */
+            var opt = el.options && el.options[el.selectedIndex];
+            return opt ? opt.textContent : '';
           });
           var startEl = document.getElementById('f-start');
           var sw = startEl && startEl.parentNode && String(startEl.parentNode.className).indexOf('ar-face-wrap') > -1 ? startEl.parentNode : null;
           var sf = sw && sw.querySelector('.ar-face');
           out.textContent = JSON.stringify({
             faces: document.querySelectorAll('.ar-face').length,
+            timeFaces: document.querySelectorAll('#f-daytimes .ar-face').length,
             times: times,
             start: sf ? sf.textContent : ''
           });
@@ -124,6 +125,8 @@ function readOut(dom) {
   console.log('ar: ' + JSON.stringify(ar));
   ok('the Arabic page writes the times of the days in Arabic',
     !!ar && ar.times.length === 2 && ar.times.every(t => t === '٥:٠٠ م'), JSON.stringify(ar && ar.times));
+  ok('no second, separate line is added under a time, because the time already reads in Arabic',
+    !!ar && ar.timeFaces === 0, String(ar && ar.timeFaces));
   ok('the Arabic page writes the date in Arabic',
     !!ar && ar.start === '٢١/١٢/٢٠٢٦', JSON.stringify(ar && ar.start));
   ok('every time and date field on the page carries its written value',
@@ -132,8 +135,8 @@ function readOut(dom) {
   LANG = 'en';
   const en = readOut(await dump('http://127.0.0.1:' + PORT + '/schedules.html', 390));
   console.log('en: ' + JSON.stringify(en));
-  ok('the English page is left as it was, with nothing added under its fields',
-    !!en && en.faces === 0 && en.times.every(t => t === ''), JSON.stringify(en && en.faces));
+  ok('the English page is left as it was, with nothing added under its fields, and its times in English',
+    !!en && en.faces === 0 && en.times.every(t => t === '5:00 pm'), JSON.stringify([en && en.faces, en && en.times]));
 
   server.close();
   console.log(fails ? fails + ' FAILED' : 'all checks passed');
