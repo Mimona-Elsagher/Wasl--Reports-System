@@ -115,7 +115,9 @@ function fixture() {
 }
 
 const SUN = nextDow(0);
-const TUE = nextDow(2);
+/* the Tuesday inside the week that starts on SUN, which is the one the save actually makes:
+   "the next Tuesday from today" can fall before SUN once the clock passes midnight */
+const TUE = plusDays(SUN, 2);
 const admin = { __role: 'admin' };
 
 /* ---- 1. a teacher's own lesson in the same window blocks the save ---- */
