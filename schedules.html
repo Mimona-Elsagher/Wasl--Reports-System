@@ -438,7 +438,10 @@
             { v: 'biweekly', en: 'Every two weeks', ar: 'كل أسبوعين' }
         ];
         var picked = {};
-        /* how the schedule keeps its times: one for all days, or one for each day */
+        /* How the schedule keeps its times: one for all days, or one for each day.
+           The per-day choice stays off her screen until the bridge that reads it is live,
+           so no save can send per-day times the sheet would not keep. */
+        var PERDAY_LIVE = false;
         var dayMode = 'same';
         var dayTimes = {};
         var editing = null;
@@ -627,6 +630,9 @@
             each.textContent = L('A different time for each day', 'وقت مختلف لكل يوم');
             same.className = 'mode' + (dayMode === 'same' ? ' on' : '');
             each.className = 'mode' + (dayMode === 'each' ? ' on' : '');
+            var modeBox = document.getElementById('f-mode');
+            if (modeBox) modeBox.style.display = PERDAY_LIVE ? '' : 'none';
+            if (!PERDAY_LIVE) dayMode = 'same';
             /* in per-day mode the one time field is not a second place to set a time:
                the day rows are the only times */
             var wrap = document.getElementById('f-time-wrap');
