@@ -201,9 +201,11 @@
                 if (dayOf(a) !== dayOf(b)) return dayOf(a) < dayOf(b) ? -1 : 1;
                 return String(dayOf(b) + (TT ? TT.timeOf(b) : b.time)).localeCompare(String(dayOf(a) + (TT ? TT.timeOf(a) : a.time)));
             });
-            var counts = { done: 0, absent: 0, apologized: 0, none: 0, total: rows.length, teacher_absent: 0, teacher_apology: 0, missing: 0 };
+            /* every lesson in the period is counted once, so the tiles add up to the total:
+               a trial lesson is a lesson of its own kind, never a lesson nobody recorded */
+            var counts = { done: 0, absent: 0, apologized: 0, none: 0, trial: 0, total: rows.length, teacher_absent: 0, teacher_apology: 0, missing: 0 };
             rows.forEach(function (x) {
-                if (x.trial) return;
+                if (x.trial) { counts.trial++; return; }
                 if (x.status === 'done') counts.done++;
                 else if (x.status === 'absent') counts.absent++;
                 else if (x.status === 'apologized') counts.apologized++;
@@ -245,6 +247,7 @@
                 + '<div class="count"><b>' + counts.teacher_apology + '</b><span>' + L('Teacher apology', 'اعتذار من المعلم') + '</span></div>'
                 + '<div class="count"><b>' + counts.missing + '</b><span>' + L('Report missing', 'ناقص تقرير') + '</span></div>'
                 + '<div class="count"><b>' + counts.none + '</b><span>' + L('Not recorded', 'لم يُسجَّل') + '</span></div>'
+                + '<div class="count"><b>' + counts.trial + '</b><span>' + L('Trial', 'تجريبية') + '</span></div>'
                 + '<div class="count"><b>' + counts.total + '</b><span>' + L('Total lessons', 'إجمالي الدروس') + '</span></div>';
             setMsg(rows.length ? L(rows.length + (rows.length === 1 ? ' lesson' : ' lessons'), rows.length + ' درس') : '', true);
         }
