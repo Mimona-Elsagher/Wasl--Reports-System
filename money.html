@@ -110,6 +110,9 @@
         if (!role || !OK[role.role]) { location.replace('hub.html'); return; }
         var CFG = window.WASL_CONFIG || {};
         var isAdmin = role.role === 'admin' || role.role === 'support';
+        /* the rates card and the totals are administration's: support sets a teacher's
+           rate on the teacher's own record, never here */
+        var isBoss = role.role === 'admin';
 
         function L(en, ar) { return (window.WASL_LANG && WASL_LANG.get() === 'ar') ? ar : en; }
         function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -172,10 +175,9 @@
             document.getElementById('back').textContent = L('← Back', '→ رجوع');
             document.getElementById('back-list').textContent = L('⬅️ Back to the hub', '⬅️ رجوع للقائمة');
             document.getElementById('lang-btn').textContent = L('العربية', 'English');
-            if (!isAdmin) {
-                document.getElementById('teacher-row').style.display = 'none';
-                document.getElementById('rates-card').style.display = 'none';
-            }
+            if (!isAdmin) document.getElementById('teacher-row').style.display = 'none';
+            /* the rates card is administration's, so support never sees it here */
+            if (!isBoss) document.getElementById('rates-card').style.display = 'none';
         }
 
         function fillTeachers(list, selectId, withAll) {
@@ -259,7 +261,7 @@
                 .then(function (j) {
                     if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                     renderEarnings(j);
-                    if (isAdmin && j.rates) renderRates(j.rates);
+                    if (isBoss && j.rates) renderRates(j.rates);
                     setMsg(rangeLine(j), true);
                 })
                 .catch(function () { setMsg(L('Could not load, try again.', 'تعذّر التحميل، حاول مرة أخرى.'), false); });
@@ -284,6 +286,8 @@
                     fillTeachers(teachers, 'f-teacher', true);
                 })
                 .catch(function () {});
+        }
+        if (isBoss) {
             post({ action: 'rateList' })
                 .then(function (j) { if (j && j.ok) renderRates(j.rates); })
                 .catch(function () {});

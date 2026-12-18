@@ -205,12 +205,17 @@
         var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
         var isStaff = role && (role.role === 'admin' || role.role === 'support' || role.role === 'supervision');
         if (!isStaff) { location.replace('hub.html'); return; }
-        /* editing or removing a name in these lists is administration only */
+        /* editing or removing a name in these lists is administration's. A teacher's
+           record is the one exception: support runs it exactly as administration does. */
         var isAdmin = role.role === 'admin';
+        var isSupport = role.role === 'support';
 
         var qs = new URLSearchParams(location.search);
         var kind = qs.get('kind') === 'teachers' ? 'teacher' : 'student';
         var isTeachers = kind === 'teacher';
+        /* the teachers screen is identical for administration and support: same fields,
+           same add with both rates and a start date, same edit and delete */
+        var canEdit = isAdmin || (isTeachers && isSupport);
 
         function L(en, ar) { return (window.WASL_LANG && WASL_LANG.get() === 'ar') ? ar : en; }
         function esc(s) {
@@ -236,8 +241,8 @@
             var langRow = document.getElementById('lang-row');
             if (langRow) langRow.style.display = isTeachers ? 'none' : '';
             var rateBox = document.getElementById('new-rates');
-            if (rateBox) rateBox.style.display = (isTeachers && isAdmin) ? '' : 'none';
-            if (isTeachers && isAdmin) {
+            if (rateBox) rateBox.style.display = (isTeachers && canEdit) ? '' : 'none';
+            if (isTeachers && canEdit) {
                 document.getElementById('lbl-new-ar').textContent = L('Rate per hour · Arabic', 'سعر الساعة · عربي');
                 document.getElementById('lbl-new-en').textContent = L('Rate per hour · English', 'سعر الساعة · إنجليزي');
                 document.getElementById('lbl-new-from').textContent = L('Takes effect on', 'يبدأ من');
@@ -261,9 +266,9 @@
             var r = rates[norm(name)];
             return r && r.from ? r.from : '';
         }
-        /* both rates on the teacher's row, for administration only: they are money */
+        /* both rates on the teacher's row, for administration and support alike */
         function rateLine(name) {
-            if (!isTeachers || !isAdmin) return '';
+            if (!isTeachers || !canEdit) return '';
             var r = rates[norm(name)] || {};
             var bits = [];
             if (r.ar !== undefined && r.ar !== '') bits.push(L('Arabic ', 'عربي ') + r.ar);
@@ -337,7 +342,7 @@
                         + '<span class="item-top">' + esc(names[i]) + '</span>'
                         + '<span class="zone-line">' + esc(L('Where they are: ', 'مكانهم: ')) + esc(zlab) + rateLine(names[i])
                         + '</span>'
-                        + (isAdmin
+                        + (canEdit
                             ? '<span class="acts">'
                               + '<button type="button" class="mini" data-tedit="' + i + '" aria-label="' + L('Edit', 'تعديل') + '" title="' + L('Edit', 'تعديل') + '">✏️</button>'
                               + '<button type="button" class="mini del" data-del="' + i + '" aria-label="' + L('Delete', 'حذف') + '" title="' + L('Delete', 'حذف') + '">🗑️</button>'
@@ -389,7 +394,7 @@
                     + '</div>';
             }
             box.innerHTML = html;
-            if (isAdmin) wire();
+            if (canEdit) wire();
         }
 
         /* same source the saved-reports filters use: the sheet bridge, sheet tab as backup */
@@ -677,7 +682,7 @@
 
         /* changing an existing teacher's rate from their own record */
         function saveRowRates(name, i) {
-            if (!isTeachers || !isAdmin) return;
+            if (!isTeachers || !canEdit) return;
             var ar = String((document.getElementById('ra-' + i) || {}).value || '').trim();
             var en = String((document.getElementById('re-' + i) || {}).value || '').trim();
             var from = String((document.getElementById('rf-' + i) || {}).value || '').trim();
@@ -698,7 +703,7 @@
 
         /* the two rates she typed on the add form, each one a dated entry of its own */
         function saveNewRates(name) {
-            if (!isTeachers || !isAdmin) return Promise.resolve();
+            if (!isTeachers || !canEdit) return Promise.resolve();
             var ar = String((document.getElementById('new-rate-ar') || {}).value || '').trim();
             var en = String((document.getElementById('new-rate-en') || {}).value || '').trim();
             var from = String((document.getElementById('new-rate-from') || {}).value || '').trim();
@@ -722,16 +727,32 @@
         }
 
         function loadRates() {
-            if (!isTeachers || !isAdmin) return Promise.resolve();
+            if (!isTeachers || !canEdit) return Promise.resolve();
             return postName('rateList', {}).then(function (j) {
                 if (!j || !j.ok) return;
                 rates = {};
-                (j.rates || []).forEach(function (r) {
-                    var k = norm(r.teacher);
+                var list = j.rates || [];
+                function slot(name) {
+                    var k = norm(name);
                     if (!rates[k]) rates[k] = {};
-                    rates[k][r.lang === 'en' ? 'en' : 'ar'] = r.rate;
+                    return rates[k];
+                }
+                /* a rate set for both languages fills whichever field she left empty;
+                   a rate set for one language always wins over it */
+                list.forEach(function (r) {
+                    if (r.lang === 'en') slot(r.teacher).en = r.rate;
+                    else if (r.lang === 'ar') slot(r.teacher).ar = r.rate;
+                });
+                list.forEach(function (r) {
+                    if (r.lang !== 'both') return;
+                    var s = slot(r.teacher);
+                    if (s.ar === undefined) s.ar = r.rate;
+                    if (s.en === undefined) s.en = r.rate;
+                });
+                list.forEach(function (r) {
+                    var s = slot(r.teacher);
                     var d = String(r.from_date || '');
-                    if (d && (!rates[k].from || d > rates[k].from)) rates[k].from = d;
+                    if (d && (!s.from || d > s.from)) s.from = d;
                 });
                 render();
             }).catch(function () {});

@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 38;
+var VERSION = 39;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -216,7 +216,8 @@ function renameName(body) {
   var to = cleanName(body.to);
   if (!from || !to) throw new Error('missing name');
   if (to.length > 120) to = to.slice(0, 120);
-  checkAdmin(body);
+  /* a teacher's name: administration and support. A student's stays administration's. */
+  if (kind === 'teacher') checkTeacherEdit(body); else checkAdmin(body);
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -551,6 +552,23 @@ function checkAdmin(body) {
   if (activeStaffForRole('admin').length) throw new Error('not-admin');
   if (same(body && body.pass, adminPass())) return true;
   throw new Error('wrong-password');
+}
+
+/* a teacher's record is administration's and technical support's alike: the two roles
+   see the same screen and may do the same things on a teacher. Every other gate keeps
+   its own rule, so support still never reaches the money totals or a recorded lesson. */
+function checkTeacherEdit(body) {
+  if (body && body.__role) {
+    if (body.__role !== 'admin' && body.__role !== 'support') throw new Error('not-admin');
+    return true;
+  }
+  var who = staffByPass(body && body.pass);
+  if (who) {
+    if (who.role !== 'admin' && who.role !== 'support') throw new Error('not-admin');
+    body.__staff = who.name;
+    return true;
+  }
+  return checkAdmin(body);
 }
 
 /* the sign-in screen asks which names exist for a role: names only, no passwords */
@@ -1458,7 +1476,7 @@ function singleRate(rates, teacher) {
 
 /* administration sets a rate, and the date it takes effect, so an old month keeps its own rate */
 function rateSet(body) {
-  checkAdmin(body);
+  checkTeacherEdit(body);   /* administration and support, the same teacher record */
   var teacher = cleanName(body.teacher);
   var rate = Number(String(body.rate === undefined || body.rate === null ? '' : body.rate).replace(',', '.'));
   var from = normDate(body.from_date);
@@ -1495,8 +1513,9 @@ function rateList(body) {
   var role = String((body && body.__role) || '');
   var me = cleanName(body && body.__staff);
   var all = readRates();
-  /* money is administration's: support and supervision do not see rates */
-  if (role === 'admin') return { ok: true, version: VERSION, rates: all };
+  /* the teacher's own record shows his rates to administration and support alike;
+     the money totals page stays administration's */
+  if (role === 'admin' || role === 'support') return { ok: true, version: VERSION, rates: all };
   if (role === 'teacher') {
     return { ok: true, version: VERSION,
              rates: all.filter(function (r) { return normText(r.teacher) === normText(me); }) };
@@ -1986,8 +2005,9 @@ function deleteName(body) {
   if (!kind) throw new Error('missing kind');
   var name = cleanName(body.name);
   if (!name) throw new Error('missing name');
-  /* removing a name from the students or teachers list is administration only */
-  checkAdmin(body);
+  /* removing a teacher is administration's and support's; removing a student stays
+     administration's */
+  if (kind === 'teacher') checkTeacherEdit(body); else checkAdmin(body);
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);

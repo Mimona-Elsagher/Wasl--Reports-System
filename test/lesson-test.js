@@ -350,6 +350,30 @@ function fixture() {
     ok('an absent trial adds nothing to the money', afterAbsent.paid === 1 && afterAbsent.paid_minutes === 60, JSON.stringify(afterAbsent));
   }
 
+  /* the teachers screen is the same for administration and support; every other door stays shut */
+  {
+    const { ctx: c } = fixture();
+    const S = { __role: 'support', __staff: 'Rabab' };
+    ok('support renames a teacher',
+       c.renameName(Object.assign({}, S, { kind: 'teacher', from: 'Menna Nour', to: 'Menna Nour Ali' })).ok === true);
+    ok('support sets both rates on that teacher',
+       c.rateSet(Object.assign({}, S, { teacher: 'Menna Nour Ali', rate: 90, lang: 'ar', from_date: '2026-12-01' })).ok === true &&
+       c.rateSet(Object.assign({}, S, { teacher: 'Menna Nour Ali', rate: 110, lang: 'en', from_date: '2026-12-01' })).ok === true);
+    ok('support reads those rates on the teacher screen', (c.rateList(S).rates || []).length === 2);
+    ok('support sets where a teacher is',
+       c.zoneSet(Object.assign({}, S, { name: 'Menna Nour Ali', role: 'teacher', zone: 'Africa/Cairo' })).ok === true);
+    ok('support deletes a teacher',
+       c.deleteName(Object.assign({}, S, { kind: 'teacher', name: 'Menna Nour Ali' })).deleted === true);
+    ok('support cannot rename a student',
+       err(() => c.renameName(Object.assign({}, S, { kind: 'student', from: 'Haroun Alqirsh', to: 'Haroun A' }))) === 'not-admin');
+    ok('support cannot delete a student',
+       err(() => c.deleteName(Object.assign({}, S, { kind: 'student', name: 'Haroun Alqirsh' }))) === 'not-admin');
+    ok('support still cannot see the money totals',
+       err(() => c.earnings(Object.assign({}, S, { from: '2026-12-01', to: '2026-12-31' }))) === 'not-admin');
+    ok('support still cannot edit a recorded lesson',
+       err(() => c.lessonEdit(Object.assign({}, S, { lesson_id: 'x', status: 'done' }))) === 'not-admin');
+  }
+
   /* money: rates that take effect on a date, and who may see what */
   {
     const { ctx: ctx6 } = fixture();
@@ -358,7 +382,9 @@ function fixture() {
 
     ctx6.rateSet(Object.assign({ __role: 'admin' }, { teacher: 'Menna Nour', rate: 100, from_date: '2026-01-01' }));
     ctx6.rateSet(Object.assign({ __role: 'admin' }, { teacher: 'Menna Nour', rate: 150, from_date: '2026-12-01' }));
-    ok('support cannot set a rate', err(() => ctx6.rateSet({ __role: 'support', teacher: 'Menna Nour', rate: 1, from_date: '2026-12-01' })) === 'not-admin');
+    ok('support sets a rate exactly as administration does',
+       ctx6.rateSet({ __role: 'support', teacher: 'Menna Nour', rate: 150, from_date: '2026-12-01' }).ok === true);
+    ok('supervision cannot set a rate', err(() => ctx6.rateSet({ __role: 'supervision', teacher: 'Menna Nour', rate: 1, from_date: '2026-12-01' })) === 'not-admin');
     ok('a teacher cannot set a rate', err(() => ctx6.rateSet(Object.assign({}, T, { rate: 1, from_date: '2026-12-01' }))) === 'not-admin');
     ok('setting the same date again replaces the rate',
        ctx6.rateList(A).rates.filter(r => r.from_date === '2026-12-01').length === 1);
