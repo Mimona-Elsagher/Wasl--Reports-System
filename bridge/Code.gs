@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 58;
+var VERSION = 59;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -1114,6 +1114,18 @@ function ensureWidth_(sh, n) {
   return sh;
 }
 
+/* A lesson row is built by column name, never by counting commas: adding a column then
+   leaves its cell empty instead of making the row one value short, which is what made
+   Sheets refuse every lesson write with "the range has 18 columns but the data has 17". */
+function lessonRow_(vals) {
+  var out = [];
+  for (var i = 0; i < LESSON_HEADERS.length; i++) {
+    var v = vals ? vals[LESSON_HEADERS[i]] : '';
+    out.push(v === undefined || v === null ? '' : v);
+  }
+  return out;
+}
+
 function lessonTab() {
   var ss = openLessonsBook();
   var sh = ss.getSheetByName(LESSON_TAB);
@@ -1300,8 +1312,11 @@ function makeLessonsBetween_(sch, fromKey, toKey) {
   if (!dates.length) return 0;
   var rows = [];
   for (var d = 0; d < dates.length; d++) {
-    rows.push([lessonId(), sch.schedule_id, dates[d], sch.time, sch.length, sch.teacher, sch.student,
-               '', '', '', '', '', nowStamp(), '', startUtcOf(dates[d], sch.time, sch.tz), sch.tz || '', '']);
+    rows.push(lessonRow_({
+      lesson_id: lessonId(), schedule_id: sch.schedule_id, date: dates[d], time: sch.time,
+      length: sch.length, teacher: sch.teacher, student: sch.student, created_at: nowStamp(),
+      start_utc: startUtcOf(dates[d], sch.time, sch.tz), tz: sch.tz || ''
+    }));
   }
   if (!rows.length) return 0;
   var sh = lessonTab();
@@ -1607,8 +1622,10 @@ function lessonAdd(body) {
     if (clash.length) return conflictOut_(clash);
     var id = lessonId();
     var zone = String(body.tz || '').trim() || Session.getScriptTimeZone();
-    var row = [id, '', date, time, length, teacher, student, '', '', '', '', '', nowStamp(), trial ? 'yes' : '',
-               startUtcOf(date, time, zone), zone, ''];
+    var row = lessonRow_({
+      lesson_id: id, date: date, time: time, length: length, teacher: teacher, student: student,
+      created_at: nowStamp(), trial: trial ? 'yes' : '', start_utc: startUtcOf(date, time, zone), tz: zone
+    });
     var last = sh.getLastRow();
     if (last < 2) sh.getRange(2, 1, 1, LESSON_COLS).setValues([row]);
     else sh.getRange(last + 1, 1, 1, LESSON_COLS).setValues([row]);

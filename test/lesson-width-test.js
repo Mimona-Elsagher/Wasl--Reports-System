@@ -33,5 +33,17 @@ ok('the save made the lessons it promised', saved && Number(saved.created) > 0, 
 const after = lessons.getRange(1, 1, 1, 18).getDisplayValues()[0];
 ok('the tab was widened and now carries the late_report label', String(after[17]).trim() === 'late_report', JSON.stringify(after.slice(15)));
 
+/* the row itself must be exactly as wide as the labels, or Sheets refuses the write */
+const grid = lessons.getRange(1, 1, lessons.getLastRow(), 18).getDisplayValues();
+const header = grid[0];
+const firstRow = grid[1] || [];
+ok('a lesson row is as wide as the labels', firstRow.length === header.length, JSON.stringify([firstRow.length, header.length]));
+const at = n => String(firstRow[header.indexOf(n)] || '').trim();
+ok('every value sits under its own label',
+  at('lesson_id') !== '' && at('schedule_id') !== '' && at('date') !== '' && at('time') === '23:41'
+  && at('teacher') === 'Aziza Elnelly' && at('student') === 'Haroun Alqirsh'
+  && at('tz') === 'Africa/Cairo' && at('late_report') === '',
+  JSON.stringify({ id: at('lesson_id'), time: at('time'), tz: at('tz'), late: at('late_report'), role: at('marked_role') }));
+
 console.log(fails ? fails + ' FAILED' : 'all checks passed');
 process.exit(fails ? 1 : 0);
