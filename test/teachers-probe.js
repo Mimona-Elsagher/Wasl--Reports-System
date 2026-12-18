@@ -48,8 +48,10 @@
     };
     if (/probe=open/.test(location.search)) return finish(out);
     if ((document.getElementById('nm-0') || {}).value !== undefined) document.getElementById('nm-0').value = 'Menna Nour Ali';
-    if (document.getElementById('ra-0')) document.getElementById('ra-0').value = '130';
-    if (document.getElementById('rf-0')) document.getElementById('rf-0').value = '2026-12-20';
+    if (!/mode=rename/.test(location.search)) {
+      if (document.getElementById('ra-0')) document.getElementById('ra-0').value = '130';
+      if (document.getElementById('rf-0')) document.getElementById('rf-0').value = '2026-12-20';
+    }
     var save = document.querySelector('[data-tsave="0"]');
     if (save) save.click();
     setTimeout(function () {

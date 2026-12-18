@@ -614,6 +614,7 @@
             }
             /* a renamed teacher keeps his rates: they are written again under the new name */
             var carry = renamed && (old.ar !== undefined || old.en !== undefined);
+            var carried = carry && !arChanged && !enChanged;
             if (carry && !start) start = String(old.from || '');
             var wanted = [];
             if ((arChanged || carry) && ar) wanted.push({ lang: 'ar', rate: ar });
@@ -652,12 +653,16 @@
                     });
                 });
                 chain.then(function () {
-                    if (wanted.length) did.push(L('rate', 'السعر'));
+                    var rated = arChanged || enChanged;
+                    if (rated) did.push(L('rate', 'السعر'));
                     if (!did.length) { setMsg(L('Nothing changed.', 'لا يوجد تغيير.'), true); return; }
+                    var tail = '';
+                    if (carried) tail += L(' The rates moved with the new name.', ' انتقلت الأسعار مع الاسم الجديد.');
+                    if (rated) tail += L(' A new rate starts on the date you chose; lessons before it keep the old rate.',
+                                        ' يسري السعر الجديد من التاريخ الذي اخترته، وتبقى الحصص السابقة بالسعر القديم.');
                     return loadRates().then(function () {
                         render();
-                        setMsg(L('Saved: ' + did.join(', ') + '. A new rate starts on the date you chose; lessons before it keep the old rate.',
-                                 'تم الحفظ: ' + did.join('، ') + '. يسري السعر الجديد من التاريخ الذي اخترته، وتبقى الحصص السابقة بالسعر القديم.'), true);
+                        setMsg(L('Saved: ' + did.join(', ') + '.' + tail, 'تم الحفظ: ' + did.join('، ') + '.' + tail), true);
                     });
                 }).catch(function (err) {
                     var m = err && err.message;

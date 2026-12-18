@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path'), http = require('http');
 const { execFile } = require('child_process');
 const { fixture } = require('./_head.js');
-const ROOT = path.join(__dirname, '..');
+const ROOT = process.env.WASL_ROOT || path.join(__dirname, '..');
 const PORT = 8098;
 
 /* the real bridge code, so the money page is fed what the bridge actually sends */
@@ -138,11 +138,26 @@ const results = [];
 const check = (label, cond, extra) => { results.push((cond ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : '')); };
 
 server.listen(PORT, async () => {
+  if (process.env.ONLY === 'rename') {
+    const one = await run(base + '/names.html?kind=teachers&who=admin&lang=ar&probe=1&dump=1&mode=rename&t=99', null, true);
+    console.log('posts: ' + JSON.stringify(POSTED));
+    console.log('msg: ' + (one && one.afterSaveMsg));
+    console.log('rows: ' + JSON.stringify(one && one.rowsAfter));
+    server.close();
+    return;
+  }
   /* 1. the teachers page, administration, Arabic, with the edit panel open and a save made */
   const t1 = await run(base + '/names.html?kind=teachers&who=admin&lang=ar&probe=1&dump=1&t=1', null, true);
   fs.writeFileSync('/tmp/teachers-probe.json', JSON.stringify(t1, null, 1));
   console.log('=== teachers admin (ar) ===');
   console.log(JSON.stringify(t1, null, 1));
+
+  /* 1b. renaming only: the teacher's rates must follow the new name */
+  const t1b = await run(base + '/names.html?kind=teachers&who=admin&lang=ar&probe=1&dump=1&mode=rename&t=13', null, true);
+  const ratePosts = POSTED.filter(b => b.action === 'rateSet');
+  console.log('\n=== rename only: posts ===');
+  console.log(JSON.stringify(ratePosts));
+  console.log('rowsAfter: ' + JSON.stringify(t1b && t1b.rowsAfter));
 
   /* 2. the teachers page, support */
   const t2 = await run(base + '/names.html?kind=teachers&who=support&lang=en&probe=1&dump=1&t=2', null, true);
