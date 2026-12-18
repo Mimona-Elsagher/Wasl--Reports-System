@@ -91,9 +91,13 @@ const HUB_PROBE = `
       cards: cards.map(function (c) {
       var rows = Array.prototype.slice.call(c.querySelectorAll('.lesson-acts .acts-row'));
       return {
-        state: (c.querySelector('.state') || {}).textContent,
+        state: (c.querySelector('.state-ico span') || {}).textContent,
         rowCounts: rows.map(function (r) { return r.querySelectorAll('button').length; }),
-        labels: rows.map(function (r) { return Array.prototype.map.call(r.querySelectorAll('button'), function (b) { return b.textContent.trim(); }); }),
+        labels: rows.map(function (r) { return Array.prototype.map.call(r.querySelectorAll('.act .cap'), function (b) { return b.textContent.trim(); }); }),
+        icons: rows.map(function (r) { return r.querySelectorAll('button svg').length; }),
+        stateIcon: !!c.querySelector('.state-ico svg'),
+        shellTop: (document.querySelector('.app-shell') || {}).getBoundingClientRect ? Math.round(document.querySelector('.app-shell').getBoundingClientRect().top) : null,
+        bodyAlign: getComputedStyle(document.body).alignItems,
         report: !!c.querySelector('.lesson-link'),
         badge: !!c.querySelector('.trial-tag')
       };
@@ -238,6 +242,13 @@ function dump(page) {
   const apoCard = cards.filter(c => /اعتذر|Apologized/.test(c.state || ''))[0] || {};
   ok('the five statuses sit in two rows, three then two',
      JSON.stringify(doneCard.rowCounts) === JSON.stringify([3, 2]), JSON.stringify(doneCard.rowCounts));
+  ok('every status is a small icon, not a wide bar',
+     JSON.stringify(doneCard.icons) === JSON.stringify([3, 2]), JSON.stringify(doneCard.icons));
+  ok('the lesson carries its own small state icon',
+     doneCard.stateIcon === true && apoCard.stateIcon === true, JSON.stringify([doneCard.stateIcon, apoCard.stateIcon]));
+  ok('the page starts at the top, so the logo and the name are reachable',
+     typeof doneCard.shellTop === 'number' && doneCard.shellTop >= 0,
+     JSON.stringify([doneCard.bodyAlign, doneCard.shellTop]));
   const rowsL = doneCard.labels || [];
   const second = (rowsL[1] || []).join(' ');
   const first = (rowsL[0] || []).join(' ');

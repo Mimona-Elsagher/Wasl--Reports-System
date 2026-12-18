@@ -172,6 +172,16 @@
     function lessonWhen(les) {
         return prettyDate(lessonDay(les)) + ' · ' + lessonTime(les);
     }
+    /* the same five state icons administration and support see, drawn here for the teacher */
+    var STATUS_ICONS = {
+        done: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.7 2.7L16 9.6"/></svg>',
+        absent: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9.5" cy="8" r="3.4"/><path d="M3.5 19.2c0-3 2.7-5.3 6-5.3 1 0 2 .22 2.8.62"/><path d="M15.4 15.2l4.6 4.6M20 15.2l-4.6 4.6"/></svg>',
+        apologized: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.4c0 3.5-3.4 6.3-7.5 6.3-.9 0-1.8-.13-2.6-.36L6 20.1v-3.2c-1.6-1.15-2.5-2.8-2.5-4.6 0-3.5 3.4-6.3 7.5-6.3s9.5 2 9.5 5.4z"/><path d="M12.4 13.4l-1 .9-1-.9c-1-.9-1.5-1.6-1.2-2.3.3-.7 1.4-.8 1.8-.1.4-.7 1.5-.8 1.8-.1.3.7-.2 1.4-1.4 2.5z"/></svg>',
+        'teacher-absent': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9.5" cy="8" r="3.4"/><path d="M3.5 19.2c0-3 2.7-5.3 6-5.3 1 0 2 .22 2.8.62"/><path d="M15.4 15.2l4.6 4.6M20 15.2l-4.6 4.6"/></svg>',
+        'teacher-apology': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.4c0 3.5-3.4 6.3-7.5 6.3-.9 0-1.8-.13-2.6-.36L6 20.1v-3.2c-1.6-1.15-2.5-2.8-2.5-4.6 0-3.5 3.4-6.3 7.5-6.3s9.5 2 9.5 5.4z"/><path d="M12.4 13.4l-1 .9-1-.9c-1-.9-1.5-1.6-1.2-2.3.3-.7 1.4-.8 1.8-.1.4-.7 1.5-.8 1.8-.1.3.7-.2 1.4-1.4 2.5z"/></svg>',
+        scheduled: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.2V12l3.2 2"/></svg>'
+    };
+
     function statusWord(st) {
         if (st === 'done') return L('Done', 'تم');
         if (st === 'apologized') return L('Apologized', 'اعتذر');
@@ -297,8 +307,9 @@
             /* a student sees the lesson, never how it went */
             if (role.role !== 'student') {
                 var st = document.createElement('div');
-                st.className = 'state ' + (les.status || '');
-                st.textContent = statusWord(les.status);
+                var k = STATUS_ICONS[les.status] ? les.status : 'scheduled';
+                st.className = 'state-ico ' + k;
+                st.innerHTML = STATUS_ICONS[k] + '<span>' + statusWord(les.status) + '</span>';
                 card.appendChild(st);
             }
 
@@ -313,11 +324,15 @@
                     var line = document.createElement('div');
                     line.className = 'acts-row';
                     row.forEach(function (pair) {
+                        var wrap = document.createElement('div');
+                        wrap.className = 'act';
                         var b = document.createElement('button');
                         b.type = 'button';
                         /* a settled lesson dims every button the same way, so none of them reads as chosen */
                         b.className = settled ? 'settled' : pair[0];
-                        b.textContent = pair[1];
+                        b.innerHTML = STATUS_ICONS[pair[0]] || '';
+                        b.setAttribute('aria-label', pair[1]);
+                        b.title = pair[1];
                         if (settled) {
                             /* the mark is final: the buttons stay on screen and say why they do nothing */
                             b.style.opacity = '.45';
@@ -329,7 +344,12 @@
                         } else {
                             b.addEventListener('click', function () { mark(les, pair[0]); });
                         }
-                        line.appendChild(b);
+                        var cap = document.createElement('span');
+                        cap.className = 'cap';
+                        cap.textContent = pair[1];
+                        wrap.appendChild(b);
+                        wrap.appendChild(cap);
+                        line.appendChild(wrap);
                     });
                     acts.appendChild(line);
                 });

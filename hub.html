@@ -26,16 +26,22 @@
     <style>
         :root { --gold: #b4975a; --dark-gold: #8e733f; --cream: #fcfaf7; --brown: #3d2c1d; }
         * { box-sizing: border-box; }
-        html, body { height: 100%; margin: 0; }
+        html { height: 100%; }
+        /* the card starts at the top and the page scrolls normally, so the logo and the name
+           are always reachable on a phone */
         body {
             font-family: 'Inter', 'Tajawal', sans-serif;
             background: linear-gradient(160deg, #fcfaf7 0%, #f3ead9 100%);
             color: var(--brown);
+            margin: 0;
             min-height: 100dvh;
             display: flex;
-            align-items: center;
+            align-items: flex-start;
             justify-content: center;
             padding: 16px;
+            box-sizing: border-box;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
         }
         html[lang="ar"] body { font-family: 'Tajawal', 'Inter', sans-serif; }
         .app-shell {
@@ -163,9 +169,26 @@
             padding: 12px 14px 6px; margin: 0 0 12px; }
         .missing-card h2 { font-size: 15px; font-weight: 800; color: var(--dark-gold); margin: 0 0 8px; }
         .missing-card .lesson-link { margin: 0 0 8px; }
-        .lesson-acts { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-        .lesson-acts .acts-row { display: flex; gap: 6px; }
-        .lesson-acts .acts-row button { flex: 1 1 0; min-width: 0; white-space: nowrap; }
+        .lesson-acts { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; align-items: center; }
+        .lesson-acts .acts-row { display: flex; gap: 16px; justify-content: center; }
+        .lesson-acts .act { display: flex; flex-direction: column; align-items: center; width: 52px; }
+        .lesson-acts .act button {
+            width: 40px; height: 40px; padding: 0; border-radius: 12px; border: 1.5px solid #e6d8b6;
+            background: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer;
+        }
+        .lesson-acts .act button svg { width: 21px; height: 21px; }
+        .lesson-acts .act button.done svg { color: #2f7a4d; }
+        .lesson-acts .act button.absent svg { color: #c0392b; }
+        .lesson-acts .act button.apologized svg { color: #a08a5f; }
+        .lesson-acts .act button.teacher-absent svg { color: #a03a2b; }
+        .lesson-acts .act button.teacher-apology svg { color: #8a6fb0; }
+        .lesson-acts .act button.settled { opacity: .45; border-style: dashed; }
+        .lesson-acts .act .cap { font-size: 9.5px; line-height: 1.15; margin-top: 3px; color: #8a7346; font-weight: 700; }
+        .state-ico { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 800; }
+        .state-ico svg { width: 16px; height: 16px; }
+        .state-ico.done { color: #2f7a4d; } .state-ico.absent { color: #c0392b; }
+        .state-ico.apologized { color: #a08a5f; } .state-ico.teacher-absent { color: #a03a2b; }
+        .state-ico.teacher-apology { color: #8a6fb0; }
         .lesson-acts button {
             flex: 1 1 0; padding: 9px 8px; border-radius: 11px; border: 1.5px solid #e2d6bd; background: #f7f2e8;
             color: var(--brown); font-family: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer;
