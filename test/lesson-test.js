@@ -446,7 +446,7 @@ function fixture() {
     add('2026-12-05', '10:00', 'done', true, true);              /* a trial never pays */
 
     const nov = ctx6.earnings(Object.assign({ __role: 'admin' }, { from: '2026-11-01', to: '2026-11-30' }));
-    ok('the November rate is the one in force then', nov.total.amount === 100 && nov.total.paid === 1, JSON.stringify(nov.total));
+    ok('the November rate is the one in force then', nov.total.amount === 100 && nov.total.paid === 1, JSON.stringify(nov.total) + ' rows ' + JSON.stringify(ctx6.lessonList(A).lessons.filter(l => l.date < '2026-12-01').map(l => [l.date, l.time, l.status, l.marked_role, l.has_report])));
     const dec = ctx6.earnings(Object.assign({ __role: 'admin' }, { from: '2026-12-01', to: '2026-12-31' }));
     ok('the December rate is the new one', dec.total.amount === 150 && dec.total.paid === 1, JSON.stringify(dec.total));
     const both = ctx6.earnings(Object.assign({ __role: 'admin' }, { from: '2026-11-01', to: '2026-12-31' }));

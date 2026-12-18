@@ -278,34 +278,42 @@
                 var acts = document.createElement('div');
                 acts.className = 'lesson-acts';
                 var settled = !!les.status;
-                [['done', L('Done', 'تم')], ['absent', L('Absent', 'غياب')], ['apologized', L('Apologized', 'اعتذر')],
-                 ['teacher-absent', L('Teacher absence', 'غياب من المعلم')],
-                 ['teacher-apology', L('Teacher apology', 'اعتذار من المعلم')]].forEach(function (pair) {
-                    var b = document.createElement('button');
-                    b.type = 'button';
-                    b.className = pair[0];
-                    b.textContent = pair[1];
-                    if (settled) {
-                        /* the mark is final: the buttons stay on screen and say why they do nothing */
-                        b.style.opacity = '.45';
-                        b.style.borderStyle = 'dashed';
-                        b.addEventListener('click', function () {
-                            hubMsg(L('This mark is recorded and cannot be changed. Only administration can change it.',
-                                     'تم تسجيل هذه الحصة ولا يمكن تغييرها. الإدارة وحدها تعدّلها.'));
-                        });
-                    } else {
-                        b.addEventListener('click', function () { mark(les, pair[0]); });
-                    }
-                    acts.appendChild(b);
+                /* the three the student's side decides, then the two the teacher's side does */
+                [ [['done', L('Done', 'تم')], ['absent', L('Absent', 'غياب')], ['apologized', L('Apologized', 'اعتذر')]],
+                  [['teacher-absent', L('Teacher absence', 'غياب من المعلم')],
+                   ['teacher-apology', L('Teacher apology', 'اعتذار من المعلم')]] ].forEach(function (row) {
+                    var line = document.createElement('div');
+                    line.className = 'acts-row';
+                    row.forEach(function (pair) {
+                        var b = document.createElement('button');
+                        b.type = 'button';
+                        /* a settled lesson dims every button the same way, so none of them reads as chosen */
+                        b.className = settled ? 'settled' : pair[0];
+                        b.textContent = pair[1];
+                        if (settled) {
+                            /* the mark is final: the buttons stay on screen and say why they do nothing */
+                            b.style.opacity = '.45';
+                            b.style.borderStyle = 'dashed';
+                            b.addEventListener('click', function () {
+                                hubMsg(L('This mark is recorded and cannot be changed. Only administration can change it.',
+                                         'تم تسجيل هذه الحصة ولا يمكن تغييرها. الإدارة وحدها تعدّلها.'));
+                            });
+                        } else {
+                            b.addEventListener('click', function () { mark(les, pair[0]); });
+                        }
+                        line.appendChild(b);
+                    });
+                    acts.appendChild(line);
                 });
                 card.appendChild(acts);
             }
-            /* the report of that lesson, opened with the date, the teacher and the student already set */
-            if (role.role === 'teacher') {
+            /* the report belongs to a lesson that was actually attended and has none yet: an absent
+               or apologised lesson needs no report, so it gets neither the button nor the badge */
+            if (role.role === 'teacher' && needsReport(les)) {
                 var a = document.createElement('a');
                 a.href = 'daily-report.html?lesson=' + encodeURIComponent(les.lesson_id);
                 a.className = 'lesson-link';
-                a.textContent = les.has_report ? L('Open the report', 'افتح التقرير') : L('Write the report', 'اكتب التقرير');
+                a.textContent = L('Write the report', 'اكتب التقرير');
                 card.appendChild(a);
             }
             todayBox.appendChild(card);

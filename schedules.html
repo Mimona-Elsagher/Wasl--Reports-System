@@ -127,6 +127,8 @@
         .sess-state.done svg { color: #2f7a4d; }
         .sess-state.absent svg { color: #c0392b; }
         .sess-state.apologized svg { color: #b4884a; }
+        .sess-acts .acts-row { display: flex; gap: 6px; flex-wrap: nowrap; }
+        .sess-acts .acts-row .mini { flex: 1 1 0; min-width: 0; }
         .sess-state.teacher-apology svg { color: #8a6fb0; }
         .sess-state.teacher-absent svg { color: #a03a2b; }
         .sess-state.scheduled svg { color: #9b8b6d; }
@@ -1021,9 +1023,16 @@
                 /* the teacher's buttons are visible on every row and untappable outside the
                    lesson's own window: the tap explains when instead of recording anything */
                 var windowLock = (iAm() === 'teacher' && markWindowOf(x) !== 'open') ? ' locked' : '';
-                var acts = MARK_KEYS.map(function (k) {
-                    return '<button type="button" class="mini' + (x.status === k ? ' on' : '') + lock + windowLock + '" data-smark="' + esc(x.lesson_id) + '" data-st="' + k + '">'
-                        + esc(L(STATUS_WORDS[k][0], STATUS_WORDS[k][1])) + '</button>';
+                /* a teacher reads the five as two rows: the three the student's side decides,
+                   then the two the teacher's side does */
+                var statusRows = (iAm() === 'teacher')
+                    ? [MARK_KEYS.slice(0, 3), MARK_KEYS.slice(3)]
+                    : [MARK_KEYS];
+                var acts = statusRows.map(function (row) {
+                    return '<div class="acts-row">' + row.map(function (k) {
+                        return '<button type="button" class="mini' + (x.status === k ? ' on' : '') + lock + windowLock + '" data-smark="' + esc(x.lesson_id) + '" data-st="' + k + '">'
+                            + esc(L(STATUS_WORDS[k][0], STATUS_WORDS[k][1])) + '</button>';
+                    }).join('') + '</div>';
                 }).join('');
                 acts += '<button type="button" class="mini' + lock + '" data-sedit="' + esc(x.lesson_id) + '">' + esc(L('Edit', 'تعديل')) + '</button>';
                 acts += '<button type="button" class="mini' + lock + '" data-sdel="' + esc(x.lesson_id) + '">' + esc(L('Delete', 'حذف')) + '</button>';
