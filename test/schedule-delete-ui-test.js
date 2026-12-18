@@ -1,0 +1,297 @@
+/* The delete icon beside Stop, and the delete-in-a-range flow it opens: the count she is
+   shown, the confirmation, the request that goes, and the refusal support gets for a past
+   range, in both languages at phone width. Renders real screenshots.
+   node test/schedule-delete-ui-test.js */
+const fs = require('fs'), path = require('path'), http = require('http');
+const { execFile } = require('child_process');
+const ROOT = path.join(__dirname, '..');
+const PORT = 8098;
+
+const SCHEDULES = [
+  { schedule_id: 'S1', student: 'Haroun Alqirsh', teacher: 'Menna Nour', days: '0', time: '16:00', length: 60,
+    start_date: '2026-11-01', end_date: '2027-03-01', period: 'weekly', state: 'active' },
+  { schedule_id: 'S2', student: 'Haroun Alqirsh', teacher: 'Aziza Elnelly', days: '3', time: '18:00', length: 45,
+    start_date: '2026-11-01', end_date: '2027-03-01', period: 'weekly', state: 'stopped' }
+];
+/* three lessons inside 2026-12-20..2026-12-22, one before it, one after it, and one that
+   belongs to the other schedule */
+const LESSONS = [
+  { lesson_id: 'L1', schedule_id: 'S1', date: '2026-12-06', time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: 'done' },
+  { lesson_id: 'L2', schedule_id: 'S1', date: '2026-12-20', time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: '' },
+  { lesson_id: 'L3', schedule_id: 'S1', date: '2026-12-21', time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: 'absent' },
+  { lesson_id: 'L4', schedule_id: 'S1', date: '2026-12-22', time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: '' },
+  { lesson_id: 'L5', schedule_id: 'S1', date: '2026-12-27', time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: '' },
+  { lesson_id: 'L6', schedule_id: 'S2', date: '2026-12-23', time: '18:00', length: 45, teacher: 'Aziza Elnelly', student: 'Haroun Alqirsh', status: '' }
+];
+
+let posted = [];
+let lessons = LESSONS.slice();
+/* the fake bridge answers as the role the page is signed in as, the way the token decides it */
+let currentRole = 'admin';
+
+function two(n) { return (n < 10 ? '0' : '') + n; }
+function todayKey() { const d = new Date(); return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
+
+const server = http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://127.0.0.1');
+  const send = o => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+  if (u.pathname === '/wasl-config.js') {
+    res.writeHead(200, { 'Content-Type': 'application/javascript' });
+    res.end('window.WASL_CONFIG={SHEET_ID:"x",SCRIPT_URL:"http://127.0.0.1:' + PORT + '/exec",TEACHER_TAB:"Teacher",STUDENT_TAB:"Student"};');
+    return;
+  }
+  if (u.pathname === '/exec') {
+    let b = '';
+    req.on('data', c => { b += c; });
+    req.on('end', () => {
+      let body = {};
+      try { body = JSON.parse(b || '{}'); } catch (e) {}
+      posted.push(body);
+      const action = body.action || '';
+      if (action === 'scheduleList') return send({ ok: true, version: 40, schedules: SCHEDULES });
+      if (action === 'teacherPeople') return send({ ok: true, version: 40, people: [{ name: 'Menna Nour' }, { name: 'Aziza Elnelly' }] });
+      if (action === 'list') return send({ ok: true, version: 40, names: ['Haroun Alqirsh', 'Malak Ibrahim'] });
+      if (action === 'lessonList') return send({ ok: true, version: 40, lessons: lessons });
+      if (action === 'scheduleDeleteLessons') {
+        /* the bridge's own rule, so the page is tested against the real answer */
+        if (currentRole === 'support' && body.from < todayKey()) return send({ ok: false, error: 'past-range', version: 40 });
+        const hit = lessons.filter(l => l.schedule_id === body.schedule_id && l.date >= body.from && l.date <= body.to);
+        const marked = hit.filter(l => l.status).length;
+        if (!body.confirm) return send({ ok: true, version: 40, count: hit.length, marked: marked, dry_run: true, today: todayKey() });
+        lessons = lessons.filter(l => hit.indexOf(l) < 0);
+        return send({ ok: true, version: 40, deleted: hit.length, marked: marked, dry_run: false, today: todayKey() });
+      }
+      return send({ ok: true, version: 40 });
+    });
+    return;
+  }
+  if (u.pathname === '/frame.html') {
+    const src = '/schedules.html' + (u.searchParams.get('src') || '');
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end('<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:#fff}iframe{border:0;width:390px;height:2400px;display:block}</style></head><body>'
+      + '<iframe id="f" src="' + src + '"></iframe>'
+      + '<script>setTimeout(function(){var d=document.getElementById("f").contentDocument;var p=d.getElementById("probe");var o=document.createElement("div");o.id="probe";o.textContent=p?p.textContent:JSON.stringify({missing:true,title:d.title});document.body.appendChild(o);},14000);<\/script>'
+      + '</body></html>');
+    return;
+  }
+  const file = path.join(ROOT, u.pathname === '/' ? 'index.html' : u.pathname.replace(/^\//, ''));
+  if (!file.startsWith(ROOT) || !fs.existsSync(file)) { res.writeHead(404); res.end('no'); return; }
+  let body = fs.readFileSync(file, 'utf8');
+  if (u.pathname === '/schedules.html') {
+    const lang = u.searchParams.get('lang') === 'en' ? 'en' : 'ar';
+    const who = u.searchParams.get('who') === 'support' ? 'support' : 'admin';
+    const sess = JSON.stringify({ role: who, name: who === 'admin' ? 'Mimona Elsagher' : 'Rabab', pass: 'p', token: 'tok', tokenExp: Date.now() + 3600000, exp: Date.now() + 3600000 });
+    body = body.replace('</head>', `<style>#probe{display:none!important}</style>
+<script>
+try{localStorage.setItem('wasl_role_v1', ${JSON.stringify(sess)});localStorage.setItem('wasl_lang_v1','${lang}');}catch(e){}
+window.confirm = function () { window.__confirmed = (window.__confirmed || 0) + 1; return true; };
+(function () {
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function until(fn, ms) {
+    var end = Date.now() + (ms || 8000);
+    return new Promise(function (resolve, reject) {
+      (function step() {
+        var v = null;
+        try { v = fn(); } catch (e) {}
+        if (v) return resolve(v);
+        if (Date.now() > end) return reject(new Error('timeout'));
+        setTimeout(step, 120);
+      })();
+    });
+  }
+  function set(id, v) { var el = document.getElementById(id); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }
+  function flat(el) { return el ? el.textContent.replace(/\\s+/g, ' ').trim() : ''; }
+  setTimeout(async function () {
+    var out = { lang: document.documentElement.getAttribute('lang'), errs: (window.__errs || []).slice(0, 3) };
+    try {
+      document.getElementById('opt-list').click();
+      await wait(300);
+      set('q-from', '2026-12-01'); set('q-to', '2026-12-31');
+      set('q-student', 'Haroun Alqirsh');
+      await until(function () { return document.querySelectorAll('#list .info-block .sch').length === 2; });
+      var acts = [].slice.call(document.querySelectorAll('#list .info-block .acts'));
+      out.acts = acts.map(function (a) {
+        return [].slice.call(a.children).map(function (b) {
+          return (b.querySelector('svg') ? 'icon' : 'text') + ':' + (b.textContent || '').trim() + (b.disabled ? ':off' : '');
+        });
+      });
+      var del = document.querySelector('#list .info-block [data-delsched]');
+      out.delButtons = document.querySelectorAll('#list [data-delsched]').length;
+      out.delHasSvg = !!(del && del.querySelector('svg'));
+      out.delLabel = del ? (del.getAttribute('aria-label') || '') : '';
+      out.stopStillThere = document.querySelectorAll('#list [data-stop]').length;
+      out.editStillThere = document.querySelectorAll('#list [data-edit]').length;
+
+      del.click();
+      await wait(250);
+      out.delCardShown = document.getElementById('del-card').style.display !== 'none';
+      out.listHidden = document.getElementById('list-card').style.display === 'none';
+      out.title = flat(document.getElementById('del-title'));
+      out.schedLine = flat(document.getElementById('del-sched'));
+      out.note = flat(document.getElementById('del-note'));
+      out.countEmpty = flat(document.getElementById('d-count'));
+      out.confirmOffWithNoDates = document.getElementById('d-confirm').disabled;
+
+      var who = ${JSON.stringify(who)};
+      /* a range that reaches back before today: support is refused, administration is not */
+      set('d-from', '2026-12-01'); set('d-to', '2026-12-22');
+      await wait(700);
+      out.pastCount = flat(document.getElementById('d-count'));
+      out.pastConfirmOff = document.getElementById('d-confirm').disabled;
+      out.pastCountIsError = document.getElementById('d-count').className.indexOf('err') > -1;
+
+      if (who === 'admin') {
+        set('d-from', '2026-12-20'); set('d-to', '2026-12-22');
+        await until(function () { return !document.getElementById('d-confirm').disabled; });
+        out.count = flat(document.getElementById('d-count'));
+        out.confirmOn = !document.getElementById('d-confirm').disabled;
+        document.getElementById('d-confirm').click();
+        await until(function () { return (document.getElementById('msg').textContent || '').indexOf('emoved') > -1 || (document.getElementById('msg').textContent || '').indexOf('حُذفت') > -1; });
+        out.msg = flat(document.getElementById('msg'));
+        out.backOnList = document.getElementById('list-card').style.display !== 'none';
+        out.confirmed = window.__confirmed || 0;
+        await wait(500);
+        out.afterSessions = document.querySelectorAll('#list .sess-one').length;
+        out.afterText = flat(document.getElementById('list')).slice(0, 120);
+      } else {
+        set('d-from', '2026-12-01'); set('d-to', '2026-12-22');
+        await wait(700);
+        out.pastCount = flat(document.getElementById('d-count'));
+        out.pastConfirmOff = document.getElementById('d-confirm').disabled;
+        out.pastCountIsError = document.getElementById('d-count').className.indexOf('err') > -1;
+        /* the bridge is never asked about a range the page already refuses */
+        set('d-from', '2026-12-20'); set('d-to', '2026-12-22');
+        await until(function () { return !document.getElementById('d-confirm').disabled; });
+        out.count = flat(document.getElementById('d-count'));
+      }
+      out.scrollWidth = document.documentElement.scrollWidth;
+      out.clientWidth = document.documentElement.clientWidth;
+      out.errs = (window.__errs || []).slice(0, 3);
+    } catch (e) { out.error = String(e && e.message); }
+    var d = document.createElement('div');
+    d.id = 'probe';
+    d.textContent = JSON.stringify(out);
+    document.body.appendChild(d);
+  }, 1200);
+})();
+</script>
+<script>window.__errs=[];window.addEventListener('error',function(e){window.__errs.push(String(e.message));});</script>
+</head>`);
+  }
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+  res.end(body);
+});
+
+function render(url, shot) {
+  return new Promise(resolve => {
+    const args = ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars',
+      '--window-size=500,2400', '--virtual-time-budget=40000', '--screenshot=' + shot,
+      '--dump-dom', 'http://127.0.0.1:' + PORT + '/frame.html?src=' + encodeURIComponent(url.replace('/schedules.html', ''))];
+    execFile('/usr/bin/google-chrome', args, { timeout: 110000, maxBuffer: 40 * 1024 * 1024 }, (err, so) => {
+      const m = String(so || '').match(/<div id="probe">([\s\S]*?)<\/div>/);
+      let parsed = null;
+      if (m) { try { parsed = JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')); } catch (e) { parsed = { parseError: String(e), raw: m[1].slice(0, 400) }; } }
+      resolve(parsed);
+    });
+  });
+}
+
+let fails = 0;
+function ok(label, cond, extra) {
+  console.log((cond ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : ''));
+  if (!cond) fails++;
+}
+
+(async () => {
+  await new Promise(r => server.listen(PORT, '127.0.0.1', r));
+
+  posted = []; currentRole = 'admin';
+  const arAdmin = await render('/schedules.html?lang=ar&who=admin', '/downloads/wasl-del-admin-ar.png');
+  const sentAdmin = posted.filter(p => p.action === 'scheduleDeleteLessons');
+  console.log('admin-ar: ' + JSON.stringify(arAdmin));
+
+  posted = []; lessons = LESSONS.slice(); currentRole = 'admin';
+  const enAdmin = await render('/schedules.html?lang=en&who=admin', '/downloads/wasl-del-admin-en.png');
+  const sentEn = posted.filter(p => p.action === 'scheduleDeleteLessons');
+  console.log('admin-en: ' + JSON.stringify(enAdmin));
+
+  posted = []; lessons = LESSONS.slice(); currentRole = 'support';
+  const arSupport = await render('/schedules.html?lang=ar&who=support', '/downloads/wasl-del-support-ar.png');
+  const sentSupport = posted.filter(p => p.action === 'scheduleDeleteLessons');
+  console.log('support-ar: ' + JSON.stringify(arSupport));
+
+  posted = []; lessons = LESSONS.slice(); currentRole = 'support';
+  const enSupport = await render('/schedules.html?lang=en&who=support', '/downloads/wasl-del-support-en.png');
+  console.log('support-en: ' + JSON.stringify(enSupport));
+
+  /* ---- the icon ---- */
+  ok('every schedule carries a delete icon beside Stop', arAdmin && arAdmin.delButtons === 2 && arAdmin.delHasSvg,
+     JSON.stringify(arAdmin && [arAdmin.delButtons, arAdmin.delHasSvg]));
+  ok('the icon is a real icon with a spoken label', arAdmin && arAdmin.delLabel === 'حذف حصص في فترة', arAdmin && arAdmin.delLabel);
+  ok('Stop and Edit are still there', arAdmin && arAdmin.stopStillThere === 2 && arAdmin.editStillThere === 2,
+     JSON.stringify(arAdmin && [arAdmin.stopStillThere, arAdmin.editStillThere]));
+  ok('the delete icon comes after Stop in the row',
+     arAdmin && arAdmin.acts[0] && arAdmin.acts[0].length === 3 && /^icon:/.test(arAdmin.acts[0][2]) && /^text:إيقاف/.test(arAdmin.acts[0][1]),
+     JSON.stringify(arAdmin && arAdmin.acts[0]));
+
+  /* ---- the panel ---- */
+  ok('the icon opens a panel and hides the list', arAdmin && arAdmin.delCardShown === true && arAdmin.listHidden === true);
+  ok('the panel names the schedule', arAdmin && /Haroun Alqirsh · Menna Nour/.test(arAdmin.schedLine), arAdmin && arAdmin.schedLine);
+  ok('the panel asks for both dates before it counts', arAdmin && /اختر التاريخين/.test(arAdmin.countEmpty) && arAdmin.confirmOffWithNoDates === true,
+     JSON.stringify(arAdmin && [arAdmin.countEmpty, arAdmin.confirmOffWithNoDates]));
+
+  /* ---- the count, and what it says about marked lessons ---- */
+  ok('the count is the lessons inside the range', arAdmin && arAdmin.count === 'ستُحذف ٣ حصص. منها واحدة محدّدة بالفعل.', arAdmin && arAdmin.count);
+  ok('administration is not refused a past range: it gets a count instead',
+     arAdmin && arAdmin.pastCountIsError === false && arAdmin.pastCount === 'ستُحذف ٤ حصص. منها ٢ محدّدة بالفعل.',
+     JSON.stringify([arAdmin && arAdmin.pastCount, arAdmin && arAdmin.pastCountIsError]));
+  ok('the confirm is enabled once the range is counted', arAdmin && arAdmin.confirmOn === true);
+
+  /* ---- the delete itself ---- */
+  ok('confirming asks the bridge for exactly that schedule and range',
+     sentAdmin.filter(x => x.confirm === true).length === 1
+     && sentAdmin[sentAdmin.length - 1].confirm === true
+     && sentAdmin[sentAdmin.length - 1].schedule_id === 'S1'
+     && sentAdmin[sentAdmin.length - 1].from === '2026-12-20'
+     && sentAdmin[sentAdmin.length - 1].to === '2026-12-22',
+     JSON.stringify(sentAdmin));
+  ok('the confirmation dialog was shown once', arAdmin && arAdmin.confirmed === 1, String(arAdmin && arAdmin.confirmed));
+  ok('the message says how many went', arAdmin && arAdmin.msg === 'حُذفت ٣ حصص.', arAdmin && arAdmin.msg);
+  ok('the page comes back to the list, three sessions lighter', arAdmin && arAdmin.backOnList === true && arAdmin.afterSessions === 3,
+     JSON.stringify(arAdmin && [arAdmin.backOnList, arAdmin.afterSessions]));
+
+  /* ---- English ---- */
+  ok('English reads Delete lessons in a range', enAdmin && enAdmin.title === 'Delete lessons in a range', enAdmin && enAdmin.title);
+  ok('English counts the same three lessons', enAdmin && enAdmin.count === '3 lessons will be removed. One of them is already marked.', enAdmin && enAdmin.count);
+  ok('English confirms and reports', enAdmin && enAdmin.msg === 'Removed 3 lessons.' && sentEn.filter(x => x.confirm === true).length === 1
+     && sentEn[sentEn.length - 1].confirm === true,
+     JSON.stringify([enAdmin && enAdmin.msg, sentEn.length]));
+
+  /* ---- support ---- */
+  ok('support is told the rule before it asks', arSupport && /الدعم الفني يحذف فترة تبدأ اليوم/.test(arSupport.note), arSupport && arSupport.note);
+  ok('support is refused a range that reaches back before today',
+     arSupport && /اختر تاريخ بداية من اليوم/.test(arSupport.pastCount) && arSupport.pastConfirmOff === true && arSupport.pastCountIsError === true,
+     JSON.stringify(arSupport && [arSupport.pastCount, arSupport.pastConfirmOff]));
+  ok('support is not refused a future range', arSupport && arSupport.count === 'ستُحذف ٣ حصص. منها واحدة محدّدة بالفعل.', arSupport && arSupport.count);
+  ok('support never sent the bridge a past range, and asked only about the future one',
+     sentSupport.length === 2 && sentSupport.every(x => x.from === '2026-12-20' && x.confirm === undefined),
+     JSON.stringify(sentSupport));
+
+  ok('the panel reads in English too', enSupport && enSupport.title === 'Delete lessons in a range'
+     && enSupport.note === 'Support can delete a range that starts today or later.'
+     && enSupport.count === '3 lessons will be removed. One of them is already marked.',
+     JSON.stringify([enSupport && enSupport.title, enSupport && enSupport.note]));
+
+  /* ---- phone width, no errors ---- */
+  ok('nothing runs past the edge at phone width',
+     [arAdmin, enAdmin, arSupport, enSupport].every(o => o && o.scrollWidth <= o.clientWidth),
+     JSON.stringify([arAdmin, enAdmin, arSupport, enSupport].map(o => o && [o.scrollWidth, o.clientWidth])));
+  ok('no page errors', [arAdmin, enAdmin, arSupport, enSupport].every(o => o && !(o.errs || []).length),
+     JSON.stringify([arAdmin, enAdmin, arSupport, enSupport].map(o => o && o.errs)));
+  ok('the probe ran to the end', [arAdmin, enAdmin, arSupport, enSupport].every(o => o && !o.error),
+     JSON.stringify([arAdmin, enAdmin, arSupport, enSupport].map(o => o && o.error)));
+
+  console.log(fails ? fails + ' FAILED' : 'all checks passed');
+  server.close();
+  process.exit(fails ? 1 : 0);
+})();

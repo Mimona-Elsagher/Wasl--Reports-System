@@ -128,6 +128,18 @@
             color: var(--brown); font-family: inherit; font-size: 11.5px; font-weight: 800; cursor: pointer;
         }
         .mini.gold { border-color: #b4975a; background: #fdf7ea; color: var(--dark-gold); }
+        /* the delete icon sits beside Stop and is only an icon: the word is in its label */
+        .mini.icon {
+            display: inline-flex; align-items: center; justify-content: center; padding: 7px 9px;
+            border-color: #e6c6bd; background: #fdf1ee; color: #b23b2e;
+        }
+        .mini.icon svg { width: 16px; height: 16px; display: block; }
+        .btn.danger {
+            border-color: #a83228;
+            background: linear-gradient(135deg, #c85a4a 0%, #a83228 100%);
+        }
+        .del-sched { font-size: 12.5px; color: #8a7a5c; font-weight: 700; margin: 0 0 10px; overflow-wrap: anywhere; }
+        .del-note { font-size: 11.5px; color: #a08a5f; font-weight: 700; margin: 0 0 10px; }
         .empty { font-size: 13px; color: var(--dark-gold); text-align: center; padding: 14px 4px; }
         .back-list {
             width: 100%; margin-top: 14px; padding: 12px; border-radius: 14px; font-size: 13.5px;
@@ -280,6 +292,27 @@
         </div>
         <p class="msg" id="msg"></p>
 
+        <div class="card" id="del-card" style="display:none">
+            <h3 id="del-title"></h3>
+            <p class="del-sched" id="del-sched"></p>
+            <div class="row">
+                <div>
+                    <label class="fld" id="lbl-del-from"></label>
+                    <input type="date" id="d-from">
+                </div>
+                <div>
+                    <label class="fld" id="lbl-del-to"></label>
+                    <input type="date" id="d-to">
+                </div>
+            </div>
+            <p class="msg" id="d-count"></p>
+            <p class="del-note" id="del-note"></p>
+            <div class="row">
+                <button type="button" class="btn danger" id="d-confirm"></button>
+                <button type="button" class="btn plain" id="d-cancel"></button>
+            </div>
+        </div>
+
         <div class="card" id="list-card">
             <h3 id="list-title"></h3>
             <div class="row">
@@ -423,11 +456,13 @@
             var isOne = (m === 'single' || m === 'trial');
             var isList = m === 'list';
             var isLessons = m === 'lessons';
+            var isDel = m === 'del';
             document.getElementById('menu-card').style.display = isMenu ? '' : 'none';
             document.getElementById('sched-card').style.display = isSched ? '' : 'none';
             document.getElementById('one-card').style.display = isOne ? '' : 'none';
             document.getElementById('list-card').style.display = isList ? '' : 'none';
             document.getElementById('lessons-card').style.display = isLessons ? '' : 'none';
+            document.getElementById('del-card').style.display = isDel ? '' : 'none';
             document.getElementById('msg').style.display = isMenu ? 'none' : '';
             document.getElementById('back-list').style.display = isMenu ? '' : 'none';
             if (isOne) {
@@ -505,6 +540,7 @@
             document.getElementById('lessons-make').textContent = L('Make the lessons', 'توليد الدروس');
             document.getElementById('lessons-show').textContent = L('Show these lessons', 'اعرض دروس هذه الفترة');
             paintOne();
+            paintDel();
             document.getElementById('lbl-lfrom').textContent = L('From', 'من');
             document.getElementById('lbl-lto').textContent = L('To', 'إلى');
 
@@ -549,6 +585,9 @@
             if (m === 'duplicate-lesson') return L('That lesson is already there for that student at that time.', 'هذه الحصة موجودة بالفعل للطالب في الوقت نفسه.');
             if (m === 'duplicate-schedule') return L('This student already has that teacher at that time on those days.', 'الطالب لديه المعلم نفسه في الوقت نفسه في هذه الأيام.');
             if (m === 'schedule not found') return L('That schedule is gone, reload the page.', 'الجدول غير موجود، حدّث الصفحة.');
+            if (m === 'past-range') return L('Support can delete only a range that starts today or later.', 'الدعم الفني يحذف فترة تبدأ اليوم أو بعده فقط.');
+            if (m === 'bad range') return L('The end date must come after the start date.', 'يجب أن يكون تاريخ النهاية بعد تاريخ البداية.');
+            if (m === 'missing from date' || m === 'missing to date') return L('Pick both dates.', 'اختر التاريخين.');
             if (m === 'unknown action') return L('The sheet bridge needs the new version first.', 'يحتاج الربط إلى النسخة الجديدة أولًا.');
             return L('Could not save, try again.', 'تعذّر الحفظ، حاول مرة أخرى.');
         }
@@ -796,6 +835,12 @@
             scheduled: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.2V12l3.2 2"/></svg>'
         };
 
+        /* the delete icon: a bin, drawn once, beside the Stop button of every schedule */
+        var TRASH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+            + '<path d="M4.6 7h14.8"/><path d="M9.6 7V5.3c0-.7.6-1.3 1.3-1.3h2.2c.7 0 1.3.6 1.3 1.3V7"/>'
+            + '<path d="M6.6 7l.8 11.4c.06.8.7 1.4 1.5 1.4h6.2c.8 0 1.44-.6 1.5-1.4L17.4 7"/>'
+            + '<path d="M10.3 10.6v5.6M13.7 10.6v5.6"/></svg>';
+
         /* the status of one session: the icon, and the word under it in small light type */
         function statusCell(st) {
             var k = (st === 'done' || st === 'absent' || st === 'apologized') ? st : 'scheduled';
@@ -869,6 +914,9 @@
                     + '<button type="button" class="mini gold" data-edit="' + esc(s.schedule_id) + '">' + L('Edit', 'تعديل') + '</button>'
                     + '<button type="button" class="mini" data-stop="' + esc(s.schedule_id) + '">'
                     + (s.state === 'active' ? L('Stop', 'إيقاف') : L('Restart', 'تشغيل')) + '</button>'
+                    + '<button type="button" class="mini icon" data-delsched="' + esc(s.schedule_id) + '"'
+                    + ' aria-label="' + esc(L('Delete lessons in a range', 'حذف حصص في فترة')) + '"'
+                    + ' title="' + esc(L('Delete lessons in a range', 'حذف حصص في فترة')) + '">' + TRASH_ICON + '</button>'
                     + '</div>'
                     + '</div>';
             });
@@ -929,6 +977,131 @@
                         .then(function () { b.disabled = false; });
                 });
             });
+            [].forEach.call(box.querySelectorAll('[data-delsched]'), function (b) {
+                b.addEventListener('click', function () { openDelete(b.getAttribute('data-delsched')); });
+            });
+        }
+
+        /* ---------- deleting the lessons of one schedule inside a date range ----------
+           The schedule itself is never deleted, and no date outside the two she picks is
+           touched. Support may take a range from today on; the page says so before it asks
+           the bridge, and the bridge refuses a past range on its own as well. */
+        var delSched = null;
+        var delBusy = false;
+
+        function todayKeyNow() { return dayKey(new Date()); }
+
+        /* a count of lessons the way Arabic counts them: one, two, a few, then the plain plural */
+        function arLessons(n) {
+            if (n === 1) return 'حصة واحدة';
+            if (n === 2) return 'حصتان';
+            if (n >= 3 && n <= 10) return num(n) + ' حصص';
+            return num(n) + ' حصة';
+        }
+
+        function paintDel() {
+            document.getElementById('del-title').textContent = L('Delete lessons in a range', 'حذف حصص في فترة');
+            document.getElementById('lbl-del-from').textContent = L('From date', 'من تاريخ');
+            document.getElementById('lbl-del-to').textContent = L('To date', 'إلى تاريخ');
+            document.getElementById('d-confirm').textContent = L('Delete lessons', 'احذف الحصص');
+            document.getElementById('d-cancel').textContent = L('Cancel', 'إلغاء');
+            document.getElementById('del-note').textContent = (role && role.role === 'support')
+                ? L('Support can delete a range that starts today or later.', 'الدعم الفني يحذف فترة تبدأ اليوم أو بعده فقط.')
+                : '';
+            document.getElementById('del-sched').textContent = delSched
+                ? delSched.student + ' · ' + delSched.teacher + ' · ' + daysLabel(delSched.days) + ' · ' + delSched.time
+                : '';
+            /* a language switch with a range already picked re-counts, so the line speaks it */
+            if (delSched && document.getElementById('d-from').value && document.getElementById('d-to').value) refreshDelCount();
+        }
+
+        function openDelete(id) {
+            var s = schedules.filter(function (x) { return x.schedule_id === id; })[0];
+            if (!s) return;
+            delSched = s;
+            setMsg('');
+            document.getElementById('d-from').value = '';
+            document.getElementById('d-to').value = '';
+            go('del');
+            paintDel();
+            refreshDelCount();
+        }
+
+        /* the two dates, in order: a range typed backwards is read the way she meant it */
+        function delRange() {
+            var from = document.getElementById('d-from').value;
+            var to = document.getElementById('d-to').value;
+            if (from && to && from > to) { var t = from; from = to; to = t; }
+            return { from: from, to: to };
+        }
+
+        /* how many lessons would go, asked of the bridge without deleting anything */
+        function refreshDelCount() {
+            var box = document.getElementById('d-count');
+            var btn = document.getElementById('d-confirm');
+            box.className = 'msg';
+            if (!delSched) return;
+            var r = delRange();
+            if (!r.from || !r.to) {
+                box.textContent = L('Pick both dates to see how many lessons go.', 'اختر التاريخين لترى كم حصة ستُحذف.');
+                btn.disabled = true;
+                return;
+            }
+            if (role && role.role === 'support' && r.from < todayKeyNow()) {
+                box.className = 'msg err';
+                box.textContent = L('Support can delete only a range that starts today or later. Pick a start date from today on.',
+                    'الدعم الفني يحذف فترة تبدأ اليوم أو بعده فقط. اختر تاريخ بداية من اليوم فصاعدًا.');
+                btn.disabled = true;
+                return;
+            }
+            btn.disabled = true;
+            box.textContent = L('Counting…', 'جارٍ العد…');
+            post({ action: 'scheduleDeleteLessons', schedule_id: delSched.schedule_id, from: r.from, to: r.to })
+                .then(function (j) {
+                    if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                    var n = Number(j.count || 0);
+                    if (!n) {
+                        box.textContent = L('No lessons of this schedule fall in that range.', 'لا توجد حصص لهذا الجدول في هذه الفترة.');
+                        btn.disabled = true;
+                        return;
+                    }
+                    var line = L(n === 1 ? 'One lesson will be removed.' : n + ' lessons will be removed.',
+                                 'ستُحذف ' + arLessons(n) + '.');
+                    if (j.marked) line += ' ' + L(j.marked === 1 ? 'One of them is already marked.' : j.marked + ' of them are already marked.',
+                                                 j.marked === 1 ? 'منها واحدة محدّدة بالفعل.' : 'منها ' + num(j.marked) + ' محدّدة بالفعل.');
+                    box.textContent = line;
+                    btn.disabled = false;
+                })
+                .catch(function (e) {
+                    box.className = 'msg err';
+                    box.textContent = errText(e && e.message);
+                    btn.disabled = true;
+                });
+        }
+
+        function deleteLessonsNow() {
+            if (!delSched || delBusy) return;
+            var btn = document.getElementById('d-confirm');
+            var r = delRange();
+            if (!r.from || !r.to) return;
+            var q = L('Delete the lessons of ' + delSched.student + ' with ' + delSched.teacher + ' between ' + r.from + ' and ' + r.to + '? The schedule itself stays.',
+                'حذف حصص ' + delSched.student + ' مع ' + delSched.teacher + ' من ' + r.from + ' إلى ' + r.to + '؟ الجدول نفسه يبقى.');
+            if (!window.confirm(q)) return;
+            delBusy = true;
+            btn.disabled = true;
+            post({ action: 'scheduleDeleteLessons', schedule_id: delSched.schedule_id, from: r.from, to: r.to, confirm: true })
+                .then(function (j) {
+                    if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                    var n = Number(j.deleted || 0);
+                    delSched = null;
+                    setMsg(L(n === 1 ? 'One lesson was removed.' : 'Removed ' + n + ' lessons.',
+                        'حُذفت ' + arLessons(n) + '.'), true);
+                    go('list');
+                    render();
+                    loadLessons(true);
+                })
+                .catch(function (e) { setMsg(errText(e && e.message), false); })
+                .then(function () { delBusy = false; btn.disabled = false; });
         }
 
         function startEdit(id) {
@@ -1173,6 +1346,17 @@
             document.getElementById(id).addEventListener('change', function () { datesTouched = true; });
         });
 
+        ['d-from', 'd-to'].forEach(function (id) {
+            document.getElementById(id).addEventListener('change', function () { refreshDelCount(); });
+        });
+        document.getElementById('d-confirm').addEventListener('click', deleteLessonsNow);
+        document.getElementById('d-cancel').addEventListener('click', function () {
+            setMsg('');
+            delSched = null;
+            go('list');
+            render();
+        });
+
         document.getElementById('opt-schedule').addEventListener('click', function () { setMsg(''); go('schedule'); });
         document.getElementById('opt-single').addEventListener('click', function () { setMsg(''); go('single'); });
         document.getElementById('opt-trial').addEventListener('click', function () { setMsg(''); go('trial'); });
@@ -1321,6 +1505,7 @@
             v = v || 'menu';
             setMode(v);
             if (v === 'list') render();
+            if (v === 'del') paintDel();
             if (v === 'lessons') loadLessons(true);
         });
         load();

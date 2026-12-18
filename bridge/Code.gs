@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 39;
+var VERSION = 40;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -137,6 +137,7 @@ function doPost(e) {
     if (action === 'lessonGet') return json(lessonGet(body));
     if (action === 'scheduleSave') return json(scheduleSave(body));
     if (action === 'scheduleStop') return json(scheduleStop(body));
+    if (action === 'scheduleDeleteLessons') return json(scheduleDeleteLessons(body));
     if (action === 'peopleList') return json(peopleList(body));
     if (action === 'peopleRefresh') return json(peopleRefresh(body));
     if (action === 'teacherPeople') return json(teacherPeople(body));
@@ -884,6 +885,140 @@ function scheduleStop(body) {
   }
 }
 
+/* ---------------- deleting the lessons of one schedule inside a date range ----------------
+   The schedule itself is never touched: only its own lessons, only the dates inside the two
+   dates she picked. Technical support may take a range that starts today or later; a range
+   that reaches back before today is refused here, not only in the page. Administration may
+   take a past or a future range. A teacher deletes nothing.
+   A date that is deleted from today on is written to the Skipped tab, because the nightly
+   run would otherwise make that lesson again: the skip is what makes the deletion stay. */
+var SKIP_TAB = 'Skipped';
+var SKIP_HEADERS = ['schedule_id', 'date', 'time', 'student', 'teacher', 'by', 'at'];
+var SKIP_COLS = SKIP_HEADERS.length;
+
+/* the tab is only made when a date is first skipped: reading the skip list never adds a tab */
+function skipSheet_(create) {
+  var ss = openLessonsBook();
+  var sh = ss.getSheetByName(SKIP_TAB);
+  if (!sh && create) {
+    sh = ss.insertSheet(SKIP_TAB);
+    sh.getRange(1, 1, 1, SKIP_COLS).setValues([SKIP_HEADERS]);
+    sh.getRange(1, 1, 1, SKIP_COLS).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setFrozenRows(1);
+    sh.getRange('B:B').setNumberFormat('@');
+  }
+  return sh;
+}
+
+function skipRows_() {
+  var sh = skipSheet_(false);
+  if (!sh) return { sh: null, rows: [] };
+  var last = sh.getLastRow();
+  if (last < 2) return { sh: sh, rows: [] };
+  var v = sh.getRange(2, 1, last - 1, SKIP_COLS).getDisplayValues();
+  var rows = [];
+  for (var i = 0; i < v.length; i++) {
+    var id = String(v[i][0] || '').trim();
+    var date = String(v[i][1] || '').trim();
+    if (!id || !date) continue;
+    rows.push({ row: i + 2, schedule_id: id, date: date });
+  }
+  return { sh: sh, rows: rows };
+}
+
+/* the dates the nightly run must not make again, as schedule_id|date. A date the calendar
+   has already passed can never be made again, so its row is dropped on the way. */
+function skipKeys_() {
+  var got = skipRows_();
+  var today = todayKey();
+  var drop = [];
+  var set = {};
+  for (var i = 0; i < got.rows.length; i++) {
+    var r = got.rows[i];
+    if (r.date < today) { drop.push(r.row); continue; }
+    set[r.schedule_id + '|' + r.date] = 1;
+  }
+  drop.sort(function (a, b) { return b - a; });
+  for (var k = 0; k < drop.length; k++) got.sh.deleteRow(drop[k]);
+  return set;
+}
+
+/* today as a schedule's own wall clock reads it, which is the calendar its lessons live on */
+function todayInZone(tz) {
+  var zone = String(tz || '').trim() || Session.getScriptTimeZone();
+  try {
+    return Utilities.formatDate(new Date(), zone, 'yyyy-MM-dd');
+  } catch (e) {
+    return todayKey();
+  }
+}
+
+function scheduleDeleteLessons(body) {
+  var role = String((body && body.__role) || '');
+  var who = cleanName(body && body.__staff);
+  if (role !== 'admin' && role !== 'support') throw new Error('not-admin');
+  var id = String((body && body.schedule_id) || '').trim();
+  if (!id) throw new Error('missing schedule');
+  var from = normDate(body && body.from);
+  var to = normDate(body && body.to);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) throw new Error('missing from date');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(to)) throw new Error('missing to date');
+  if (to < from) throw new Error('bad range');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var schedules = readSchedules();
+    var target = null;
+    for (var i = 0; i < schedules.length; i++) if (schedules[i].schedule_id === id) target = schedules[i];
+    if (!target) throw new Error('schedule not found');
+    var today = todayInZone(target.tz);
+    /* support deletes the future only; administration deletes a past or a future range */
+    if (role === 'support' && from < today) throw new Error('past-range');
+    var lessons = readLessons();
+    var hit = [];
+    for (var j = 0; j < lessons.length; j++) {
+      var l = lessons[j];
+      if (l.schedule_id !== id) continue;
+      if (l.date < from || l.date > to) continue;
+      hit.push(l);
+    }
+    var marked = 0;
+    for (var m = 0; m < hit.length; m++) if (hit[m].status) marked++;
+    var out = { ok: true, version: VERSION, schedule_id: id, from: from, to: to, today: today,
+                count: hit.length, marked: marked, dry_run: !body.confirm };
+    /* the count she is shown comes from this same read, so what she confirms is what goes */
+    if (!body.confirm) return out;
+    var sh = lessonTab();
+    var rows = hit.map(function (x) { return x.row; }).sort(function (a, b) { return b - a; });
+    for (var d = 0; d < rows.length; d++) sh.deleteRow(rows[d]);
+    var skipped = 0;
+    var fresh = hit.filter(function (x) { return x.date >= today; });
+    if (fresh.length) {
+      var known = skipKeys_();
+      var add = [];
+      for (var f = 0; f < fresh.length; f++) {
+        var key = id + '|' + fresh[f].date;
+        if (known[key]) continue;
+        known[key] = 1;
+        add.push([id, fresh[f].date, fresh[f].time, fresh[f].student, fresh[f].teacher, who, nowStamp()]);
+      }
+      if (add.length) {
+        var shs = skipSheet_(true);
+        var lastRow = shs.getLastRow();
+        if (lastRow < 2) shs.getRange(2, 1, add.length, SKIP_COLS).setValues(add);
+        else shs.getRange(lastRow + 1, 1, add.length, SKIP_COLS).setValues(add);
+        skipped = add.length;
+      }
+    }
+    out.dry_run = false;
+    out.deleted = hit.length;
+    out.skipped = skipped;
+    return out;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 
 /* ---------------- Lessons: the dated copies of a schedule ----------------
    One row per lesson. Nothing here edits a schedule; a lesson is what the teacher
@@ -1083,6 +1218,8 @@ function generateLessons_() {
   var today = new Date(Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd') + 'T00:00:00');
   var schedules = readSchedules().filter(function (s) { return s.state === 'active'; });
   var existing = {};
+  /* a date deleted from today on is never made again */
+  var skipped = skipKeys_();
   var have = readLessons();
   for (var i = 0; i < have.length; i++) existing[have[i].schedule_id + '|' + have[i].date + '|' + have[i].time] = 1;
   /* a lesson made before the app kept the instant gets it once, from its own zone */
@@ -1110,6 +1247,7 @@ function generateLessons_() {
     var dates = lessonsWanted(sch, today, endDay);
     for (var d = 0; d < dates.length; d++) {
       var key = sch.schedule_id + '|' + dates[d] + '|' + sch.time;
+      if (skipped[sch.schedule_id + '|' + dates[d]]) continue;
       if (existing[key]) continue;
       existing[key] = 1;
       rows.push([lessonId(), sch.schedule_id, dates[d], sch.time, sch.length, sch.teacher, sch.student,
