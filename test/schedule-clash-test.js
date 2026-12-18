@@ -75,6 +75,7 @@ function boot(sheets) {
 }
 
 let fails = 0;
+function err(fn) { try { fn(); return ''; } catch (e) { return e.message; } }
 function ok(label, cond, extra) {
   console.log((cond ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : ''));
   if (!cond) fails++;
@@ -311,18 +312,16 @@ const admin = { __role: 'admin' };
   ok('a trial is checked the same way', trial.ok === false && trial.error === 'conflict',
     JSON.stringify(trial.conflicts || trial.error));
 
-  const trialNoName = ctx.lessonAdd(Object.assign({}, who, { student: '', teacher: 'Menna Nour', date: SUN, time: '19:00', length: 30, trial: true }));
-  ok('a trial with no student yet is checked on the teacher, not refused for the missing name',
-    trialNoName.ok === false && trialNoName.error === 'conflict' && (trialNoName.conflicts || [])[0].kind === 'teacher',
-    JSON.stringify(trialNoName.conflicts || trialNoName.error));
+  ok('a trial with no student named is still refused, the form asks for one',
+    err(() => ctx.lessonAdd(Object.assign({}, who, { student: '', teacher: 'Menna Nour', date: SUN, time: '21:00', length: 30, trial: true }))) === 'missing student');
 
   ok('none of those four wrote anything', count().lessons === before.lessons && count().schedules === before.schedules,
     JSON.stringify([count(), before]));
 
   const free = ctx.lessonAdd(Object.assign({}, who, { student: 'Salma Adel', teacher: 'Hagar AbdulMoneam', date: SUN, time: '19:30', length: 30 }));
   ok('a free slot still saves', free.ok === true && !!free.lesson_id, JSON.stringify(free.error || free.lesson_id));
-  const trialFree = ctx.lessonAdd(Object.assign({}, who, { student: '', teacher: 'Menna Nour', date: SUN, time: '21:00', length: 30, trial: true }));
-  ok('a trial in a free hour saves, even with no student named', trialFree.ok === true && trialFree.trial === true,
+  const trialFree = ctx.lessonAdd(Object.assign({}, who, { student: 'Muhammad Abdullah', teacher: 'Menna Nour', date: SUN, time: '21:00', length: 30, trial: true }));
+  ok('a trial in a free hour saves', trialFree.ok === true && trialFree.trial === true,
     JSON.stringify(trialFree.error || trialFree.lesson_id));
   ok('the two that saved are the only new rows', count().lessons === before.lessons + 2, count().lessons + ' vs ' + before.lessons);
 

@@ -73,6 +73,12 @@ const server = http.createServer((req, res) => {
       if (action === 'teacherPeople') return send({ ok: true, version: 45, people: [{ name: 'Menna Nour' }, { name: 'Aziza Elnelly' }, { name: 'Hagar AbdulMoneam' }] });
       if (action === 'list') return send({ ok: true, version: 45, names: ['Haroun Alqirsh', 'Muhammad Abdullah', 'Salma Adel'] });
       if (action === 'lessonList') return send({ ok: true, version: 45, lessons: LESSONS });
+      if (action === 'lessonEdit') return send({ ok: true, version: 47, lesson_id: body.lesson_id });
+      if (action === 'lessonDelete') {
+        const at = LESSONS.findIndex(l => l.lesson_id === body.lesson_id);
+        if (at > -1) LESSONS.splice(at, 1);
+        return send({ ok: true, version: 47, lesson_id: body.lesson_id });
+      }
       if (action === 'lessonAdd') {
         const dow = new Date(body.date + 'T00:00:00').getDay();
         const hit = clash({ days: String(dow), start_date: body.date, end_date: body.date,
@@ -106,6 +112,7 @@ const server = http.createServer((req, res) => {
     const who = u.searchParams.get('who') === 'support' ? 'support' : 'admin';
     const form = u.searchParams.get('form') || 'teacher';
     const confirmMode = u.searchParams.get('confirm') === 'phone' ? 'phone' : 'true';
+    const holdPanel = u.searchParams.get('hold') === '1';
     const sess = JSON.stringify({ role: who, name: who === 'admin' ? 'Mimona Elsagher' : 'Rabab', pass: 'p', token: 'tok', tokenExp: Date.now() + 3600000, exp: Date.now() + 3600000 });
     body = body.replace('</head>', `<style>#probe{display:none!important}</style>
 <script>
@@ -134,17 +141,61 @@ try{localStorage.setItem('wasl_role_v1', ${JSON.stringify(sess)});localStorage.s
     trial: { screen: 'trial', student: 'Muhammad Abdullah', teacher: 'Menna Nour', date: '2026-12-21', time: '19:00', length: '30' },
     'trial-free': { screen: 'trial', student: 'Muhammad Abdullah', teacher: 'Menna Nour', date: '2026-12-21', time: '20:00', length: '30' }
   })};
+  var HOLDPANEL = ${JSON.stringify(holdPanel)};
   var CONFIRM = ${JSON.stringify(confirmMode)};
-  window.confirm = function () { return CONFIRM === 'phone' ? undefined : true; };
+  window.__dlg = 0;
+  window.confirm = function () { window.__dlg++; return CONFIRM === 'phone' ? undefined : true; };
+  window.alert = function () { window.__dlg++; };
   setTimeout(async function () {
     var out = { lang: document.documentElement.getAttribute('lang') };
     try {
       var f = FORMS[${JSON.stringify(form)}] || {};
-      if (${JSON.stringify(form)} === 'panel') {
+      if (${JSON.stringify(form)} === 'panel' || ${JSON.stringify(form)} === 'panel2') {
         /* the lessons panel opens from the hash and lists the lessons of the range */
         await until(function () { return (document.getElementById('lessons').textContent || '').length > 10; }, 14000);
         out.panel = (document.getElementById('lessons').textContent || '').replace(/\s+/g, ' ').trim();
         out.rows = [].slice.call(document.querySelectorAll('#lessons .sch')).map(function (r) { return (r.textContent || '').replace(/\s+/g, ' ').trim(); });
+        out.rowCount = out.rows.length;
+        out.dialogs = window.__dlg || 0;
+        if (${JSON.stringify(form)} === 'panel') {
+          /* a status change goes straight through, with no dialog */
+          document.querySelector('#lessons [data-ledit]').click();
+          await wait(300);
+          var st = document.getElementById('l-status');
+          if (st) st.value = 'done';
+          document.querySelector('#lessons [data-lsave]').click();
+          await wait(800);
+          /* the delete arms first, naming the lesson, and a tap elsewhere puts it back */
+          var del = document.querySelector('#lessons [data-ldel]');
+          out.delLabelBefore = del.textContent;
+          del.click();
+          await wait(250);
+          out.armedLabel = del.textContent;
+          out.armedClass = del.className;
+          if (HOLDPANEL) {
+            var hd = document.createElement('div');
+            hd.id = 'probe';
+            hd.textContent = JSON.stringify(out);
+            document.body.appendChild(hd);
+            return;
+          }
+          document.getElementById('lessons-title').click();
+          await wait(250);
+          out.afterDisarm = document.querySelector('#lessons [data-ldel]').textContent;
+          out.afterDisarmClass = document.querySelector('#lessons [data-ldel]').className;
+        } else {
+          /* two taps, and only the second one deletes */
+          var btns = [].slice.call(document.querySelectorAll('#lessons [data-ldel]'));
+          var last = btns[btns.length - 1];
+          last.click();
+          await wait(250);
+          out.armedLast = last.textContent;
+          out.sameRowCount = document.querySelectorAll('#lessons .sch').length;
+          last.click();
+          await wait(900);
+          out.rowsAfterDelete = document.querySelectorAll('#lessons .sch').length;
+        }
+        out.dialogs = window.__dlg || 0;
         out.scrollWidth = document.documentElement.scrollWidth;
         out.clientWidth = document.documentElement.clientWidth;
         var pd = document.createElement('div');
@@ -189,6 +240,9 @@ try{localStorage.setItem('wasl_role_v1', ${JSON.stringify(sess)});localStorage.s
       out.studentKept = document.getElementById('f-student').value;
       out.saveEnabled = !document.getElementById('f-save').disabled;
       out.oneSaveEnabled = !document.getElementById('o-save').disabled;
+      out.dialogs = window.__dlg || 0;
+      out.note = (document.getElementById('trial-note').textContent || '').trim();
+      out.noteShown = document.getElementById('trial-note').style.display !== 'none';
       out.panel = (document.getElementById('lessons').textContent || '').replace(/\s+/g, ' ').trim();
       out.oneKept = document.getElementById('o-time').value;
       out.errs = (window.__errs || []).slice(0, 3);
@@ -260,7 +314,16 @@ const AR_MANY = 'مش هينفع نحفظ: '
 
   posted = [];
   const arPanel = await render('/schedules.html?lang=ar&who=admin&form=panel#lessons', '/downloads/wasl-lessons-panel-ar.png');
+  const sentPanel = posted.filter(p => p.action === 'lessonEdit' || p.action === 'lessonDelete');
   console.log('ar-panel: ' + JSON.stringify(arPanel));
+
+  const armPanel = await render('/schedules.html?lang=ar&who=admin&form=panel&hold=1#lessons', '/downloads/wasl-lessons-delete-arm-ar.png');
+  console.log('ar-panel-arm: ' + JSON.stringify(armPanel && { armedLabel: armPanel.armedLabel, scrollWidth: armPanel.scrollWidth, clientWidth: armPanel.clientWidth }));
+
+  posted = [];
+  const arPanel2 = await render('/schedules.html?lang=ar&who=admin&form=panel2#lessons', '/downloads/wasl-lessons-delete-arm-ar.png');
+  const sentPanel2 = posted.filter(p => p.action === 'lessonDelete');
+  console.log('ar-panel2: ' + JSON.stringify(arPanel2));
 
   posted = [];
   const arSingle = await render('/schedules.html?lang=ar&who=admin&form=single', '/downloads/wasl-clash-single-ar.png');
@@ -302,6 +365,19 @@ const AR_MANY = 'مش هينفع نحفظ: '
   ok('it keeps the time she typed and gives the button back',
      arSingle && arSingle.oneKept === '19:00' && arSingle.oneSaveEnabled === true,
      JSON.stringify([arSingle && arSingle.oneKept, arSingle && arSingle.oneSaveEnabled]));
+  ok('a status change saves on one tap with no browser dialog',
+     sentPanel.filter(p => p.action === 'lessonEdit').length === 1 && sentPanel[0].status === 'done' && arPanel.dialogs === 0,
+     JSON.stringify([sentPanel.map(p => p.action + ':' + (p.status || '')), arPanel && arPanel.dialogs]));
+  ok('the delete button arms first and names the lesson it will take',
+     /^احذف 21\/12 \d\d:\d\d؟ دوسي تاني$/.test(arPanel.armedLabel || '') && /armed/.test(arPanel.armedClass || '')
+     && sentPanel.filter(p => p.action === 'lessonDelete').length === 0,
+     JSON.stringify([arPanel && arPanel.armedLabel, arPanel && arPanel.armedClass]));
+  ok('a tap elsewhere puts the delete button back, still without deleting',
+     arPanel.afterDisarm === 'حذف' && !/armed/.test(arPanel.afterDisarmClass || ''),
+     JSON.stringify([arPanel && arPanel.afterDisarm, arPanel && arPanel.afterDisarmClass]));
+  ok('the second tap is the one that deletes', arPanel2 && /armed/.test(arPanel2.armedLast ? 'armed' : '')
+     && sentPanel2.length === 1 && arPanel2.rowsAfterDelete === arPanel2.rowCount - 1,
+     JSON.stringify([arPanel2 && arPanel2.armedLast, sentPanel2.length, arPanel2 && arPanel2.rowCount, arPanel2 && arPanel2.rowsAfterDelete]));
   ok('the lessons panel lists the hand-added lesson with no note beside it',
      arPanel && (arPanel.rows || []).some(r => /Hagar AbdulMoneam/.test(r) && /08:00/.test(r))
      && !/محتفظ به/.test(arPanel.panel || '') && !/حصة مستقلة/.test(arPanel.panel || ''),
@@ -314,6 +390,10 @@ const AR_MANY = 'مش هينفع نحفظ: '
      arSingleFree && arSingleFree.flat === 'تم حفظ الحصة.' && /ok/.test(arSingleFree.cls || ''),
      JSON.stringify([arSingleFree && arSingleFree.flat, arSingleFree && arSingleFree.cls]));
 
+  ok('the trial form says the money rule on the page, with no dialog',
+     arTrial && arTrial.noteShown === true && arTrial.note === 'الحصة التجريبية لا تُحتسب في المال إطلاقًا.'
+     && arTrial.dialogs === 0, JSON.stringify([arTrial && arTrial.note, arTrial && arTrial.noteShown]));
+  ok('the single form carries no such note', arSingle && arSingle.noteShown === false, JSON.stringify(arSingle && arSingle.noteShown));
   ok('a trial on a busy hour is refused in the same words',
      arTrial && arTrial.flat === AR_TEACHER && /err/.test(arTrial.cls || ''), JSON.stringify(arTrial && arTrial.flat));
   ok('a free trial saves when the phone swallows the dialog',

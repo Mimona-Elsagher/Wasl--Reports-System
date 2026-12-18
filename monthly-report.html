@@ -950,7 +950,7 @@
                 // if result === 'cancelled', user backed out of the native picker/share sheet — do nothing.
             } catch (err) {
                 console.error(err);
-                alert(translations[currentLang].pdfError);
+                showToast(translations[currentLang].pdfError);
             } finally {
                 btn.disabled = false;
                 btnSpan.innerText = originalLabel;

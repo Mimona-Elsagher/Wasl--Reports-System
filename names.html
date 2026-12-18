@@ -574,8 +574,12 @@
                 b.addEventListener('click', function () {
                     var name = names[Number(b.getAttribute('data-del'))];
                     if (!name) return;
-                    if (!window.confirm(L('Delete "' + name + '" from this list? It disappears from the list from now on; reports already saved keep the name they were saved with.',
-                                          'أحذف "' + name + '" من هذه القائمة؟ سيختفي من القائمة من الآن، وتبقى التقارير المحفوظة بالاسم الذي حُفظت به.'))) return;
+                    /* two taps inside the page: her phone swallows the browser dialog */
+                    if (armedName !== b.getAttribute('data-del')) {
+                        armNameDelete(b, name);
+                        return;
+                    }
+                    disarmNameDelete();
                     b.disabled = true;
                     postName('deleteName', { name: name })
                         .then(function (j) {
@@ -759,6 +763,41 @@
         }
 
         /* ---------------- adding a name ---------------- */
+        /* deleting a name asks twice, in the page, and says whose name it is */
+        var armedName = null, armedTimer = null;
+        function disarmNameDelete() {
+            if (armedTimer) { clearTimeout(armedTimer); armedTimer = null; }
+            if (armedName === null) return;
+            var old = document.querySelector('[data-del="' + armedName + '"]');
+            if (old) {
+                old.textContent = '\uD83D\uDDD1\uFE0F';
+                old.className = 'mini del';
+                old.setAttribute('aria-label', L('Delete', 'حذف'));
+                old.setAttribute('title', L('Delete', 'حذف'));
+            }
+            armedName = null;
+            setMsg('');
+        }
+        function armNameDelete(b, name) {
+            disarmNameDelete();
+            armedName = b.getAttribute('data-del');
+            b.textContent = L('Confirm?', 'تأكيد؟');
+            b.className = 'mini del armed';
+            b.setAttribute('aria-label', L('Confirm deleting ' + name, 'تأكيد حذف ' + name));
+            setMsg(L('Delete "' + name + '" from this list? Tap the button again. Reports already saved keep the name they were saved with.',
+                     'أحذف "' + name + '" من هذه القائمة؟ دوسي على الزر مرة أخرى. التقارير المحفوظة تبقى بالاسم الذي حُفظت به.'), false);
+            armedTimer = setTimeout(disarmNameDelete, 6000);
+        }
+        document.addEventListener('click', function (e) {
+            if (armedName === null) return;
+            var t = e.target;
+            while (t && t !== document) {
+                if (t.getAttribute && t.getAttribute('data-del') === armedName) return;
+                t = t.parentNode;
+            }
+            disarmNameDelete();
+        }, true);
+
         function setMsg(text, ok) {
             var el = document.getElementById('add-msg');
             el.textContent = text || '';

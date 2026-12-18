@@ -182,6 +182,23 @@
     var todayBox = document.getElementById('hub-today');
     var todayLessons = null;
 
+    /* a failure is said on the page: an alert is a browser dialog her phone swallows */
+    function hubMsg(text) {
+        if (!todayBox || !todayBox.parentNode) return;
+        var el = document.getElementById('hub-msg');
+        if (!el) {
+            el = document.createElement('p');
+            el.id = 'hub-msg';
+            el.className = 'msg err';
+            el.style.fontSize = '12.5px';
+            el.style.fontWeight = '700';
+            el.style.color = '#c0392b';
+            todayBox.parentNode.insertBefore(el, todayBox);
+        }
+        el.textContent = text || '';
+        el.style.display = text ? '' : 'none';
+    }
+
     function paintToday() {
         if (!todayBox) return;
         todayBox.innerHTML = '';
@@ -306,14 +323,14 @@
 
     function mark(les, status) {
         var word = statusWord(status);
-        var q = L('Mark the lesson with ' + les.student + ' at ' + lessonTime(les) + ' as "' + word + '"? This cannot be changed.',
-                  'تسجيل درس ' + les.student + ' الساعة ' + lessonTime(les) + ' كـ"' + word + '"? لا يمكن تغييره بعد ذلك.');
-        if (!confirm(q)) return;
+        /* no browser dialog: her phone swallows it, and marking is a daily tap. The tap is
+           final for a teacher, but administration can still correct it from the lessons panel */
         post({ action: 'lessonMark', lesson_id: les.lesson_id, status: status }).then(function (j) {
-            if (!j || !j.ok) { alert(L('Could not save.', 'تعذّر الحفظ.')); return; }
+            if (!j || !j.ok) { hubMsg(L('Could not save, try again.', 'تعذّر الحفظ، حاول مرة أخرى.')); return; }
             les.status = status;
+            hubMsg('');
             paintToday();
-        })['catch'](function () { alert(L('Could not save.', 'تعذّر الحفظ.')); });
+        })['catch'](function () { hubMsg(L('Could not save, try again.', 'تعذّر الحفظ، حاول مرة أخرى.')); });
     }
 
     function loadToday() {

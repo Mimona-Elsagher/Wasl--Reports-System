@@ -178,6 +178,35 @@
         }
         paintStatic();
 
+        /* removing a password asks twice, in the page, and names the person */
+        var armedClear = null, clearTimer = null;
+        function disarmClear() {
+            if (clearTimer) { clearTimeout(clearTimer); clearTimer = null; }
+            if (armedClear === null) return;
+            var old = document.querySelector('[data-clear="' + armedClear + '"]');
+            if (old) { old.textContent = L('Remove', 'إزالة'); old.className = 'mini'; }
+            armedClear = null;
+            setMsg('');
+        }
+        function armClear(b, m) {
+            disarmClear();
+            armedClear = b.getAttribute('data-clear');
+            b.textContent = L('Remove? tap again', 'إزالة؟ دوسي تاني');
+            b.className = 'mini armed';
+            setMsg(L('Remove the password of ' + m.name + '? Tap again. They will sign in with the role password.',
+                     'أشيل كلمة سر ' + m.name + '؟ دوسي تاني. هيدخل بكلمة سر الدور مرة أخرى.'), false);
+            clearTimer = setTimeout(disarmClear, 6000);
+        }
+        document.addEventListener('click', function (e) {
+            if (armedClear === null) return;
+            var t = e.target;
+            while (t && t !== document) {
+                if (t.getAttribute && t.getAttribute('data-clear') === armedClear) return;
+                t = t.parentNode;
+            }
+            disarmClear();
+        }, true);
+
         function setMsg(text, ok) {
             var el = document.getElementById('msg');
             el.textContent = text || '';
@@ -278,10 +307,10 @@
                     var row = Number(b.getAttribute('data-clear'));
                     var m = staff.filter(function (x) { return x.row === row; })[0];
                     if (!m) return;
-                    /* removing it puts them back on the role password: name the person first */
-                    var q = L('Remove the password of ' + m.name + '? They will sign in with the role password again.',
-                              'أشيل كلمة سر ' + m.name + '؟ هيدخل بكلمة سر الدور مرة أخرى.');
-                    if (!window.confirm(q)) return;
+                    /* removing it puts them back on the role password: two taps, named, in the
+                       page, because her phone swallows the browser dialog */
+                    if (armedClear !== String(row)) { armClear(b, m); return; }
+                    disarmClear();
                     b.disabled = true;
                     post({ action: 'passClearName', row: row })
                         .then(function (j) {

@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 46;
+var VERSION = 47;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -1467,8 +1467,7 @@ function lessonAdd(body) {
   if (!time) throw new Error('missing time');
   if (length < 15 || length > 240) throw new Error('bad length');
   if (!teacher) throw new Error('missing teacher');
-  /* a trial can be booked before the student has a name; every other lesson needs one */
-  if (!student && !trial) throw new Error('missing student');
+  if (!student) throw new Error('missing student');
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {

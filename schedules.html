@@ -256,6 +256,7 @@
         </div>
         <div class="card" id="one-card" style="display:none">
             <h3 id="one-title"></h3>
+            <p class="msg ok" id="trial-note" style="display:none"></p>
             <div class="row">
                 <div>
                     <label class="fld" id="lbl-one-student"></label>
@@ -509,6 +510,10 @@
                 ? L('Save the trial', 'حفظ الحصة التجريبية')
                 : L('Save the session', 'حفظ الحصة');
             document.getElementById('o-cancel').textContent = L('Cancel', 'إلغاء');
+            /* said on the form itself, not in a browser dialog her phone would swallow */
+            var note = document.getElementById('trial-note');
+            note.style.display = trialMode ? '' : 'none';
+            note.textContent = trialMode ? L('A trial never counts for money.', 'الحصة التجريبية لا تُحتسب في المال إطلاقًا.') : '';
         }
 
         /* the six durations, in the words she uses */
@@ -599,6 +604,10 @@
         }
         /* a save that would double book a teacher or a student comes back as a clash: the
            bridge names what it runs into, and this says it the way the page talks */
+        function shortDate(k) {
+            var p = String(k || '').split('-');
+            return p.length === 3 ? p[2] + '/' + p[1] : String(k || '');
+        }
         function dmy(k) {
             var p = String(k || '').split('-');
             return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : String(k || '');
@@ -998,13 +1007,8 @@
                     var id = b.getAttribute('data-stop');
                     var s = schedules.filter(function (x) { return x.schedule_id === id; })[0];
                     if (!s) return;
+                    /* no dialog: stopping is reversible and the same button restarts it */
                     var next = s.state === 'active' ? 'stopped' : 'active';
-                    var q = next === 'stopped'
-                        ? L('Stop the schedule of ' + s.student + ' with ' + s.teacher + '? No new lessons will be made for it.',
-                            'إيقاف جدول ' + s.student + ' مع ' + s.teacher + '؟ لن تُنشأ دروس جديدة عليه.')
-                        : L('Restart the schedule of ' + s.student + ' with ' + s.teacher + '?',
-                            'تشغيل جدول ' + s.student + ' مع ' + s.teacher + ' مرة أخرى؟');
-                    if (!window.confirm(q)) return;
                     b.disabled = true;
                     post({ action: 'scheduleStop', schedule_id: id, state: next })
                         .then(function (j) {
@@ -1346,11 +1350,6 @@
                         length: Number(document.getElementById('l-length').value),
                         status: document.getElementById('l-status').value
                     };
-                    if (body.status && body.status !== x.status) {
-                        var q = L('Change the lesson of ' + x.student + ' on ' + x.date + ' to "' + statusWord(body.status) + '"?',
-                                  'تغيير درس ' + x.student + ' يوم ' + x.date + ' لـ"' + statusWord(body.status) + '"؟');
-                        if (!window.confirm(q)) return;
-                    }
                     b.disabled = true;
                     post(body)
                         .then(function (j) {
@@ -1367,19 +1366,49 @@
                     var id = b.getAttribute('data-ldel');
                     var x = lessons.filter(function (y) { return y.lesson_id === id; })[0];
                     if (!x) return;
-                    var q = L('Delete the lesson of ' + x.student + ' on ' + x.date + ' at ' + x.time + '? It will be gone for good.',
-                              'حذف درس ' + x.student + ' يوم ' + x.date + ' الساعة ' + x.time + '؟ سيُحذف نهائيًا.');
-                    if (!window.confirm(q)) return;
+                    /* the first tap only arms it, and the button itself says which lesson it
+                       will take: her phone swallows the browser dialog, so it lives in here */
+                    if (lDelArmed !== id) { armLessonDelete(id, b, x); return; }
+                    disarmLessonDelete();
                     b.disabled = true;
                     post({ action: 'lessonDelete', lesson_id: id })
                         .then(function (j) {
                             if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                            setMsg(L('Lesson deleted.', 'تم حذف الحصة.'), true);
                             return loadLessons(true);
                         })
                         .catch(function (e) { setMsg(errText(e && e.message), false); b.disabled = false; });
                 });
             });
         }
+
+        /* a lesson delete asks twice, inside the page: the second tap is the confirmation,
+           and the armed button carries the lesson's own date and time */
+        var lDelArmed = null, lDelTimer = null;
+        function disarmLessonDelete() {
+            if (lDelTimer) { clearTimeout(lDelTimer); lDelTimer = null; }
+            if (lDelArmed === null) return;
+            var old = document.querySelector('[data-ldel="' + lDelArmed + '"]');
+            if (old) { old.textContent = L('Delete', 'حذف'); old.className = 'mini'; }
+            lDelArmed = null;
+        }
+        function armLessonDelete(id, b, x) {
+            disarmLessonDelete();
+            lDelArmed = id;
+            b.textContent = L('Delete ' + shortDate(x.date) + ' ' + x.time + '? tap again',
+                              'احذف ' + shortDate(x.date) + ' ' + x.time + '؟ دوسي تاني');
+            b.className = 'mini del armed';
+            lDelTimer = setTimeout(disarmLessonDelete, 6000);
+        }
+        document.addEventListener('click', function (e) {
+            if (lDelArmed === null) return;
+            var t = e.target;
+            while (t && t !== document) {
+                if (t.getAttribute && t.getAttribute('data-ldel') === lDelArmed) return;
+                t = t.parentNode;
+            }
+            disarmLessonDelete();
+        }, true);
 
         /* the two dates decide which lessons are listed: a range two months out shows
            the lessons themselves, made from the schedule, not the schedule line */
@@ -1503,11 +1532,6 @@
             if (!body.date) { setMsg(L('Pick the date.', 'اختر التاريخ.'), false); return; }
             if (!body.time) { setMsg(L('Pick the time.', 'اختر الوقت.'), false); return; }
             if (!body.length) { setMsg(L('Pick the length.', 'اختر المدة.'), false); return; }
-            if (trialMode) {
-                var q = L('Add a trial session for ' + body.student + ' with ' + body.teacher + ' on ' + body.date + '? It will never count for money.',
-                          'إضافة حصة تجريبية لـ' + body.student + ' مع ' + body.teacher + ' يوم ' + body.date + '؟ لن تُحتسب في المال إطلاقًا.');
-                if (window.confirm(q) === false) return;
-            }
             b.disabled = true;
             post(body)
                 .then(function (j) {
