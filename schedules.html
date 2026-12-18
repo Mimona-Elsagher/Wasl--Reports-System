@@ -441,10 +441,10 @@
             { v: 'biweekly', en: 'Every two weeks', ar: 'كل أسبوعين' }
         ];
         var picked = {};
-        /* How the schedule keeps its times: one for all days, or one for each day.
-           The per-day choice stays off her screen until the bridge that reads it is live,
-           so no save can send per-day times the sheet would not keep. */
-        var PERDAY_LIVE = false;
+        /* How the schedule keeps its times and its lengths: one for all days, or one for
+           each day. The bridge behind it is live (v61) and a real per-day save was proven
+           end to end before this was turned on. */
+        var PERDAY_LIVE = true;
         var dayMode = 'same';
         var dayTimes = {};
         var dayLengths = {};
