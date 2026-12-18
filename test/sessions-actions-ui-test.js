@@ -53,7 +53,7 @@ const server = http.createServer((req, res) => {
       const byId = id => LESSONS.filter(l => l.lesson_id === id)[0];
       if (body.action === 'scheduleList') return send({ ok: true, version: 48, schedules: SCHEDULES });
       if (body.action === 'lessonList') return send({ ok: true, version: 48, lessons: LESSONS });
-      if (body.action === 'teacherPeople') return send({ ok: true, version: 48, people: [{ name: 'Menna Nour' }] });
+      if (body.action === 'teacherPeople') return send({ ok: true, version: 48, people: [{ name: 'Menna Nour' }, { name: 'Aziza Elnelly' }] });
       if (body.action === 'list') return send({ ok: true, version: 48, names: ['Haroun Alqirsh'] });
       if (body.action === 'lessonMark') {
         const l = byId(body.lesson_id);
@@ -202,6 +202,10 @@ window.alert = function () { window.__dlg++; };
         document.querySelector('#list [data-sedit="L3"]').click();
         await wait(300);
         out.editorShown = !!document.getElementById('s-time');
+        var tSel = document.getElementById('s-teacher');
+        out.teacherShown = !!tSel;
+        out.teacherValue = tSel ? tSel.value : '';
+        out.teacherChoices = tSel ? [].map.call(tSel.options, function (o) { return o.value; }) : [];
         set('s-time', '20:00');
         document.querySelector('#list [data-ssave="L3"]').click();
         await until(function () { return /تم الحفظ|Saved/.test(msgNow()); });
@@ -372,6 +376,13 @@ function ok(label, cond, extra) {
   ok('edit opens the same fields and saves', admin && admin.editorShown === true && /تم الحفظ/.test(admin.afterEdit || '')
      && sentAdmin.some(p => p.action === 'lessonEdit' && p.lesson_id === 'L3' && p.time === '20:00'),
      JSON.stringify(sentAdmin.filter(p => p.action === 'lessonEdit')));
+  ok('the edit form carries the teacher as a field of its own, with the lesson\'s teacher chosen',
+     admin && admin.teacherShown === true && admin.teacherValue === 'Menna Nour'
+       && admin.teacherChoices.indexOf('Aziza Elnelly') > -1,
+     JSON.stringify([admin && admin.teacherValue, admin && admin.teacherChoices]));
+  ok('saving the edit sends the teacher with it',
+     sentAdmin.some(p => p.action === 'lessonEdit' && p.lesson_id === 'L3' && p.teacher === 'Menna Nour'),
+     JSON.stringify(sentAdmin.filter(p => p.action === 'lessonEdit').map(p => p.teacher)));
   ok('the delete arms first and names the lesson',
      admin && /^احذف 21\/12 19:00؟ اضغط مرة أخرى$/.test(admin.armedLabel || ''), admin && admin.armedLabel);
   ok('the delete removes exactly one lesson and leaves its neighbours',

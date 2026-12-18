@@ -81,6 +81,9 @@
         .day-times .dname { font-size: 13px; font-weight: 800; color: var(--brown); min-width: 0; }
         .day-times .dlab { font-size: 10.5px; font-weight: 800; color: #8a7a5c; text-align: center; }
         .day-times .timesel, .day-times .lensel { width: 102px; height: 40px; }
+        .teachersel { font-family: inherit; font-size: 13px; font-weight: 700; color: var(--brown);
+            background: #fff; border: 1.5px solid #e6d8b6; border-radius: 10px; padding: 8px;
+            width: 100%; height: 40px; }
         .timesel { font-family: inherit; font-size: 13px; font-weight: 700; color: var(--dark-gold);
             background: #fff; border: 1.5px solid #e6d8b6; border-radius: 10px; padding: 8px;
             width: 100%; min-width: 0; height: 40px; -webkit-appearance: none; appearance: none; }
@@ -494,6 +497,19 @@
                 html = '<option value="' + esc(v) + '" selected>' + esc(num(v)) + '</option>' + html;
             }
             return html;
+        }
+        /* the teacher of a lesson is editable wherever the lesson is edited, with the same
+           names the create form offers: any teacher, any student, no special cases */
+        function teacherOptionsHTML(current) {
+            var list = (teachers || []).slice();
+            var v = String(current == null ? '' : current);
+            if (v && list.indexOf(v) < 0) list.unshift(v);
+            return list.map(function (n) {
+                return '<option value="' + esc(n) + '"' + (n === v ? ' selected' : '') + '>' + esc(n) + '</option>';
+            }).join('');
+        }
+        function teacherSelectHTML(id, current, attr) {
+            return '<select class="teachersel" id="' + id + '"' + (attr || '') + '>' + teacherOptionsHTML(current) + '</select>';
         }
         function timeSelectHTML(id, value, attr) {
             return '<select class="timesel" id="' + id + '"' + (attr || '') + '>' + timeOptionsHTML(value) + '</select>';
@@ -1207,6 +1223,7 @@
                         + '<div class="sess-edit">'
                         + '<input type="date" id="s-date" value="' + esc(x.date) + '">'
                         + timeSelectHTML('s-time', x.time)
+                        + teacherSelectHTML('s-teacher', x.teacher)
                         + '<select id="s-length">' + [30, 45, 60, 90].map(function (n) {
                             return '<option value="' + n + '"' + (Number(x.length) === n ? ' selected' : '') + '>' + n + ' ' + esc(L('min', 'دقيقة')) + '</option>';
                         }).join('') + '</select>'
@@ -1438,6 +1455,7 @@
                     var body = { action: 'lessonEdit', lesson_id: id,
                                  date: document.getElementById('s-date').value,
                                  time: document.getElementById('s-time').value,
+                                 teacher: document.getElementById('s-teacher').value,
                                  length: Number(document.getElementById('s-length').value) };
                     /* the status is only sent when she actually changed it, so an untouched
                        "still scheduled" never reads as a request to clear */
@@ -1852,6 +1870,7 @@
                         + '<div><input type="date" id="l-date" value="' + esc(x.date) + '"></div>'
                         + '<div>' + timeSelectHTML('l-time', x.time) + '</div>'
                         + '</div><div class="row">'
+                        + '<div>' + teacherSelectHTML('l-teacher', x.teacher) + '</div>'
                         + '<div><select id="l-length">'
                         + [30, 45, 60, 90].map(function (n) { return '<option value="' + n + '"' + (Number(x.length) === n ? ' selected' : '') + '>' + n + '</option>'; }).join('')
                         + '</select></div>'
@@ -1897,6 +1916,7 @@
                         lesson_id: id,
                         date: document.getElementById('l-date').value,
                         time: document.getElementById('l-time').value,
+                        teacher: document.getElementById('l-teacher').value,
                         length: Number(document.getElementById('l-length').value),
                         status: document.getElementById('l-status').value
                     };
