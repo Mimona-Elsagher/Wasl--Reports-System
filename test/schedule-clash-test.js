@@ -260,8 +260,11 @@ const admin = { __role: 'admin' };
   ok('every busy date is counted', many.ok === false && many.total === 4, 'total ' + many.total);
   ok('three are shown and the rest are counted', (many.conflicts || []).length === 3 && many.more === 1,
     (many.conflicts || []).length + ' shown, ' + many.more + ' more');
-  ok('the shown ones are in date order', (many.conflicts || []).map(c => c.date).join(',') === [SUN, TUE, plusDays(SUN, 7)].join(','),
-    (many.conflicts || []).map(c => c.date).join(','));
+  /* the shown clashes come in date order, whatever order the week put the seeded dates in */
+  var shownDates = (many.conflicts || []).map(c => c.date);
+  var wanted = [SUN, TUE, plusDays(SUN, 7)].sort();
+  ok('the shown ones are in date order', shownDates.join(',') === wanted.join(','),
+    JSON.stringify([shownDates, wanted]));
 }
 
 /* ---- 5. support is held to the same rule, and a stopped schedule makes nothing to check ---- */

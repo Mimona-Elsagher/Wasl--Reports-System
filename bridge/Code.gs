@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 57;
+var VERSION = 58;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -917,6 +917,27 @@ function scheduleSave(body) {
       if (normText(rr.student) === normText(student) && normText(rr.teacher) === normText(teacher)) { pair = rr; break; }
     }
     if (pair) {
+      /* A row with no lessons under it at all is the leftover of a save that failed before it
+         could make one. Saving again fills that row in with what she typed now, so she never
+         ends up with a schedule that shows values she did not choose, and never with a second
+         row for the same pair. */
+      var haveUnderPair = 0;
+      var lessonsNow = readLessons();
+      for (var q = 0; q < lessonsNow.length; q++) if (lessonsNow[q].schedule_id === pair.schedule_id) haveUnderPair++;
+      if (!haveUnderPair) {
+        var fillSch = { schedule_id: pair.schedule_id, student: student, teacher: teacher, days: days,
+                        time: time, length: length, start_date: start, end_date: end,
+                        tz: String(body.tz || '').trim() || pair.tz || Session.getScriptTimeZone() };
+        var fillClash = scheduleClashes_(fillSch, lessonPlan_(fillSch, start, end, null), null);
+        if (fillClash.length) return conflictOut_(fillClash);
+        sh.getRange(pair.row, 2, 1, 7).setValues([[student, teacher, days, time, length, start, period]]);
+        sh.getRange(pair.row, SCHEDULE_COLS - 1).setValue(end);
+        sh.getRange(pair.row, SCHEDULE_COLS).setValue(fillSch.tz);
+        sh.getRange(pair.row, SCHEDULE_HEADERS.indexOf('updated_at') + 1).setValue(nowStamp());
+        var filledMade = makeLessonsFor_(fillSch, '');
+        return { ok: true, version: VERSION, updated: true, filled: true, schedule_id: pair.schedule_id,
+                 created: filledMade, schedules: readSchedules() };
+      }
       /* the lessons this save is asking for: its own dates, days, time and length, for its own
          range. A date that already has a lesson for this student, teacher and time is skipped. */
       var bulkSch = { schedule_id: scheduleId(), student: student, teacher: teacher, days: days,
