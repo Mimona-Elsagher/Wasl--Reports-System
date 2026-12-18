@@ -92,6 +92,7 @@ const HUB_PROBE = `
       } : null,
       tabs: Array.prototype.map.call(document.querySelectorAll('.hub-tab'), function (b) { return b.textContent.trim(); }),
       menuShown: (document.getElementById('hub-menu') || {}).style ? document.getElementById('hub-menu').style.display : '',
+      times: cards.map(function (c) { return ((c.querySelector('.when') || {}).textContent || '').trim(); }),
       cards: cards.map(function (c) {
       var rows = Array.prototype.slice.call(c.querySelectorAll('.lesson-acts .acts-row'));
       return {
@@ -234,6 +235,22 @@ function dump(page) {
   try { hub = JSON.parse(raw); } catch (e) { if (raw) console.log('RAWHUB ' + raw.slice(0, 300)); }
   const cards = hub.cards || [];
   ok('the hub shows the day card for each lesson', cards.length === 3, JSON.stringify(cards.map(c => c.state)));
+  /* today's lessons run earliest first: 19:00, 21:00, 22:00 in this fixture, whatever order they
+     arrived in */
+  /* the card shows the time the way the page words it (7:00 م), so it is turned back into a
+     number of minutes before comparing */
+  const mins = (hub.times || []).map(function (t) {
+    const m = String(t).match(/(\d{1,2}):(\d{2})/);
+    if (!m) return -1;
+    let h = Number(m[1]);
+    const pm = /م|pm/i.test(t);
+    if (pm && h < 12) h += 12;
+    return h * 60 + Number(m[2]);
+  });
+  ok('the first card in today\'s lessons is the earliest start time of the day',
+     mins.length === 3 && mins[0] === 19 * 60, JSON.stringify(hub.times));
+  ok('and the list runs in time order',
+     mins.length === 3 && mins[0] < mins[1] && mins[1] < mins[2], JSON.stringify(hub.times));
   const miss = hub.missing || {};
   ok('the missing reports card is on the home page, above the lessons',
      miss.aboveLessons === true && /تقارير ناقصة/.test(miss.heading || ''), JSON.stringify([miss.aboveLessons, miss.heading]));

@@ -149,6 +149,14 @@ window.alert = function () { window.__dlg++; };
         });
       });
       out.stateWords = rows.map(function (r) { return flat(r.querySelector('.sess-state')); });
+      /* no status button may cross the card it belongs to, and nothing may widen the page */
+      out.overflow = rows.map(function (r) {
+        var card = r.getBoundingClientRect();
+        return [].slice.call(r.querySelectorAll('.sess-acts .mini')).filter(function (b) {
+          var bb = b.getBoundingClientRect();
+          return bb.right > card.right + 0.5 || bb.left < card.left - 0.5;
+        }).length;
+      });
       out.scrollWidth = document.documentElement.scrollWidth;
       out.clientWidth = document.documentElement.clientWidth;
       out.countLine = flat(document.querySelector('.sessions-block .block-head'));
@@ -287,6 +295,10 @@ function ok(label, cond, extra) {
      admin && admin.buttons.length === 3 && admin.buttons.every(b => b.length === 7)
      && admin.stateWords[0] === 'مجدولة' && admin.stateWords[1] === 'تمت',
      JSON.stringify([admin && admin.buttons[0], admin && admin.stateWords]));
+  ok('no status button crosses its card, and the page does not widen',
+     admin && admin.overflow && admin.overflow.every(n => n === 0)
+       && admin.scrollWidth <= admin.clientWidth,
+     JSON.stringify([admin && admin.overflow, admin && admin.scrollWidth, admin && admin.clientWidth]));
   ok('the labels are the five statuses she asked for, then edit and delete',
      admin && admin.buttons[0].join('|').replace(/[*!]/g, '') === 'تمت|غياب|اعتذار|غياب من المعلم|اعتذار من المعلم|تعديل|حذف',
      admin && admin.buttons[0].join('|'));

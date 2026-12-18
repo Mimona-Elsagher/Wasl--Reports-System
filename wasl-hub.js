@@ -264,7 +264,14 @@
         /* today's lessons are today's alone: at 00:00 yesterday's leave this list, whatever
            their status or report. The missing reports live on their own card above. */
         var needsReport = function (x) { return x.status === 'done' && !x.has_report; };
-        var mine = todayLessons.filter(function (x) { return lessonDay(x) === today; });
+        /* today's lessons run earliest first, then by time, the same rule as the sessions page
+           and the teacher log */
+        var mine = todayLessons.filter(function (x) { return lessonDay(x) === today; })
+            .sort(function (a, b) {
+                var ka = String(lessonDay(a) + ' ' + String(a.time || ''));
+                var kb = String(lessonDay(b) + ' ' + String(b.time || ''));
+                return ka.localeCompare(kb);
+            });
         var ahead = todayLessons.filter(function (x) { return lessonDay(x) > today; });
 
         var h = document.createElement('h2');
