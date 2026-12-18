@@ -489,6 +489,43 @@ function fixture() {
        a.total.amount + ' + ' + b.total.amount + ' vs ' + dec.total.amount);
   }
 
+  /* the money page's count block: five numbers, and the two splits read from marked_role */
+  {
+    const { ctx: ctxC } = fixture();
+    const A = { __role: 'admin' };
+    const T = { __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour' };
+    const S = { __role: 'support', __staff: 'Rabab' };
+    const add = (date, time) => ctxC.lessonAdd({ __role: 'admin', date: date, time: time, length: 60,
+                                                teacher: 'Menna Nour', student: 'Haroun Alqirsh' });
+    const mark = (who, id, status) => ctxC.lessonMark(Object.assign({}, who, { lesson_id: id, status: status }));
+
+    const a1 = add('2026-12-02', '09:00');
+    mark(T, a1.lesson_id, 'absent');                       /* an absence the teacher recorded */
+    const a2 = add('2026-12-03', '09:00');
+    mark(S, a2.lesson_id, 'absent');                       /* an absence support recorded */
+    const a3 = add('2026-12-04', '09:00');
+    mark(T, a3.lesson_id, 'apologized');                   /* an apology the teacher recorded */
+    const a4 = add('2026-12-05', '09:00');
+    mark(T, a4.lesson_id, 'done');
+    ctxC.saveReport(Object.assign({}, T, { kind: 'daily', date: '2026-12-05', teacher: 'Menna Nour',
+                                           student: 'Haroun Alqirsh', report: 'a real report', lesson_id: a4.lesson_id }));
+    const a5 = add('2026-12-06', '09:00');
+    mark(T, a5.lesson_id, 'done');                         /* attended, no saved report */
+    add('2026-12-07', '09:00');                            /* still has no status */
+
+    const e = ctxC.earnings({ __role: 'admin', from: '2026-12-01', to: '2026-12-31' });
+    const t0 = e.teachers.filter(x => x.teacher === 'Menna Nour')[0];
+    ok('attended counts the lessons marked done', t0 && t0.done === 2, t0 && JSON.stringify(t0));
+    ok('absent counts both absences and how many the teacher recorded',
+       t0 && t0.absent === 2 && t0.absent_teacher === 1, t0 && (t0.absent + '/' + t0.absent_teacher));
+    ok('apology counts the apology and that the teacher recorded it',
+       t0 && t0.apologized === 1 && t0.apologized_teacher === 1, t0 && (t0.apologized + '/' + t0.apologized_teacher));
+    ok('not recorded counts the lesson with no status', t0 && t0.waiting === 1, t0 && t0.waiting);
+    ok('done without a report counts the attended lesson with no saved report', t0 && t0.unpaid_done === 1, t0 && t0.unpaid_done);
+    ok('the split reads marked_role, not a name',
+       t0 && t0.absent_teacher === 1 && t0.apologized_teacher === 1 && t0.done === 2);
+  }
+
   /* the instant behind the wall clock: Cairo keeps 16:00 across its daylight saving change */
   {
     const { ctx: ctx7 } = fixture();

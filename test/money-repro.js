@@ -17,10 +17,25 @@ ctx.scheduleSave(Object.assign({}, A, {
   student: 'Haroun Alqirsh', teacher: 'Menna Nour', days: '1,3', time: '19:00', length: 30,
   start_date: '2026-12-01', period: 'weekly', end_date: '2026-12-31'
 }));
-const lessons = ctx.lessonList(Object.assign({}, A, { from: '2026-12-01', to: '2026-12-31' })).lessons || [];
-if (lessons[0]) {
-  ctx.lessonMark(Object.assign({}, A, { lesson_id: lessons[0].lesson_id, status: 'absent' }));
-}
+/* the five counts the page now shows, with both teacher-recorded splits */
+const T = { __role: 'teacher', __staff: 'Menna Nour', name: 'Menna Nour' };
+const S = { __role: 'support', __staff: 'Rabab' };
+const one = (date, time) => ctx.lessonAdd(Object.assign({}, A, {
+  date: date, time: time, length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh'
+}));
+const a1 = one('2026-12-08', '08:00');
+ctx.lessonMark(Object.assign({}, T, { lesson_id: a1.lesson_id, status: 'absent' }));
+const a2 = one('2026-12-09', '08:00');
+ctx.lessonMark(Object.assign({}, S, { lesson_id: a2.lesson_id, status: 'absent' }));
+const a3 = one('2026-12-10', '08:00');
+ctx.lessonMark(Object.assign({}, T, { lesson_id: a3.lesson_id, status: 'apologized' }));
+const a4 = one('2026-12-11', '08:00');
+ctx.lessonMark(Object.assign({}, T, { lesson_id: a4.lesson_id, status: 'done' }));
+ctx.saveReport(Object.assign({}, T, { kind: 'daily', date: '2026-12-11', teacher: 'Menna Nour',
+  student: 'Haroun Alqirsh', report: 'a real report', lesson_id: a4.lesson_id }));
+const a5 = one('2026-12-12', '08:00');
+ctx.lessonMark(Object.assign({}, T, { lesson_id: a5.lesson_id, status: 'done' }));
+one('2026-12-13', '08:00');   /* still has no status */
 /* a trial in the period: it is outside the money and must sit on its own line */
 ctx.lessonAdd(Object.assign({}, A, {
   date: '2026-12-22', time: '12:00', length: 30, teacher: 'Menna Nour', student: 'Haroun Alqirsh', trial: true

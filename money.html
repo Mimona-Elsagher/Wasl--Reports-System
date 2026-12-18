@@ -41,6 +41,12 @@
         .line .who { font-weight: 800; }
         .line .num { font-weight: 800; color: var(--dark-gold); white-space: nowrap; }
         .line .small { font-size: 11.5px; color: #a08a5f; font-weight: 600; }
+        .line .who-row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+        .counts { margin-top: 6px; }
+        .cnt { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; font-weight: 700; padding: 3px 0; }
+        .cnt .cn { color: var(--brown); }
+        .cnt .cn i { font-style: normal; color: #a08a5f; font-weight: 600; font-size: 11.5px; }
+        .cnt b { color: var(--dark-gold); white-space: nowrap; }
         .flag { margin-top: 4px; font-size: 11.5px; font-weight: 800; color: #c0392b; line-height: 1.45; }
         .empty { font-size: 13px; color: #a08a5f; padding: 12px 2px; text-align: center; }
         .note { font-size: 11.5px; color: #a08a5f; margin: 8px 2px 0; line-height: 1.5; }
@@ -204,17 +210,28 @@
                 nPaid + ' حصة مدفوعة · ' + nMins + ' دقيقة');
             var pick = String((document.getElementById('f-teacher') || {}).value || '');
             var lines = rows.map(function (t, i) {
-                var bits = [];
-                if (t.done) bits.push(L('done ' + t.done, 'تم ' + t.done));
-                if (t.absent) bits.push(L('absent ' + t.absent, 'غياب ' + t.absent));
-                if (t.apologized) bits.push(L('apologized ' + t.apologized, 'اعتذر ' + t.apologized));
-                if (t.waiting) bits.push(L('not recorded ' + t.waiting, 'لم يُسجَّل ' + t.waiting));
-                if (t.unpaid_done) bits.push(L('done without a report ' + t.unpaid_done, 'تم بدون تقرير ' + t.unpaid_done));
-                if (t.no_rate) bits.push(L(t.no_rate + ' without a pay rate', t.no_rate + ' بلا أجر محدَّد'));
-                if (t.arabic) bits.push(L('Arabic ' + t.arabic, 'عربي ' + t.arabic));
-                if (t.english) bits.push(L('English ' + t.english, 'إنجليزي ' + t.english));
-                return '<div class="line"><div><div class="who">' + esc(rowName(t, i, rows.length, pick)) + '</div><div class="small">'
-                    + esc(bits.join(' · ')) + '</div></div><div class="num">' + money(t.amount) + '</div></div>';
+                /* one line per count, in her order, each with its number on the other side.
+                   The teacher-recorded split comes from marked_role, never from a name. */
+                var counts = [
+                    [L('attended', 'حضرها'), num(t.done), ''],
+                    [L('absent', 'غياب'), num(t.absent),
+                     num(t.absent_teacher) ? L('of them ' + t.absent_teacher + ' recorded by the teacher', 'منها ' + t.absent_teacher + ' سجّلها المعلم') : ''],
+                    [L('apology', 'اعتذار'), num(t.apologized),
+                     num(t.apologized_teacher) ? L('of them ' + t.apologized_teacher + ' recorded by the teacher', 'منها ' + t.apologized_teacher + ' سجّلها المعلم') : ''],
+                    [L('not recorded', 'لسه من غير حالة'), num(t.waiting), ''],
+                    [L('done without a report', 'تمت من غير تقرير'), num(t.unpaid_done), '']
+                ];
+                var countsHtml = counts.map(function (c) {
+                    return '<div class="cnt"><span class="cn">' + esc(c[0]) + (c[2] ? ' <i>· ' + esc(c[2]) + '</i>' : '') + '</span><b>' + c[1] + '</b></div>';
+                }).join('');
+                var warn = num(t.no_rate)
+                    ? '<div class="flag">' + L(t.no_rate + ' lesson(s) had no pay rate and added nothing to the total.',
+                                                 t.no_rate + ' حصة بلا أجر محدَّد ولم تُضف شيئًا للإجمالي.') + '</div>'
+                    : '';
+                return '<div class="line"><div style="flex:1 1 auto">'
+                    + '<div class="who-row"><div class="who">' + esc(rowName(t, i, rows.length, pick)) + '</div>'
+                    + '<div class="num">' + money(t.amount) + '</div></div>'
+                    + '<div class="counts">' + countsHtml + '</div>' + warn + '</div></div>';
             }).join('');
             document.getElementById('lines').innerHTML = lines || '<div class="empty">' + L('Nothing in that period.', 'لا يوجد شيء في هذه الفترة.') + '</div>';
             /* trials are outside the money: a count on its own line, never inside a total */
