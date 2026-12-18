@@ -74,16 +74,19 @@
         .when-mode .mode { flex: 1 1 0; font-family: inherit; font-size: 12.5px; font-weight: 800; padding: 9px 6px;
             color: var(--dark-gold); background: #fff; border: 1.5px solid #e6d8b6; border-radius: 10px; }
         .when-mode .mode.on { background: #f1e2c2; border-color: #cbb072; color: #6b5220; }
-        .day-times { display: flex; flex-direction: column; gap: 6px; margin: 0 0 10px; }
+        .day-times { display: grid; grid-template-columns: minmax(0, 1fr) 102px 102px; gap: 6px 8px;
+            align-items: center; margin: 0 0 10px; }
         .day-times:empty { display: none; }
-        .dtime { display: flex; align-items: center; gap: 8px; }
-        .dtime .dname { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 800; color: var(--brown); }
-        .dtime input[type="number"] { flex: 0 0 78px; font-family: inherit; font-size: 13px; font-weight: 700;
-            text-align: center; padding: 8px 6px; border: 1px solid var(--line); border-radius: 10px;
-            background: #fff; color: var(--ink); }
-        .dtime input[type="time"] { flex: 0 0 118px; font-family: inherit; font-size: 13px; font-weight: 700;
-            color: var(--dark-gold); background: #fff; border: 1.5px solid #e6d8b6; border-radius: 10px; padding: 8px; }
-        .day-times .same-btn { align-self: flex-start; font-family: inherit; font-size: 12px; font-weight: 800;
+        .day-times .dhead, .dtime { display: contents; }
+        .day-times .dname { font-size: 13px; font-weight: 800; color: var(--brown); min-width: 0; }
+        .day-times .dlab { font-size: 10.5px; font-weight: 800; color: #8a7a5c; text-align: center; }
+        .day-times .timesel, .day-times .lensel { width: 102px; height: 40px; }
+        .timesel { font-family: inherit; font-size: 13px; font-weight: 700; color: var(--dark-gold);
+            background: #fff; border: 1.5px solid #e6d8b6; border-radius: 10px; padding: 8px;
+            width: 100%; min-width: 0; height: 40px; -webkit-appearance: none; appearance: none; }
+
+        input[type="date"] { height: 40px; min-height: 40px; }
+        .day-times .same-btn { grid-column: 1 / -1; justify-self: start; font-family: inherit; font-size: 12px; font-weight: 800;
             color: var(--dark-gold); background: #f7efdc; border: 1.5px solid #e6d8b6; border-radius: 10px; padding: 7px 12px; }
         .day {
             padding: 7px 11px; border-radius: 999px; border: 1.5px solid #e2d6bd; background: #f7f2e8;
@@ -266,7 +269,7 @@
             <div class="row">
                 <div id="f-time-wrap">
                     <label class="fld" id="lbl-time"></label>
-                    <input type="time" id="f-time" step="300">
+                    <select id="f-time" class="timesel"></select>
                 </div>
                 <div>
                     <label class="fld" id="lbl-length"></label>
@@ -317,7 +320,7 @@
                 </div>
                 <div>
                     <label class="fld" id="lbl-one-time"></label>
-                    <input type="time" id="o-time" step="300">
+                    <select id="o-time" class="timesel"></select>
                 </div>
             </div>
             <div class="row">
@@ -446,6 +449,66 @@
            each day. The bridge behind it is live (v61) and a real per-day save was proven
            end to end before this was turned on. */
         var PERDAY_LIVE = true;
+        /* A time is picked from a list the page draws itself. A phone's own time field draws
+           itself in the phone's language and, when it is empty, can collapse to nothing at all
+           on an iPhone, which leaves a day with no time to tap. A list is the same on every
+           phone, it is tappable at any width, and it reads in the page's own language. */
+        var TIME_STEPS = (function () {
+            var out = [];
+            for (var h = 0; h < 24; h++) {
+                for (var m = 0; m < 60; m += 15) {
+                    out.push((h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m);
+                }
+            }
+            return out;
+        })();
+        function timeLabel(hhmm) {
+            var m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm == null ? '' : hhmm));
+            if (!m) return String(hhmm || '');
+            var h = Number(m[1]);
+            var suffix = h < 12 ? L('am', 'ص') : L('pm', 'م');
+            var h12 = h % 12;
+            if (h12 === 0) h12 = 12;
+            var mm = m[2];
+            if (window.WASL_LANG && WASL_LANG.get() === 'ar') return num(h12) + ':' + num(mm) + ' ' + suffix;
+            return h12 + ':' + mm + ' ' + suffix;
+        }
+        function timeOptionsHTML(value) {
+            var v = String(value == null ? '' : value);
+            var html = '<option value=""' + (v ? '' : ' selected') + '>' + esc(L('Set', 'اختر')) + '</option>';
+            if (v && TIME_STEPS.indexOf(v) < 0) html += '<option value="' + esc(v) + '" selected>' + esc(timeLabel(v)) + '</option>';
+            TIME_STEPS.forEach(function (t) {
+                html += '<option value="' + t + '"' + (t === v ? ' selected' : '') + '>' + esc(timeLabel(t)) + '</option>';
+            });
+            return html;
+        }
+        /* the lengths a day may take, in the small list beside its time */
+        var LENGTH_STEPS = [15, 30, 45, 60, 75, 90, 120];
+        function lengthOptionsHTML(value, fallback) {
+            var v = String(value == null ? '' : value) || String(fallback == null ? '' : fallback);
+            var html = '<option value="">' + esc(L('Pick', 'اختر')) + '</option>';
+            LENGTH_STEPS.forEach(function (n) {
+                html += '<option value="' + n + '"' + (String(n) === v ? ' selected' : '') + '>' + esc(num(n)) + '</option>';
+            });
+            if (v && LENGTH_STEPS.indexOf(Number(v)) < 0) {
+                html = '<option value="' + esc(v) + '" selected>' + esc(num(v)) + '</option>' + html;
+            }
+            return html;
+        }
+        function timeSelectHTML(id, value, attr) {
+            return '<select class="timesel" id="' + id + '"' + (attr || '') + '>' + timeOptionsHTML(value) + '</select>';
+        }
+        /* the two times that are always on the page keep their own list, refilled when the
+           page's language changes so the labels follow it */
+        function paintTimeSelects() {
+            [['f-time', document.getElementById('f-time')], ['o-time', document.getElementById('o-time')]].forEach(function (pair) {
+                var el = pair[1];
+                if (!el) return;
+                var v = el.value || '';
+                el.innerHTML = timeOptionsHTML(v);
+                el.value = v;
+            });
+        }
         var dayMode = 'same';
         var dayTimes = {};
         var dayLengths = {};
@@ -603,6 +666,7 @@
             document.getElementById('lessons-show').textContent = L('Show these lessons', 'اعرض دروس هذه الفترة');
             paintOne();
             paintDel();
+            paintTimeSelects();
             document.getElementById('lbl-lfrom').textContent = L('From', 'من');
             document.getElementById('lbl-lto').textContent = L('To', 'إلى');
 
@@ -653,15 +717,19 @@
             var list = DAYS.filter(function (d) { return picked[d.n]; });
             var one = document.getElementById('f-time').value || '';
             var oneLen = document.getElementById('f-length').value || '';
-            box.innerHTML = list.map(function (d) {
-                return '<div class="dtime"><span class="dname">' + esc(L(d.en, d.ar)) + '</span>'
-                    + '<input type="time" step="300" data-dtime="' + d.n + '" value="'
-                    + esc(dayTimes[d.n] || one) + '">'
-                    + '<input type="number" min="15" max="240" step="5" data-dlen="' + d.n + '" value="'
-                    + esc(dayLengths[d.n] || oneLen) + '" aria-label="'
-                    + esc(L('Length in minutes', 'المدة بالدقائق')) + '" placeholder="'
-                    + esc(L('minutes', 'دقيقة')) + '"></div>';
-            }).join('')
+            /* the two labels are written once, as a header over the rows, and every day's
+               two boxes line up under them */
+            box.innerHTML = '<div class="dhead"><span></span>'
+                + '<span class="dlab">' + esc(L('Time', 'الوقت')) + '</span>'
+                + '<span class="dlab">' + esc(L('Minutes', 'الدقائق')) + '</span></div>'
+                + list.map(function (d) {
+                    return '<div class="dtime">'
+                        + '<span class="dname">' + esc(L(d.en, d.ar)) + '</span>'
+                        + timeSelectHTML('t-' + d.n, dayTimes[d.n] || one, ' data-dtime="' + d.n + '"')
+                        + '<select class="lensel" id="n-' + d.n + '" data-dlen="' + d.n + '">'
+                        + lengthOptionsHTML(dayLengths[d.n], oneLen) + '</select>'
+                        + '</div>';
+                }).join('')
                 + (list.length > 1
                     ? '<button type="button" class="same-btn" id="f-same">'
                       + esc(L('The same time for every day', 'نفس الوقت لكل الأيام')) + '</button>'
@@ -1138,7 +1206,7 @@
                         + '</div>'
                         + '<div class="sess-edit">'
                         + '<input type="date" id="s-date" value="' + esc(x.date) + '">'
-                        + '<input type="time" id="s-time" step="300" value="' + esc(x.time) + '">'
+                        + timeSelectHTML('s-time', x.time)
                         + '<select id="s-length">' + [30, 45, 60, 90].map(function (n) {
                             return '<option value="' + n + '"' + (Number(x.length) === n ? ' selected' : '') + '>' + n + ' ' + esc(L('min', 'دقيقة')) + '</option>';
                         }).join('') + '</select>'
@@ -1782,7 +1850,7 @@
                     html += '<div class="when">' + esc(x.teacher) + ' · ' + esc(x.student) + '</div>'
                         + '<div class="row" style="margin-top:8px">'
                         + '<div><input type="date" id="l-date" value="' + esc(x.date) + '"></div>'
-                        + '<div><input type="time" id="l-time" step="300" value="' + esc(x.time) + '"></div>'
+                        + '<div>' + timeSelectHTML('l-time', x.time) + '</div>'
                         + '</div><div class="row">'
                         + '<div><select id="l-length">'
                         + [30, 45, 60, 90].map(function (n) { return '<option value="' + n + '"' + (Number(x.length) === n ? ' selected' : '') + '>' + n + '</option>'; }).join('')

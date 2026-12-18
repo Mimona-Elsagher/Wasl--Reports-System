@@ -1,0 +1,149 @@
+"""The per-day rows in a mobile browser engine at a phone's width.
+   Serves the page with a stub bridge, opens the per-day form, picks four days, sets a time
+   and a length, then reports the size of every box and saves a screenshot.
+   python3 test/mobile-perday-shot.py  ->  /downloads/mobile-perday-<lang>-<width>.png
+"""
+import json, os, threading, http.server, socketserver, functools, sys
+from playwright.sync_api import sync_playwright
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PORT = 8211
+
+PROBE = """
+<script>
+(function () {
+  var tries = 0;
+  (function again() {
+    var openBtn = document.getElementById('opt-schedule');
+    if (openBtn && openBtn.offsetParent !== null) openBtn.click();
+    var mode = document.querySelector('#f-mode .mode[data-mode="each"]');
+    var days = document.querySelectorAll('#f-days .day');
+    if (mode && days.length === 7) {
+      mode.click();
+      [1,3,5,6].forEach(function (i) { if (days[i]) days[i].click(); });
+      var len = document.getElementById('f-length');
+      if (len) { len.value = '45'; len.dispatchEvent(new Event('change', { bubbles: true })); }
+      setTimeout(function () {
+        var sel = document.querySelector('#f-daytimes [data-dtime]');
+        if (sel) { sel.value = '17:00'; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+        setTimeout(function () {
+          var boxes = document.querySelectorAll('#f-daytimes [data-dtime]');
+          if (boxes[1]) { boxes[1].value = '18:30'; boxes[1].dispatchEvent(new Event('change', { bubbles: true })); }
+          document.body.setAttribute('data-ready', '1');
+        }, 150);
+      }, 150);
+      return;
+    }
+    if (tries++ > 200) { document.body.setAttribute('data-ready', '0'); return; }
+    setTimeout(again, 50);
+  })();
+})();
+</script>
+</body>"""
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *a, **kw):
+        super().__init__(*a, directory=ROOT, **kw)
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        path = self.path.split('?')[0]
+        if path == '/wasl-config.js':
+            body = ('window.WASL_CONFIG={SHEET_ID:"x",SCRIPT_URL:"http://127.0.0.1:%d/exec",'
+                    'TEACHER_TAB:"Teacher",STUDENT_TAB:"Student"};' % PORT).encode()
+            self.send_response(200); self.send_header('Content-Type', 'application/javascript')
+            self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body); return
+        if path == '/wasl-session.js':
+            body = b'window.WASL_SESSION={read:function(){return {role:"admin",name:"Mimona Elsagher"};}};'
+            self.send_response(200); self.send_header('Content-Type', 'application/javascript')
+            self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body); return
+        if path == '/wasl-lang.js':
+            lang = self.server.lang
+            body = ('window.WASL_LANG={get:function(){return "%s";},toggle:function(){}};'
+                    'document.documentElement.lang="%s";document.documentElement.dir="%s";'
+                    % (lang, lang, 'rtl' if lang == 'ar' else 'ltr')).encode()
+            self.send_response(200); self.send_header('Content-Type', 'application/javascript')
+            self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body); return
+        if path == '/schedules.html':
+            with open(os.path.join(ROOT, 'schedules.html'), encoding='utf-8') as f:
+                html = f.read().replace('</body>', PROBE)
+            body = html.encode()
+            self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8')
+            self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body); return
+        return super().do_GET()
+
+    def do_POST(self):
+        n = int(self.headers.get('Content-Length') or 0)
+        raw = self.rfile.read(n).decode('utf-8', 'ignore')
+        try:
+            body = json.loads(raw or '{}')
+        except Exception:
+            body = {}
+        action = body.get('action')
+        out = {'ok': True, 'version': 61}
+        if action == 'scheduleList':
+            out['schedules'] = []
+        elif action == 'lessonList':
+            out['lessons'] = []
+        elif action == 'teacherPeople':
+            out['people'] = [{'name': 'Menna Nour'}]
+        elif action == 'list':
+            out['names'] = ['Haroun Alqirsh']
+        data = json.dumps(out).encode()
+        self.send_response(200); self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(data))); self.end_headers(); self.wfile.write(data)
+
+
+def boxes(page):
+    return page.evaluate("""() => {
+      const rows = [...document.querySelectorAll('#f-daytimes .dtime')];
+      return rows.map(r => {
+        const t = r.querySelector('select[data-dtime]');
+        const n = r.querySelector('select[data-dlen]');
+        const box = el => { if (!el) return null; const b = el.getBoundingClientRect();
+          return {w: Math.round(b.width), h: Math.round(b.height), x: Math.round(b.x), y: Math.round(b.y)}; };
+        return {time: box(t), length: box(n), name: (r.querySelector('.dname')||{}).textContent};
+      });
+    }""")
+
+
+def dates(page):
+    return page.evaluate('''() => {
+      const s = document.getElementById('f-start'), e = document.getElementById('f-end');
+      const b = el => { const r = el.getBoundingClientRect(); return {w: Math.round(r.width), h: Math.round(r.height), x: Math.round(r.x)}; };
+      return {start: b(s), end: b(e), vw: window.innerWidth};
+    }''')
+
+
+def main():
+    srv = socketserver.TCPServer(('127.0.0.1', PORT), Handler)
+    srv.allow_reuse_address = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    report = {}
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+        for width, height, label in [(390, 844, 'iphone-12'), (375, 812, 'iphone-se')]:
+            for lang in ['ar', 'en']:
+                srv.lang = lang
+                ctx = browser.new_context(viewport={'width': width, 'height': height},
+                                          device_scale_factor=3, is_mobile=True, has_touch=True,
+                                          user_agent='Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) '
+                                                     'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1')
+                page = ctx.new_page()
+                page.goto('http://127.0.0.1:%d/schedules.html' % PORT, wait_until='load')
+                page.wait_for_selector('body[data-ready="1"]', timeout=15000)
+                page.wait_for_timeout(400)
+                out = '/downloads/mobile-perday-%s-%d.png' % (lang, width)
+                page.screenshot(path=out, full_page=True)
+                report['%s-%d' % (lang, width)] = {'shot': out, 'rows': boxes(page),
+                                                   'ready': page.get_attribute('body', 'data-ready'), 'dates': dates(page)}
+                ctx.close()
+        browser.close()
+    srv.shutdown()
+    print(json.dumps(report, ensure_ascii=False, indent=1))
+
+
+if __name__ == '__main__':
+    main()
