@@ -1317,7 +1317,6 @@
                         + '<div class="when">' + esc(window.WASL_TIME ? WASL_TIME.dateOf(x) : x.date) + ' · ' + esc(window.WASL_TIME ? WASL_TIME.timeOf(x) : x.time) + ' · ' + esc(String(x.length)) + ' ' + L('min', 'دقيقة')
                         + ' · ' + esc(statusWord(x.status))
                         + (x.has_report ? ' · ' + L('report saved', 'التقرير محفوظ') : '')
-                        + (x.on_schedule === false ? ' · ' + L('kept from the old schedule', 'محتفظ به من الجدول القديم') : '')
                         + '</div>'
                         + '<div class="acts">'
                         + '<button type="button" class="mini gold" data-ledit="' + esc(x.lesson_id) + '">' + L('Edit', 'تعديل') + '</button>'
@@ -1355,6 +1354,7 @@
                     b.disabled = true;
                     post(body)
                         .then(function (j) {
+                            if (j && j.error === 'conflict') { setMsg(conflictText(j), false); b.disabled = false; return; }
                             if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                             lessonEdit = null;
                             return loadLessons(true);
@@ -1506,11 +1506,13 @@
             if (trialMode) {
                 var q = L('Add a trial session for ' + body.student + ' with ' + body.teacher + ' on ' + body.date + '? It will never count for money.',
                           'إضافة حصة تجريبية لـ' + body.student + ' مع ' + body.teacher + ' يوم ' + body.date + '؟ لن تُحتسب في المال إطلاقًا.');
-                if (!window.confirm(q)) return;
+                if (window.confirm(q) === false) return;
             }
             b.disabled = true;
             post(body)
                 .then(function (j) {
+                    /* nothing was written: the teacher or the student is already busy at that hour */
+                    if (j && j.error === 'conflict') { setMsg(conflictText(j), false); return; }
                     if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                     setMsg(trialMode ? L('Trial saved.', 'تم حفظ الحصة التجريبية.') : L('Session saved.', 'تم حفظ الحصة.'), true);
                     go('list');

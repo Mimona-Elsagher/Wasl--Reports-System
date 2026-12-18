@@ -458,8 +458,9 @@ function fixture() {
     ok('the lesson remembers the zone its wall clock belongs to', w.tz === 'Africa/Cairo', w.tz);
 
     /* the same wall clock in another zone is a different instant */
+    /* another teacher: Menna already has that hour on that date, which the save now refuses */
     const ny = ctx7.lessonAdd(Object.assign({ __role: 'admin' }, {
-      date: '2027-01-15', time: '16:00', length: 60, teacher: 'Menna Nour', student: 'Malak Ibrahim', tz: 'America/New_York'
+      date: '2027-01-15', time: '16:00', length: 60, teacher: 'Aziza Elnelly', student: 'Malak Ibrahim', tz: 'America/New_York'
     }));
     const nyRow = ctx7.lessonList(A).lessons.filter(l => l.lesson_id === ny.lesson_id)[0];
     ok('the same 16:00 in New York is a different instant', nyRow.start_utc === '2027-01-15T21:00:00Z', nyRow.start_utc);

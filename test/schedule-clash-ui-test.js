@@ -13,10 +13,14 @@ const SCHEDULES = [
     start_date: '2026-12-21', end_date: '2027-01-11', period: 'weekly', state: 'active' }
 ];
 const LESSONS = [];
+/* one lesson that belongs to no schedule row: she added it by hand */
+const STANDALONE = { lesson_id: 'LONE', schedule_id: '', date: '2026-12-21', time: '08:00', length: 30,
+                     teacher: 'Hagar AbdulMoneam', student: 'Salma Adel', status: '' };
 MONDAYS.forEach((d, i) => {
   LESSONS.push({ lesson_id: 'L1' + i, schedule_id: 'S1', date: d, time: '19:00', length: 30, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: '' });
   LESSONS.push({ lesson_id: 'L2' + i, schedule_id: 'S2', date: d, time: '19:00', length: 30, teacher: 'Aziza Elnelly', student: 'Salma Adel', status: '' });
 });
+LESSONS.push(STANDALONE);
 
 let posted = [];
 
@@ -69,6 +73,13 @@ const server = http.createServer((req, res) => {
       if (action === 'teacherPeople') return send({ ok: true, version: 45, people: [{ name: 'Menna Nour' }, { name: 'Aziza Elnelly' }, { name: 'Hagar AbdulMoneam' }] });
       if (action === 'list') return send({ ok: true, version: 45, names: ['Haroun Alqirsh', 'Muhammad Abdullah', 'Salma Adel'] });
       if (action === 'lessonList') return send({ ok: true, version: 45, lessons: LESSONS });
+      if (action === 'lessonAdd') {
+        const dow = new Date(body.date + 'T00:00:00').getDay();
+        const hit = clash({ days: String(dow), start_date: body.date, end_date: body.date,
+                            time: body.time, length: body.length, teacher: body.teacher, student: body.student });
+        if (hit.length) return send({ ok: false, error: 'conflict', version: 46, conflicts: hit.slice(0, 3), more: hit.length - Math.min(3, hit.length), total: hit.length });
+        return send({ ok: true, version: 46, lesson_id: 'LX' + posted.length, trial: !!body.trial });
+      }
       if (action === 'scheduleSave') {
         const hit = clash(body);
         if (hit.length) return send({ ok: false, error: 'conflict', version: 45, conflicts: hit.slice(0, 3), more: hit.length - Math.min(3, hit.length), total: hit.length });
@@ -94,6 +105,7 @@ const server = http.createServer((req, res) => {
     const lang = u.searchParams.get('lang') === 'en' ? 'en' : 'ar';
     const who = u.searchParams.get('who') === 'support' ? 'support' : 'admin';
     const form = u.searchParams.get('form') || 'teacher';
+    const confirmMode = u.searchParams.get('confirm') === 'phone' ? 'phone' : 'true';
     const sess = JSON.stringify({ role: who, name: who === 'admin' ? 'Mimona Elsagher' : 'Rabab', pass: 'p', token: 'tok', tokenExp: Date.now() + 3600000, exp: Date.now() + 3600000 });
     body = body.replace('</head>', `<style>#probe{display:none!important}</style>
 <script>
@@ -116,23 +128,40 @@ try{localStorage.setItem('wasl_role_v1', ${JSON.stringify(sess)});localStorage.s
   var FORMS = ${JSON.stringify({
     teacher: { student: 'Muhammad Abdullah', teacher: 'Menna Nour', time: '19:00', length: '30', start: '2026-12-21', end: '2026-12-21' },
     student: { student: 'Haroun Alqirsh', teacher: 'Hagar AbdulMoneam', time: '19:00', length: '30', start: '2026-12-21', end: '2026-12-21' },
-    many: { student: 'Muhammad Abdullah', teacher: 'Menna Nour', time: '19:00', length: '30', start: '2026-12-21', end: '2027-01-11' }
+    many: { student: 'Muhammad Abdullah', teacher: 'Menna Nour', time: '19:00', length: '30', start: '2026-12-21', end: '2027-01-11' },
+    single: { screen: 'single', student: 'Muhammad Abdullah', teacher: 'Menna Nour', date: '2026-12-21', time: '19:00', length: '30' },
+    'single-free': { screen: 'single', student: 'Muhammad Abdullah', teacher: 'Menna Nour', date: '2026-12-21', time: '20:00', length: '30' },
+    trial: { screen: 'trial', student: 'Muhammad Abdullah', teacher: 'Menna Nour', date: '2026-12-21', time: '19:00', length: '30' },
+    'trial-free': { screen: 'trial', student: 'Muhammad Abdullah', teacher: 'Menna Nour', date: '2026-12-21', time: '20:00', length: '30' }
   })};
+  var CONFIRM = ${JSON.stringify(confirmMode)};
+  window.confirm = function () { return CONFIRM === 'phone' ? undefined : true; };
   setTimeout(async function () {
     var out = { lang: document.documentElement.getAttribute('lang') };
     try {
       var f = FORMS[${JSON.stringify(form)}];
-      document.getElementById('opt-schedule').click();
-      await wait(400);
-      document.getElementById('f-student').value = f.student;
-      document.getElementById('f-teacher').value = f.teacher;
-      /* Monday, the day the fake data sits on: the row starts at Saturday */
-      document.querySelectorAll('#f-days .day')[2].click();
-      document.getElementById('f-time').value = f.time;
-      document.getElementById('f-length').value = f.length;
-      document.getElementById('f-start').value = f.start;
-      document.getElementById('f-end').value = f.end;
-      document.getElementById('f-save').click();
+      if (f.screen === 'single' || f.screen === 'trial') {
+        document.getElementById(f.screen === 'trial' ? 'opt-trial' : 'opt-single').click();
+        await wait(500);
+        document.getElementById('o-student').value = f.student;
+        document.getElementById('o-teacher').value = f.teacher;
+        document.getElementById('o-date').value = f.date;
+        document.getElementById('o-time').value = f.time;
+        document.getElementById('o-length').value = f.length;
+        document.getElementById('o-save').click();
+      } else {
+        document.getElementById('opt-schedule').click();
+        await wait(400);
+        document.getElementById('f-student').value = f.student;
+        document.getElementById('f-teacher').value = f.teacher;
+        /* Monday, the day the fake data sits on: the row starts at Saturday */
+        document.querySelectorAll('#f-days .day')[2].click();
+        document.getElementById('f-time').value = f.time;
+        document.getElementById('f-length').value = f.length;
+        document.getElementById('f-start').value = f.start;
+        document.getElementById('f-end').value = f.end;
+        document.getElementById('f-save').click();
+      }
       await until(function () { return (document.getElementById('msg').textContent || '').length > 4; });
       var msg = document.getElementById('msg');
       out.text = msg.textContent;
@@ -146,6 +175,9 @@ try{localStorage.setItem('wasl_role_v1', ${JSON.stringify(sess)});localStorage.s
       /* nothing was saved: the form still holds what she typed */
       out.studentKept = document.getElementById('f-student').value;
       out.saveEnabled = !document.getElementById('f-save').disabled;
+      out.oneSaveEnabled = !document.getElementById('o-save').disabled;
+      out.panel = (document.getElementById('lessons').textContent || '').replace(/\s+/g, ' ').trim();
+      out.oneKept = document.getElementById('o-time').value;
       out.errs = (window.__errs || []).slice(0, 3);
     } catch (e) { out.error = String(e && e.message); }
     var d = document.createElement('div');
@@ -213,6 +245,20 @@ const AR_MANY = 'مش هينفع نحفظ: '
   const arM = await render('/schedules.html?lang=ar&who=admin&form=many', '/downloads/wasl-clash-many-ar.png');
   console.log('ar-many: ' + JSON.stringify(arM));
 
+  posted = [];
+  const arSingle = await render('/schedules.html?lang=ar&who=admin&form=single', '/downloads/wasl-clash-single-ar.png');
+  const arSingleFree = await render('/schedules.html?lang=ar&who=admin&form=single-free', '/downloads/wasl-clash-single-free-ar.png');
+  console.log('ar-single: ' + JSON.stringify(arSingle));
+  console.log('ar-single-free: ' + JSON.stringify(arSingleFree));
+
+  posted = [];
+  const arTrial = await render('/schedules.html?lang=ar&who=admin&form=trial', '/downloads/wasl-clash-trial-ar.png');
+  const arTrialPhone = await render('/schedules.html?lang=ar&who=admin&form=trial-free&confirm=phone', '/downloads/wasl-clash-trial-phone-ar.png');
+  const arTrialFree = await render('/schedules.html?lang=ar&who=admin&form=trial-free', '/downloads/wasl-clash-trial-free-ar.png');
+  console.log('ar-trial: ' + JSON.stringify(arTrial));
+  console.log('ar-trial-phone: ' + JSON.stringify(arTrialPhone));
+  console.log('ar-trial-free: ' + JSON.stringify(arTrialFree));
+
   ok('the teacher clash is said in Arabic, word for word', arT && arT.flat === AR_TEACHER, JSON.stringify(arT && arT.flat));
   ok('it is shown as an error, not as a saved note', arT && /err/.test(arT.cls || ''), arT && arT.cls);
   ok('each clash gets its own line on a phone', arT && arT.whiteSpace === 'pre-line' && arT.lines === 2,
@@ -233,8 +279,30 @@ const AR_MANY = 'مش هينفع نحفظ: '
   ok('three clashes are shown and the rest are counted', arM && arM.flat === AR_MANY, JSON.stringify(arM && arM.flat));
   ok('five lines: the opening, three clashes and the count', arM && arM.lines === 5, arM && arM.lines);
 
-  ok('no page errors', !(arT && arT.error) && !(enT && enT.error) && !(arS && arS.error) && !(enS && enS.error) && !(arM && arM.error),
-     JSON.stringify([arT && arT.error, enT && enT.error, arS && arS.error, enS && enS.error, arM && arM.error]));
+  /* ---- a session added by hand, and a trial, on the same rule ---- */
+  ok('a hand-added session on a busy hour is refused, in the same words',
+     arSingle && arSingle.flat === AR_TEACHER && /err/.test(arSingle.cls || ''), JSON.stringify(arSingle && arSingle.flat));
+  ok('it keeps the time she typed and gives the button back',
+     arSingle && arSingle.oneKept === '19:00' && arSingle.oneSaveEnabled === true,
+     JSON.stringify([arSingle && arSingle.oneKept, arSingle && arSingle.oneSaveEnabled]));
+  ok('a lesson with no schedule row is shown like any other, with no tag and no note',
+     arSingleFree && /Hagar AbdulMoneam/.test(arSingleFree.panel || '') && /08:00/.test(arSingleFree.panel || '')
+     && !/محتفظ به/.test(arSingleFree.panel || '') && !/حصة مستقلة/.test(arSingleFree.panel || ''),
+     JSON.stringify((arSingleFree && arSingleFree.panel || '').slice(0, 220)));
+  ok('a free slot still saves from the single screen',
+     arSingleFree && arSingleFree.flat === 'تم حفظ الحصة.' && /ok/.test(arSingleFree.cls || ''),
+     JSON.stringify([arSingleFree && arSingleFree.flat, arSingleFree && arSingleFree.cls]));
+
+  ok('a trial on a busy hour is refused in the same words',
+     arTrial && arTrial.flat === AR_TEACHER && /err/.test(arTrial.cls || ''), JSON.stringify(arTrial && arTrial.flat));
+  ok('a free trial saves when the phone swallows the dialog',
+     arTrialPhone && arTrialPhone.flat === 'تم حفظ الحصة التجريبية.' && /ok/.test(arTrialPhone.cls || ''),
+     JSON.stringify([arTrialPhone && arTrialPhone.flat, arTrialPhone && arTrialPhone.cls]));
+  ok('a free trial saves on a desktop that answers the dialog',
+     arTrialFree && arTrialFree.flat === 'تم حفظ الحصة التجريبية.', JSON.stringify(arTrialFree && arTrialFree.flat));
+
+  ok('no page errors', [arT, enT, arS, enS, arM, arSingle, arSingleFree, arTrial, arTrialPhone, arTrialFree].every(x => x && !x.error),
+     JSON.stringify([arT, enT, arS, enS, arM, arSingle, arSingleFree, arTrial, arTrialPhone, arTrialFree].map(x => x && x.error)));
 
   console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');
   server.close();

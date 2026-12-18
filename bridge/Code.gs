@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 45;
+var VERSION = 46;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -1264,8 +1264,10 @@ function hhmmOf_(mins) {
 function overlap_(a, b) { return a[0] < b[1] && b[0] < a[1]; }
 
 /* every lesson already on one of these dates that overlaps the one about to be made, for the
-   same teacher or for the same student whoever the teacher is */
-function scheduleClashes_(sch, dates, lessons) {
+   same teacher or for the same student whoever the teacher is. A schedule's own rows are never
+   a clash, and an edit's own row is not a clash with itself. A trial that has no student yet is
+   checked on the teacher alone rather than refused for the missing name. */
+function scheduleClashes_(sch, dates, lessons, skip) {
   if (!dates || !dates.length) return [];
   var want = spanOf_(sch.time, sch.length);
   if (!want) return [];
@@ -1280,11 +1282,12 @@ function scheduleClashes_(sch, dates, lessons) {
   for (var j = 0; j < have.length; j++) {
     var l = have[j];
     if (!day[l.date]) continue;
-    if (l.schedule_id === sch.schedule_id) continue;
+    if (sch.schedule_id && l.schedule_id === sch.schedule_id) continue;
+    if (skip && skip.lesson_id && l.lesson_id === skip.lesson_id) continue;
     var span = spanOf_(l.time, l.length);
     if (!span || !overlap_(want, span)) continue;
-    var sameTeacher = normText(l.teacher) === normText(sch.teacher);
-    var sameStudent = normText(l.student) === normText(sch.student);
+    var sameTeacher = !!normText(sch.teacher) && normText(l.teacher) === normText(sch.teacher);
+    var sameStudent = !!normText(sch.student) && normText(l.student) === normText(sch.student);
     if (!sameTeacher && !sameStudent) continue;
     var key = l.schedule_id + '|' + l.date + '|' + l.time;
     if (seen[key]) continue;
@@ -1464,7 +1467,8 @@ function lessonAdd(body) {
   if (!time) throw new Error('missing time');
   if (length < 15 || length > 240) throw new Error('bad length');
   if (!teacher) throw new Error('missing teacher');
-  if (!student) throw new Error('missing student');
+  /* a trial can be booked before the student has a name; every other lesson needs one */
+  if (!student && !trial) throw new Error('missing student');
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -1476,6 +1480,11 @@ function lessonAdd(body) {
       if (normText(l.student) === normText(student) && normText(l.teacher) === normText(teacher)
           && l.date === date && l.time === time) throw new Error('duplicate-lesson');
     }
+    /* and it may not land on top of a lesson the teacher or the student already has */
+    var clash = scheduleClashes_({
+      schedule_id: '', student: student, teacher: teacher, time: time, length: length
+    }, [date], lessons, null);
+    if (clash.length) return conflictOut_(clash);
     var id = lessonId();
     var zone = String(body.tz || '').trim() || Session.getScriptTimeZone();
     var row = [id, '', date, time, length, teacher, student, '', '', '', '', '', nowStamp(), trial ? 'yes' : '',
@@ -1886,6 +1895,11 @@ function lessonEdit(body) {
     if (!date) throw new Error('missing date');
     if (!time) throw new Error('missing time');
     if (!(length >= 15 && length <= 240)) throw new Error('bad length');
+    /* the row being edited is not a clash with itself, but the new time may land on someone else */
+    var clash = scheduleClashes_({
+      schedule_id: '', student: student, teacher: teacher, time: time, length: length
+    }, [date], lessons, { lesson_id: id });
+    if (clash.length) return conflictOut_(clash);
     sh.getRange(target.row, 3, 1, 5).setValues([[date, time, length, teacher, student]]);
     var zone = target.tz || String(body.tz || '').trim() || Session.getScriptTimeZone();
     sh.getRange(target.row, LESSON_COLS - 1).setValue(startUtcOf(date, time, zone));

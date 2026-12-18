@@ -280,5 +280,64 @@ const admin = { __role: 'admin' };
   })());
 }
 
+/* ---- 6. a session added by hand, and a trial, are checked on their one date ---- */
+{
+  const { ctx } = fixture();
+  const who = { __role: 'admin', __staff: 'Mimona Elsagher' };
+  ctx.scheduleSave(Object.assign({}, admin, {
+    student: 'Haroun Alqirsh', teacher: 'Menna Nour', days: '0', time: '19:00', length: 30,
+    start_date: SUN, end_date: SUN
+  }));
+  const count = () => ({ schedules: ctx.scheduleList(admin).schedules.length, lessons: ctx.lessonList(admin).lessons.length });
+  const before = count();
+
+  const byTeacher = ctx.lessonAdd(Object.assign({}, who, { student: 'Muhammad Abdullah', teacher: 'Menna Nour', date: SUN, time: '19:15', length: 30 }));
+  ok('a hand-added session on the teacher\'s busy window is refused',
+    byTeacher.ok === false && byTeacher.error === 'conflict' && (byTeacher.conflicts || [])[0].kind === 'teacher',
+    JSON.stringify(byTeacher.conflicts || byTeacher.error));
+  ok('it names the teacher, the other student, the date, the interval and the period',
+    (function () { const c = (byTeacher.conflicts || [])[0] || {};
+      return c.teacher === 'Menna Nour' && c.student === 'Haroun Alqirsh' && c.date === SUN
+        && c.from === '19:00' && c.to === '19:30' && c.period_start === SUN && c.period_end === SUN; })(),
+    JSON.stringify((byTeacher.conflicts || [])[0]));
+
+  const byStudent = ctx.lessonAdd(Object.assign({}, who, { student: 'Haroun Alqirsh', teacher: 'Hagar AbdulMoneam', date: SUN, time: '19:00', length: 30 }));
+  ok('a hand-added session on the student\'s busy window is refused',
+    byStudent.ok === false && byStudent.error === 'conflict' && (byStudent.conflicts || [])[0].kind === 'student'
+    && (byStudent.conflicts || [])[0].teacher === 'Menna Nour',
+    JSON.stringify((byStudent.conflicts || [])[0]));
+
+  const trial = ctx.lessonAdd(Object.assign({}, who, { student: 'Muhammad Abdullah', teacher: 'Menna Nour', date: SUN, time: '19:00', length: 30, trial: true }));
+  ok('a trial is checked the same way', trial.ok === false && trial.error === 'conflict',
+    JSON.stringify(trial.conflicts || trial.error));
+
+  const trialNoName = ctx.lessonAdd(Object.assign({}, who, { student: '', teacher: 'Menna Nour', date: SUN, time: '19:00', length: 30, trial: true }));
+  ok('a trial with no student yet is checked on the teacher, not refused for the missing name',
+    trialNoName.ok === false && trialNoName.error === 'conflict' && (trialNoName.conflicts || [])[0].kind === 'teacher',
+    JSON.stringify(trialNoName.conflicts || trialNoName.error));
+
+  ok('none of those four wrote anything', count().lessons === before.lessons && count().schedules === before.schedules,
+    JSON.stringify([count(), before]));
+
+  const free = ctx.lessonAdd(Object.assign({}, who, { student: 'Salma Adel', teacher: 'Hagar AbdulMoneam', date: SUN, time: '19:30', length: 30 }));
+  ok('a free slot still saves', free.ok === true && !!free.lesson_id, JSON.stringify(free.error || free.lesson_id));
+  const trialFree = ctx.lessonAdd(Object.assign({}, who, { student: '', teacher: 'Menna Nour', date: SUN, time: '21:00', length: 30, trial: true }));
+  ok('a trial in a free hour saves, even with no student named', trialFree.ok === true && trialFree.trial === true,
+    JSON.stringify(trialFree.error || trialFree.lesson_id));
+  ok('the two that saved are the only new rows', count().lessons === before.lessons + 2, count().lessons + ' vs ' + before.lessons);
+
+  /* an edit is not a clash with itself, but it may not land on someone else */
+  const salma = ctx.lessonList(admin).lessons.filter(l => l.student === 'Salma Adel')[0];
+  const same = ctx.lessonEdit(Object.assign({}, who, { lesson_id: salma.lesson_id, date: SUN, time: '19:30', length: 30 }));
+  ok('an edit to the time it already has is not a clash with itself', same.ok === true, JSON.stringify(same.error || ''));
+  const moved = ctx.lessonEdit(Object.assign({}, who, { lesson_id: salma.lesson_id, date: SUN, time: '20:30', length: 30 }));
+  ok('an edit into a free hour saves', moved.ok === true, JSON.stringify(moved.error || ''));
+  const ontoBusy = ctx.lessonEdit(Object.assign({}, who, { lesson_id: salma.lesson_id, date: SUN, time: '19:00', length: 30, teacher: 'Menna Nour' }));
+  ok('an edit onto a busy hour is refused', ontoBusy.ok === false && ontoBusy.error === 'conflict',
+    JSON.stringify(ontoBusy.conflicts || ontoBusy.error));
+  const after = ctx.lessonList(admin).lessons.filter(l => l.lesson_id === salma.lesson_id)[0];
+  ok('the refused edit changed nothing', after.time === '20:30' && after.teacher === 'Hagar AbdulMoneam', after.time + ' ' + after.teacher);
+}
+
 console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');
 process.exit(fails ? 1 : 0);
