@@ -451,11 +451,23 @@
         var from = dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() - 1));
         var to = dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() + (role.role === 'student' ? 60 : 14)));
         post({ action: 'lessonList', from: from, to: to }).then(function (j) {
-            if (!j || !j.ok) return;
+            /* a failed call must never leave the dashboard blank with no explanation: the
+               heading is drawn either way, and the page says what went wrong */
+            if (!j || !j.ok) { todayLessons = []; paintToday(); hubMsg(loadFailText(j)); return; }
             todayLessons = j.lessons || [];
             paintToday();
             paintSchedule();
-        })['catch'](function () {});
+        })['catch'](function () { todayLessons = []; paintToday(); hubMsg(loadFailText(null)); });
+    }
+
+    function loadFailText(j) {
+        var why = String((j && j.error) || '');
+        var wantAr = L('x', 'y') === 'y';
+        var isAr = /[\u0600-\u06FF]/.test(why);
+        var plain = L("Today's lessons could not be loaded. Pull down to refresh the page, and if it stays empty tell administration.",
+                      'تعذّر تحميل دروس النهاردة. اسحبي لتحديث الصفحة، ولو فضلت فاضية بلّغي الإدارة.');
+        if (why && wantAr === isAr) return plain + ' (' + why + ')';
+        return plain;
     }
 
     /* ---------- the two options: the dashboard, and the menu with the four pages ---------- */

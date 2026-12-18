@@ -142,7 +142,8 @@
             if (st === 'absent') return L('Absent', 'غياب');
             if (st === 'teacher-absent') return L('Teacher absence', 'غياب من المعلم');
             if (st === 'teacher-apology') return L('Teacher apology', 'اعتذار من المعلم');
-            return L('Not recorded yet', 'لم يُسجَّل بعد');
+            /* nothing recorded is not a state: the line stays empty */
+            return '';
         }
 
         var all = [];

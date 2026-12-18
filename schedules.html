@@ -942,10 +942,11 @@
 
         /* the status of one session: the icon, and the word under it in small light type */
         function statusCell(st) {
-            var k = STATUS_WORDS[st] ? st : 'scheduled';
-            var word = k === 'scheduled' ? L('Still scheduled', 'مجدولة') : statusWord(k);
+            /* nothing recorded is not a state: no icon and no word, the space stays empty */
+            if (!STATUS_WORDS[st]) return '<span class="sess-state none"></span>';
+            var k = st;
             return '<span class="sess-state ' + k + '">' + STATUS_ICONS[k]
-                + '<span class="lbl">' + esc(word) + '</span></span>';
+                + '<span class="lbl">' + esc(statusWord(k)) + '</span></span>';
         }
 
         /* the sessions themselves: the lessons of the range, narrowed by the same student and

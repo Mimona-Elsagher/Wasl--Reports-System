@@ -327,7 +327,7 @@ function ok(label, cond, extra) {
   ok('each session carries one status dropdown, edit and delete, and its state',
      admin && admin.buttons.length === 3 && admin.buttons.every(b => b.length === 2)
      && admin.selects.every(s2 => s2 && s2.options.length === 7)
-     && admin.stateWords[0] === 'مجدولة' && admin.stateWords[1] === 'تمت',
+     && admin.stateWords[0] === '' && admin.stateWords[1] === 'تمت',
      JSON.stringify([admin && admin.buttons[0], admin && admin.selects && admin.selects[0]]));
   ok('no status button crosses its card, and the page does not widen',
      admin && admin.overflow && admin.overflow.every(n => n === 0)
@@ -337,6 +337,9 @@ function ok(label, cond, extra) {
      admin && admin.selects[0].options.map(o => o.text).join('|') === 'اختر|تمت|غياب|اعتذار|غياب من المعلم|اعتذار من المعلم|لسه متجدولة'
      && admin.selects[0].options[6].value === 'clear',
      admin && admin.selects[0].options.map(o => o.text).join('|'));
+  ok('an unrecorded lesson shows no state at all, only the dropdown prompt',
+     admin && admin.stateWords[0] === '' && admin.rowText[0].indexOf('مجدولة') === -1,
+     JSON.stringify([admin && admin.stateWords[0]]));
   ok('an unrecorded lesson shows the prompt, not a state',
      admin && admin.selects[0].value === '' && admin.selects[0].shown === 'اختر'
      && admin.selects[0].placeholder === true,
