@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 42;
+var VERSION = 43;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -850,14 +850,24 @@ function scheduleSave(body) {
          reaches further gets its new dates here */
       var zoneEdit = String(body.tz || '').trim() || target.tz || Session.getScriptTimeZone();
       var made = 0;
+      var touched = 0;
       if (target.state === 'active') {
+        /* new rows start after the end date this schedule had until now, never inside its own
+           span, so a date she deleted from it is not made again by the edit */
+        var nextDate = dayAfter_(target.end_date) || dayAfter_(horizonOf_(id));
+        /* the rows that already exist take the new time, teacher and length where they stand */
+        touched = updateFutureLessons_(id, {
+          student: student, teacher: teacher, time: time, length: length, tz: zoneEdit
+        }, todayKey());
+        /* and only a range that reaches further makes new rows: a date she deleted has no row,
+           so nothing is made for it here or anywhere else */
         made = makeLessonsFor_({
           schedule_id: id, student: student, teacher: teacher, days: days, time: time, length: length,
           start_date: start, end_date: end, tz: zoneEdit
-        }, dayAfter_(horizonOf_(id)));
+        }, nextDate);
       }
       return { ok: true, version: VERSION, updated: true, schedule_id: id,
-               replaced: 0, created: made, schedules: readSchedules() };
+               replaced: touched, created: made, schedules: readSchedules() };
     }
     var newId = scheduleId();
     var zoneNew = String(body.tz || '').trim() || Session.getScriptTimeZone();
@@ -1184,6 +1194,35 @@ function makeLessonsFor_(sch, fromKey) {
   if (last < 2) sh.getRange(2, 1, rows.length, LESSON_COLS).setValues(rows);
   else sh.getRange(last + 1, 1, rows.length, LESSON_COLS).setValues(rows);
   return rows.length;
+}
+
+/* The lessons that already exist follow the new values of a schedule: each row is written
+   in place, never deleted and never recreated, so a date she removed stays removed. A lesson
+   the teacher already marked, or that has a saved report, is a record and is left as it is. */
+function updateFutureLessons_(sid, sch, today) {
+  var sh = lessonTab();
+  var lessons = readLessons();
+  var reported = {};
+  try {
+    var d = findReports('daily', {});
+    for (var i = 0; i < d.length; i++) if (d[i].lesson_id) reported[d[i].lesson_id] = 1;
+  } catch (e) {}
+  var zone = String(sch.tz || '').trim() || Session.getScriptTimeZone();
+  var touched = 0;
+  for (var j = 0; j < lessons.length; j++) {
+    var l = lessons[j];
+    if (l.schedule_id !== sid) continue;
+    if (l.date < today) continue;
+    if (l.status) continue;
+    if (reported[l.lesson_id]) continue;
+    if (l.time === sch.time && l.length === sch.length
+        && normText(l.teacher) === normText(sch.teacher) && normText(l.student) === normText(sch.student)) continue;
+    sh.getRange(l.row, 4, 1, 4).setValues([[sch.time, sch.length, sch.teacher, sch.student]]);
+    sh.getRange(l.row, LESSON_COLS - 1).setValue(startUtcOf(l.date, sch.time, zone));
+    sh.getRange(l.row, LESSON_COLS).setValue(zone);
+    touched++;
+  }
+  return touched;
 }
 
 /* the nightly refill of an older build is gone: any trigger it made is taken away here */

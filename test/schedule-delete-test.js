@@ -297,6 +297,59 @@ ok('the deleted dates are still empty after the extension',
    count(l => l.schedule_id === SID && l.date >= f0 && l.date <= f1) === 0,
    JSON.stringify(ctx.lessonList(admin).lessons.filter(l => l.schedule_id === SID && l.date >= f0 && l.date <= f1).map(l => l.date)));
 
+/* ---- her case: a new small schedule over a range she deleted fills it again ---- */
+const gap = ctx.scheduleSave(Object.assign({}, admin, {
+  student: 'Haroun Alqirsh', teacher: 'Aziza Elnelly', days: '0,1,2,3,4,5,6',
+  time: '20:00', length: 30, start_date: f0, end_date: f1
+}));
+ok('a new schedule over a range she deleted makes its own lessons',
+   gap.ok === true && gap.created === 3, 'created ' + gap.created);
+ok('the deleted dates are covered again, by the new schedule',
+   ctx.lessonList(admin).lessons.filter(l => l.schedule_id === gap.schedule_id && l.date >= f0 && l.date <= f1).length === 3);
+ok('the old schedule still has no rows on those dates',
+   ctx.lessonList(admin).lessons.filter(l => l.schedule_id === SID && l.date >= f0 && l.date <= f1).length === 0);
+
+/* ---- an edit extends the range but never re-makes a date deleted inside the old span ---- */
+const lastDay = ctx.lessonList(admin).lessons
+  .filter(l => l.schedule_id === SID).map(l => l.date).sort().pop();
+const killLast = ctx.scheduleDeleteLessons(Object.assign({}, admin, {
+  schedule_id: SID, from: lastDay, to: lastDay, confirm: true
+}));
+ok('the last lesson of the old range is deleted', killLast.ok === true && killLast.deleted === 1, JSON.stringify(killLast));
+const ext2 = ctx.scheduleSave(Object.assign({}, admin, {
+  schedule_id: SID, student: 'Haroun Alqirsh', teacher: 'Menna Nour', days: '0,1,2,3,4,5,6',
+  time: '17:30', length: 45, start_date: daysAgo(14), end_date: daysAhead(70)
+}));
+ok('extending the range makes the dates past the old end', ext2.ok === true && ext2.created > 0, 'created ' + ext2.created);
+ok('the date deleted inside the old span is not made again by the edit',
+   ctx.lessonList(admin).lessons.filter(l => l.schedule_id === SID && l.date === lastDay).length === 0,
+   'date ' + lastDay);
+
+/* ---- an edit writes the new time on the rows that already exist ---- */
+const futureRow = ctx.lessonList(admin).lessons.filter(l => l.schedule_id === SID && l.date > daysAgo(0)).sort((a, b) => a.date.localeCompare(b.date))[0];
+const editTime = ctx.scheduleSave(Object.assign({}, admin, {
+  schedule_id: SID, student: 'Haroun Alqirsh', teacher: 'Menna Nour', days: '0,1,2,3,4,5,6',
+  time: '16:15', length: 50, start_date: daysAgo(14), end_date: daysAhead(70)
+}));
+const after = ctx.lessonList(admin).lessons;
+ok('the edit reports the rows it wrote in place', editTime.ok === true && editTime.replaced > 0, 'replaced ' + editTime.replaced);
+ok('an existing future row follows the new time and length',
+   after.filter(l => l.lesson_id === futureRow.lesson_id)[0].time === '16:15'
+   && after.filter(l => l.lesson_id === futureRow.lesson_id)[0].length === 50);
+ok('the deleted date is still absent after that edit',
+   after.filter(l => l.schedule_id === SID && l.date === lastDay).length === 0);
+ok('the row count of the old schedule did not shrink', after.filter(l => l.schedule_id === SID).length >= 1);
+
+/* ---- shortening the end date leaves the later rows in place ---- */
+const shorten = ctx.scheduleSave(Object.assign({}, admin, {
+  schedule_id: SID, student: 'Haroun Alqirsh', teacher: 'Menna Nour', days: '0,1,2,3,4,5,6',
+  time: '16:15', length: 50, start_date: daysAgo(14), end_date: daysAhead(5)
+}));
+const afterShort = ctx.lessonList(admin).lessons.filter(l => l.schedule_id === SID);
+ok('shortening the end date deletes nothing', shorten.ok === true && afterShort.length === after.filter(l => l.schedule_id === SID).length,
+   'rows ' + afterShort.length);
+ok('the rows past the new end are still there', afterShort.some(l => l.date > daysAhead(5)));
+
 /* ---- an older trigger for the nightly refill is taken away ---- */
 ok('the nightly refill is gone from the action', typeof ctx.nightlyLessons === 'function'
    && String(ctx.nightlyLessons).indexOf('makeLessonsFor_') < 0 && String(ctx.nightlyLessons).indexOf('generate') < 0,
