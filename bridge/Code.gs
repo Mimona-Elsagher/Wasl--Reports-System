@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 50;
+var VERSION = 51;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -1811,7 +1811,10 @@ function earningsOf(lessons, rates, teacher, places) {
     for (var i = 0; i < d.length; i++) if (d[i].lesson_id) withReport[d[i].lesson_id] = 1;
   } catch (e) {}
   var out = { teacher: teacher, paid: 0, paid_minutes: 0, amount: 0, absent: 0, done: 0, apologized: 0,
-              waiting: 0, trial: 0, unpaid_done: 0, no_rate: 0, arabic: 0, english: 0, needs_two_rates: false };
+              waiting: 0, trial: 0, unpaid_done: 0, no_rate: 0, arabic: 0, english: 0, needs_two_rates: false,
+              /* how many of those the teacher recorded himself: read from marked_role, never
+                 guessed from the name */
+              absent_teacher: 0, apologized_teacher: 0 };
   for (var j = 0; j < lessons.length; j++) {
     var l = lessons[j];
     if (l.trial) { out.trial++; continue; }
@@ -1823,9 +1826,11 @@ function earningsOf(lessons, rates, teacher, places) {
       else { out.unpaid_done++; continue; }
     } else if (l.status === 'absent') {
       out.absent++;
+      if (String(l.marked_role || '') === 'teacher') out.absent_teacher++;
       pays = true;
     } else {
       out.apologized++;
+      if (String(l.marked_role || '') === 'teacher') out.apologized_teacher++;
       continue;
     }
     if (!pays) continue;
