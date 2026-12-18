@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 41;
+var VERSION = 42;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -845,18 +845,28 @@ function scheduleSave(body) {
       sh.getRange(target.row, 12).setValue(nowStamp());
       sh.getRange(target.row, SCHEDULE_COLS - 1).setValue(end);
       sh.getRange(target.row, SCHEDULE_COLS).setValue(String(body.tz || '').trim() || target.tz || Session.getScriptTimeZone());
-      /* the change takes effect today: every lesson before today stays exactly as it is,
-         and a future lesson that already has a mark or a report is kept too */
-      var changed = target.state === 'active' ? clearFutureLessons_(id, todayKey()) : 0;
-      var made = target.state === 'active' ? generateLessons_().created : 0;
+      /* an edit touches only the dates that are not made yet: what already exists keeps its
+         own row, so a lesson she deleted is not made again by the edit, and a range that now
+         reaches further gets its new dates here */
+      var zoneEdit = String(body.tz || '').trim() || target.tz || Session.getScriptTimeZone();
+      var made = 0;
+      if (target.state === 'active') {
+        made = makeLessonsFor_({
+          schedule_id: id, student: student, teacher: teacher, days: days, time: time, length: length,
+          start_date: start, end_date: end, tz: zoneEdit
+        }, dayAfter_(horizonOf_(id)));
+      }
       return { ok: true, version: VERSION, updated: true, schedule_id: id,
-               replaced: changed, created: made, schedules: readSchedules() };
+               replaced: 0, created: made, schedules: readSchedules() };
     }
     var newId = scheduleId();
     var zoneNew = String(body.tz || '').trim() || Session.getScriptTimeZone();
     sh.appendRow([newId, student, teacher, days, time, length, start, period, 'active', nowStamp(), who, nowStamp(), end, zoneNew]);
-    /* the whole period is made now, so she sees the lessons the moment she saves */
-    var first = generateLessons_().created;
+    /* the whole range is made now, once, so she sees the lessons the moment she saves */
+    var first = makeLessonsFor_({
+      schedule_id: newId, student: student, teacher: teacher, days: days, time: time, length: length,
+      start_date: start, end_date: end, tz: zoneNew
+    }, '');
     return { ok: true, version: VERSION, added: true, schedule_id: newId, created: first, schedules: readSchedules() };
   } finally {
     lock.releaseLock();
@@ -891,143 +901,8 @@ function scheduleStop(body) {
    that reaches back before today is refused here, not only in the page. Administration may
    take a past or a future range. A teacher deletes nothing.
 
-   A deleted lesson has to stay deleted: the nightly run would otherwise make it again. The
-   dates it must not make are kept here, in the script's own properties, one list per
-   schedule, never in a sheet. Each property value holds 9 KB, so a schedule's list is written
-   in chunks of SKIP_CHUNK_CHARS characters, about 720 dates each, and the whole property
-   store is capped at 500 KB by Apps Script: roughly 45,000 stored dates across every
-   schedule before this needs a different store. */
-var SKIP_PREFIX = 'wasl_skip_';
-var SKIP_IDS_PROP = 'wasl_skip_ids';
-var SKIP_MOVED_PROP = 'wasl_skip_moved_v1';
-var SKIP_CHUNK_CHARS = 8000;
-
-function skipBase_(sid) { return SKIP_PREFIX + String(sid || ''); }
-
-/* the schedules that have a list, so reading never scans every property in the project */
-function skipIds_() {
-  var raw = '';
-  try { raw = PropertiesService.getScriptProperties().getProperty(SKIP_IDS_PROP) || ''; } catch (e) {}
-  return String(raw).split(',').filter(function (x) { return !!x; });
-}
-
-function skipWriteIds_(ids) {
-  var props = PropertiesService.getScriptProperties();
-  if (!ids.length) { props.deleteProperty(SKIP_IDS_PROP); return; }
-  props.setProperty(SKIP_IDS_PROP, ids.join(','));
-}
-
-/* every deleted date of one schedule */
-function skipListOf_(sid) {
-  var props = PropertiesService.getScriptProperties();
-  var n = Number(props.getProperty(skipBase_(sid) + '_n') || 0) || 0;
-  var out = [];
-  for (var i = 0; i < n; i++) {
-    var raw = props.getProperty(skipBase_(sid) + '_c' + i) || '';
-    if (!raw) continue;
-    var parts = raw.split(',');
-    for (var j = 0; j < parts.length; j++) if (parts[j]) out.push(parts[j]);
-  }
-  out.sort();
-  return out;
-}
-
-/* writes the whole list of one schedule, in as many chunks as it needs, and drops the
-   chunks it no longer uses; an empty list leaves nothing behind */
-function skipSave_(sid, dates) {
-  var props = PropertiesService.getScriptProperties();
-  var seen = {};
-  var clean = [];
-  for (var i = 0; i < dates.length; i++) {
-    var d = String(dates[i] || '').trim();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
-    if (seen[d]) continue;
-    seen[d] = 1;
-    clean.push(d);
-  }
-  clean.sort();
-  var chunks = [];
-  var cur = '';
-  for (var k = 0; k < clean.length; k++) {
-    var add = (cur ? ',' : '') + clean[k];
-    if (cur && cur.length + add.length > SKIP_CHUNK_CHARS) { chunks.push(cur); cur = clean[k]; }
-    else cur += add;
-  }
-  if (cur) chunks.push(cur);
-  var had = Number(props.getProperty(skipBase_(sid) + '_n') || 0) || 0;
-  for (var c = 0; c < chunks.length; c++) props.setProperty(skipBase_(sid) + '_c' + c, chunks[c]);
-  for (var o = chunks.length; o < had; o++) props.deleteProperty(skipBase_(sid) + '_c' + o);
-  if (chunks.length) props.setProperty(skipBase_(sid) + '_n', String(chunks.length));
-  else props.deleteProperty(skipBase_(sid) + '_n');
-  var ids = skipIds_().filter(function (x) { return x !== String(sid); });
-  if (chunks.length) ids.push(String(sid));
-  skipWriteIds_(ids);
-  return clean.length;
-}
-
-function skipAdd_(sid, dates) { return skipSave_(sid, skipListOf_(sid).concat(dates || [])); }
-
-function skipHas_(sid, date) {
-  var list = skipListOf_(sid);
-  for (var i = 0; i < list.length; i++) if (list[i] === String(date)) return true;
-  return false;
-}
-
-/* a date she adds herself is her decision: it leaves the list, so the two never fight */
-function skipDropDate_(sid, date) {
-  var list = skipListOf_(sid);
-  var keep = list.filter(function (d) { return d !== String(date); });
-  if (keep.length === list.length) return false;
-  skipSave_(sid, keep);
-  return true;
-}
-
-/* the dates the nightly run must not make again, as schedule_id|date. A date the calendar has
-   already passed can never be made again, so it is dropped from the store on the way. */
-function skipKeys_() {
-  var today = todayKey();
-  var set = {};
-  var ids = skipIds_();
-  for (var i = 0; i < ids.length; i++) {
-    var sid = ids[i];
-    var list = skipListOf_(sid);
-    var keep = [];
-    for (var j = 0; j < list.length; j++) {
-      if (list[j] < today) continue;
-      keep.push(list[j]);
-      set[sid + '|' + list[j]] = 1;
-    }
-    if (keep.length !== list.length) skipSave_(sid, keep);
-  }
-  return set;
-}
-
-/* the old build kept the deleted dates in a tab of the Lessons file. It is moved in here
-   once and the tab is taken away, so the file holds the tabs it always had. */
-function ensureSkipsMoved_() {
-  var props = PropertiesService.getScriptProperties();
-  try { if (props.getProperty(SKIP_MOVED_PROP)) return true; } catch (e) { return false; }
-  var sh = null;
-  try { sh = openLessonsBook().getSheetByName('Skipped'); } catch (e2) { sh = null; }
-  if (sh) {
-    var last = sh.getLastRow();
-    if (last >= 2) {
-      var v = sh.getRange(2, 1, last - 1, 7).getDisplayValues();
-      var byId = {};
-      for (var i = 0; i < v.length; i++) {
-        var sid = String(v[i][0] || '').trim();
-        var date = String(v[i][1] || '').trim();
-        if (!sid || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
-        if (!byId[sid]) byId[sid] = [];
-        byId[sid].push(date);
-      }
-      for (var k in byId) if (Object.prototype.hasOwnProperty.call(byId, k)) skipAdd_(k, byId[k]);
-    }
-    try { openLessonsBook().deleteSheet(sh); } catch (e3) {}
-  }
-  try { props.setProperty(SKIP_MOVED_PROP, nowStamp()); } catch (e4) {}
-  return true;
-}
+   Nothing records the dates that were removed: a deleted lesson is gone, and the only way a
+   date comes back is a session she adds herself. The generator below never fills a hole. */
 
 /* today as a schedule's own wall clock reads it, which is the calendar its lessons live on */
 function todayInZone(tz) {
@@ -1077,21 +952,8 @@ function scheduleDeleteLessons(body) {
     var sh = lessonTab();
     var rows = hit.map(function (x) { return x.row; }).sort(function (a, b) { return b - a; });
     for (var d = 0; d < rows.length; d++) sh.deleteRow(rows[d]);
-    /* from today on the nightly run would make these lessons again: their dates are kept
-       out of the sheet, in the script's own properties, so the deletion stays */
-    var skipped = 0;
-    var fresh = hit.filter(function (x) { return x.date >= today; });
-    if (fresh.length) {
-      var add = [];
-      for (var f = 0; f < fresh.length; f++) {
-        if (skipHas_(id, fresh[f].date)) continue;
-        add.push(fresh[f].date);
-      }
-      if (add.length) { skipAdd_(id, add); skipped = add.length; }
-    }
     out.dry_run = false;
     out.deleted = hit.length;
-    out.skipped = skipped;
     return out;
   } finally {
     lock.releaseLock();
@@ -1265,112 +1127,89 @@ function todayKey() {
   return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
 }
 
-/* The lessons of one schedule from a date onward that nothing depends on yet:
-   no mark and no saved report. Those are the only rows a schedule change may remove.
-   A lesson the teacher already marked, or that has a report, stays exactly as it is. */
-function clearFutureLessons_(scheduleId, fromKey) {
-  var sh = lessonTab();
-  var lessons = readLessons();
-  var reported = {};
-  try {
-    var d = findReports('daily', {});
-    for (var i = 0; i < d.length; i++) if (d[i].lesson_id) reported[d[i].lesson_id] = 1;
-  } catch (e) {}
-  var drop = [];
-  for (var j = 0; j < lessons.length; j++) {
-    var l = lessons[j];
-    if (l.schedule_id !== scheduleId) continue;
-    if (l.date < fromKey) continue;
-    if (l.status) continue;
-    if (reported[l.lesson_id]) continue;
-    drop.push(l.row);
+/* ---------------- making a schedule's lessons ----------------
+   A schedule's lessons are made once, when she saves it, for the whole range it covers.
+   Nothing fills in a missing date afterwards and no timer runs, so a lesson that was
+   deleted stays deleted. When a schedule's range is extended, the dates it now reaches are
+   made at the moment it is saved. */
+
+/* the last date this schedule already has a lesson on */
+function horizonOf_(sid) {
+  var have = readLessons();
+  var last = '';
+  for (var i = 0; i < have.length; i++) {
+    if (have[i].schedule_id !== sid) continue;
+    if (have[i].date > last) last = have[i].date;
   }
-  drop.sort(function (a, b) { return b - a; });
-  for (var k = 0; k < drop.length; k++) sh.deleteRow(drop[k]);
-  return drop.length;
+  return last;
 }
 
-/* every active schedule runs to its own end date: a schedule for two months makes two months
-   of lessons, one for a year makes a year of them. Nothing is made before today. */
-function generateLessons_() {
-  var tz = Session.getScriptTimeZone();
-  var today = new Date(Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd') + 'T00:00:00');
-  var schedules = readSchedules().filter(function (s) { return s.state === 'active'; });
-  var existing = {};
-  /* a date deleted from today on is never made again */
-  ensureSkipsMoved_();
-  var skipped = skipKeys_();
+function dayAfter_(key) {
+  var d = parseDay(key);
+  return d ? dateKey(addDays(d, 1)) : '';
+}
+
+/* every date this schedule covers from a date on that has no lesson row yet */
+function makeLessonsFor_(sch, fromKey) {
+  var today = todayKey();
+  var from = String(fromKey || '').trim() || today;
+  if (from < today) from = today;
+  if (sch.start_date && from < sch.start_date) from = sch.start_date;
+  var endDay = parseDay(sch.end_date);
+  var fromDay = parseDay(from);
+  if (!endDay || !fromDay || endDay < fromDay) return 0;
+  var dates = lessonsWanted(sch, fromDay, endDay);
+  if (!dates.length) return 0;
   var have = readLessons();
-  /* a lesson is the same lesson whoever wrote it: a session she added herself on a date the
-     schedule also covers must not be made a second time under the schedule */
+  var existing = {};
   var who = {};
   for (var i = 0; i < have.length; i++) {
     existing[have[i].schedule_id + '|' + have[i].date + '|' + have[i].time] = 1;
+    /* a lesson is the same lesson whoever wrote it: a session she added herself on a date
+       the schedule also covers must not be made a second time under the schedule */
     who[normText(have[i].student) + '|' + normText(have[i].teacher) + '|' + have[i].date + '|' + have[i].time] = 1;
   }
-  /* a lesson made before the app kept the instant gets it once, from its own zone */
-  var bySchedule = {};
-  var allSchedules = readSchedules();
-  for (var b = 0; b < allSchedules.length; b++) bySchedule[allSchedules[b].schedule_id] = allSchedules[b];
-  var sh0 = lessonTab();
-  for (var h = 0; h < have.length; h++) {
-    if (have[h].start_utc) continue;
-    var sch0 = bySchedule[have[h].schedule_id];
-    var zone0 = have[h].tz || (sch0 && sch0.tz) || Session.getScriptTimeZone();
-    var iso = startUtcOf(have[h].date, have[h].time, zone0);
-    if (!iso) continue;
-    sh0.getRange(have[h].row, LESSON_COLS - 1).setValue(iso);
-    sh0.getRange(have[h].row, LESSON_COLS).setValue(zone0);
-    have[h].start_utc = iso;
-  }
   var rows = [];
-  var horizon = today;
-  for (var s = 0; s < schedules.length; s++) {
-    var sch = schedules[s];
-    var endDay = parseDay(sch.end_date);
-    if (!endDay) continue;
-    if (endDay > horizon) horizon = endDay;
-    var dates = lessonsWanted(sch, today, endDay);
-    for (var d = 0; d < dates.length; d++) {
-      var key = sch.schedule_id + '|' + dates[d] + '|' + sch.time;
-      if (skipped[sch.schedule_id + '|' + dates[d]]) continue;
-      if (existing[key]) continue;
-      if (who[normText(sch.student) + '|' + normText(sch.teacher) + '|' + dates[d] + '|' + sch.time]) continue;
-      existing[key] = 1;
-      rows.push([lessonId(), sch.schedule_id, dates[d], sch.time, sch.length, sch.teacher, sch.student,
-                 '', '', '', '', '', nowStamp(), '', startUtcOf(dates[d], sch.time, sch.tz), sch.tz || '']);
-    }
+  for (var d = 0; d < dates.length; d++) {
+    var key = sch.schedule_id + '|' + dates[d] + '|' + sch.time;
+    if (existing[key]) continue;
+    if (who[normText(sch.student) + '|' + normText(sch.teacher) + '|' + dates[d] + '|' + sch.time]) continue;
+    existing[key] = 1;
+    rows.push([lessonId(), sch.schedule_id, dates[d], sch.time, sch.length, sch.teacher, sch.student,
+               '', '', '', '', '', nowStamp(), '', startUtcOf(dates[d], sch.time, sch.tz), sch.tz || '']);
   }
-  if (rows.length) {
-    var sh = lessonTab();
-    var last = sh.getLastRow();
-    if (last < 2) sh.getRange(2, 1, rows.length, LESSON_COLS).setValues(rows);
-    else sh.getRange(last + 1, 1, rows.length, LESSON_COLS).setValues(rows);
-  }
-  return { created: rows.length, schedules: schedules.length, horizon: dateKey(horizon) };
+  if (!rows.length) return 0;
+  var sh = lessonTab();
+  var last = sh.getLastRow();
+  if (last < 2) sh.getRange(2, 1, rows.length, LESSON_COLS).setValues(rows);
+  else sh.getRange(last + 1, 1, rows.length, LESSON_COLS).setValues(rows);
+  return rows.length;
 }
 
-/* the nightly run: one trigger, made the first time the bridge is asked for lessons */
-function ensureNightlyTrigger() {
+/* the nightly refill of an older build is gone: any trigger it made is taken away here */
+function dropNightly_() {
   try {
     var all = ScriptApp.getProjectTriggers();
     for (var i = 0; i < all.length; i++) {
-      if (all[i].getHandlerFunction && all[i].getHandlerFunction() === 'nightlyLessons') return true;
+      var fn = all[i].getHandlerFunction ? all[i].getHandlerFunction() : '';
+      if (fn === 'nightlyLessons') ScriptApp.deleteTrigger(all[i]);
     }
-    ScriptApp.newTrigger('nightlyLessons').timeBased().everyDays(1).atHour(1).create();
-    return true;
-  } catch (e) { return false; }
+  } catch (e) {}
 }
 
-function nightlyLessons() {
-  generateLessons_();
-}
+/* kept only so a trigger that outlives its deletion has nothing to do */
+function nightlyLessons() {}
 
+/* "make the lessons" now only makes the dates a schedule reaches beyond what it already has */
 function generateLessons(body) {
   requireScheduleEditor(body);
-  ensureNightlyTrigger();
-  var out = generateLessons_(body && body.days_ahead);
-  return { ok: true, version: VERSION, created: out.created, schedules: out.schedules, horizon: out.horizon };
+  dropNightly_();
+  var all = readSchedules().filter(function (s) { return s.state === 'active'; });
+  var made = 0;
+  for (var i = 0; i < all.length; i++) {
+    made += makeLessonsFor_(all[i], dayAfter_(horizonOf_(all[i].schedule_id)));
+  }
+  return { ok: true, version: VERSION, created: made, schedules: all.length, horizon: '' };
 }
 
 /* the lessons a person should see: their own if they are a teacher or a student */
@@ -1485,16 +1324,6 @@ function lessonAdd(body) {
     var last = sh.getLastRow();
     if (last < 2) sh.getRange(2, 1, 1, LESSON_COLS).setValues([row]);
     else sh.getRange(last + 1, 1, 1, LESSON_COLS).setValues([row]);
-    /* a lesson she adds herself on a date a delete had removed is her decision: the date
-       leaves the stored list, so the two never fight over it */
-    try {
-      var sch = readSchedules();
-      for (var s = 0; s < sch.length; s++) {
-        if (normText(sch[s].student) !== normText(student)) continue;
-        if (normText(sch[s].teacher) !== normText(teacher)) continue;
-        skipDropDate_(sch[s].schedule_id, date);
-      }
-    } catch (eDrop) {}
     return { ok: true, version: VERSION, lesson_id: id, trial: trial };
   } finally {
     lock.releaseLock();

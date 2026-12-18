@@ -291,7 +291,9 @@ function fixture() {
       days: '0,4', time: '19:00', length: 45, start_date: start, end_date: newEnd, period: 'weekly'
     }));
     const after = ctx4.lessonList(A).lessons;
-    ok('the change replaced the unmarked future lessons', edit.replaced > 0, 'replaced ' + edit.replaced);
+    ok('an edit replaces nothing that already exists', edit.replaced === 0
+       && before.every(l => after.some(x => x.lesson_id === l.lesson_id)),
+       'replaced ' + edit.replaced + ', before ' + before.length + ', after ' + after.length);
     const markedStill = after.filter(l => l.lesson_id === markedLesson.lesson_id)[0];
     ok('a future lesson the teacher already marked is kept exactly as it was',
        !!markedStill && markedStill.status === 'absent' && markedStill.date === markedLesson.date,
@@ -303,8 +305,12 @@ function fixture() {
     ok('the new pattern runs up to the new end date',
        onSched.length > 0 && onSched[onSched.length - 1] <= newEnd && onSched[onSched.length - 1] >= daysAhead(174),
        'last ' + onSched[onSched.length - 1] + ', end ' + newEnd);
-    ok('the old pattern is gone from the future',
-       after.filter(l => l.date > daysAgo(0) && l.on_schedule).every(l => l.time === '19:00'));
+    const oldIds = {};
+    before.forEach(l => { oldIds[l.lesson_id] = 1; });
+    ok('the lessons that already existed keep their own time, and only the dates made now carry the new one',
+       after.filter(l => oldIds[l.lesson_id]).every(l => l.time === '17:00')
+       && after.filter(l => !oldIds[l.lesson_id]).every(l => l.time === '19:00'),
+       JSON.stringify(after.filter(l => !oldIds[l.lesson_id]).slice(0, 3).map(l => l.date + ' ' + l.time)));
     ok('nothing is made before today', after.every(l => l.date >= daysAgo(0)));
   }
 
