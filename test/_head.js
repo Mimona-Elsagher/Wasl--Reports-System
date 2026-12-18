@@ -16,6 +16,9 @@ function makeSheet(name, rows) {
     getSheetName: () => name,
     getLastRow: () => { let n = 0; grid.forEach((r, i) => { if (r.some(v => String(v || '') !== '')) n = i + 1; }); return n; },
     getLastColumn: () => grid.reduce((m, r) => Math.max(m, r.length), 0),
+    /* a real tab has a grid width of its own; the code must read it, never assume it */
+    getMaxColumns: () => Math.max(sheet.__width || 0, grid.reduce((m, r) => Math.max(m, r.length), 0)),
+    insertColumnsAfter: (after, n) => { sheet.__width = Math.max(sheet.getMaxColumns(), after) + n; },
     setFrozenRows() { sheet.frozen = true; },
     setColumnWidth() {},
     deleteRow(r) { grid.splice(r - 1, 1); },

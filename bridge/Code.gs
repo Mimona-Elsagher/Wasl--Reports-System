@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 56;
+var VERSION = 57;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -743,6 +743,8 @@ function scheduleTab() {
     sh.getRange(1, 1, 1, SCHEDULE_COLS).setFontWeight('bold').setBackground('#f4ecdc');
     sh.setFrozenRows(1);
   }
+  /* the tab is made wide enough for every schedule column before any is written */
+  ensureWidth_(sh, SCHEDULE_COLS);
   /* a schedule's wall clock belongs to one time zone; an older tab gets the column once */
   if (String(sh.getRange(1, SCHEDULE_COLS).getValue() || '').trim() !== 'tz') {
     sh.getRange(1, SCHEDULE_COLS).setValue('tz');
@@ -1078,6 +1080,19 @@ function myStudents(body) {
   return { ok: true, version: VERSION, students: out };
 }
 
+/* A tab must be wide enough for every label the code writes. A tab trimmed to fewer
+   columns used to fail the whole write ("the range has 17 columns but the data has 18"),
+   so the width is taken from the tab itself and widened to fit, never assumed. */
+function ensureWidth_(sh, n) {
+  var have = 0;
+  try { have = Number(sh.getMaxColumns ? sh.getMaxColumns() : 0) || 0; } catch (e) { have = 0; }
+  if (!have) have = Number(sh.getLastColumn ? sh.getLastColumn() : 0) || 0;
+  if (have && have < n) {
+    try { sh.insertColumnsAfter(have, n - have); } catch (e) {}
+  }
+  return sh;
+}
+
 function lessonTab() {
   var ss = openLessonsBook();
   var sh = ss.getSheetByName(LESSON_TAB);
@@ -1089,6 +1104,8 @@ function lessonTab() {
     sh.getRange('C:C').setNumberFormat('@');
   }
   /* a lesson's own instant in UTC, and the zone its wall clock belongs to */
+  /* the tab is made wide enough for every label before any label is placed */
+  ensureWidth_(sh, LESSON_COLS);
   /* every label is placed by its own name, never by an offset */
   for (var c = 1; c <= LESSON_COLS; c++) {
     var want = LESSON_HEADERS[c - 1];
