@@ -199,8 +199,36 @@
         el.style.display = text ? '' : 'none';
     }
 
+    /* the missing reports, on the home page above the lessons, so nobody has to open anything.
+       The bell on the teacher page shows the same list; this card is the one she sees first. */
+    function paintMissing() {
+        var old = document.getElementById('hub-missing');
+        if (old && old.parentNode) old.parentNode.removeChild(old);
+        if (!todayBox || !todayBox.parentNode) return;
+        if (!todayLessons || role.role !== 'teacher') return;
+        var missing = todayLessons.filter(function (x) { return x.status === 'done' && !x.has_report; })
+            .sort(function (a, b) { return String(lessonDay(a) + lessonTime(a)).localeCompare(String(lessonDay(b) + lessonTime(b))); });
+        if (!missing.length) return;
+        var box = document.createElement('div');
+        box.id = 'hub-missing';
+        box.className = 'missing-card';
+        var h = document.createElement('h2');
+        h.textContent = L('Reports still missing', 'تقارير ناقصة');
+        box.appendChild(h);
+        missing.forEach(function (les) {
+            var a = document.createElement('a');
+            a.className = 'lesson-link';
+            a.href = 'daily-report.html?lesson=' + encodeURIComponent(les.lesson_id);
+            a.textContent = L('Report missing for ' + les.student + ' on ' + prettyDate(lessonDay(les)),
+                              'ناقص تقرير ' + les.student + ' بتاريخ ' + prettyDate(lessonDay(les)));
+            box.appendChild(a);
+        });
+        todayBox.parentNode.insertBefore(box, todayBox);
+    }
+
     function paintToday() {
         if (!todayBox) return;
+        paintMissing();
         todayBox.innerHTML = '';
         if (!todayLessons) return;
         var today = T() ? T().todayKey() : dayKey(new Date());

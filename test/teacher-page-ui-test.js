@@ -78,7 +78,17 @@ const HUB_PROBE = `
   var tries = 0;
   function collect() {
     var cards = Array.prototype.slice.call(document.querySelectorAll('.lesson-card'));
-    var out = { cards: cards.map(function (c) {
+    var miss = document.getElementById('hub-missing');
+    var todayBox = document.getElementById('hub-today');
+    var out = {
+      missing: miss ? {
+        heading: (miss.querySelector('h2') || {}).textContent,
+        items: Array.prototype.map.call(miss.querySelectorAll('a'), function (a) {
+          return { text: a.textContent.replace(/\s+/g, ' ').trim(), href: a.getAttribute('href') };
+        }),
+        aboveLessons: !!(todayBox && (miss.compareDocumentPosition(todayBox) & Node.DOCUMENT_POSITION_FOLLOWING))
+      } : null,
+      cards: cards.map(function (c) {
       var rows = Array.prototype.slice.call(c.querySelectorAll('.lesson-acts .acts-row'));
       return {
         state: (c.querySelector('.state') || {}).textContent,
@@ -214,6 +224,16 @@ function dump(page) {
   try { hub = JSON.parse(raw); } catch (e) { if (raw) console.log('RAWHUB ' + raw.slice(0, 300)); }
   const cards = hub.cards || [];
   ok('the hub shows the two cards', cards.length === 2, JSON.stringify(cards.map(c => c.state)));
+  const miss = hub.missing || {};
+  ok('the missing reports card is on the home page, above the lessons',
+     miss.aboveLessons === true && /تقارير ناقصة/.test(miss.heading || ''), JSON.stringify([miss.aboveLessons, miss.heading]));
+  ok('it carries one item, worded with the student and the date, opening that lesson report',
+     (miss.items || []).length === 1
+       && /^ناقص تقرير Haroun/.test((miss.items || [])[0].text || '')
+       && /بتاريخ \d\d\/\d\d\/\d{4}$/.test((miss.items || [])[0].text || '')
+       && /daily-report\.html\?lesson=H1$/.test((miss.items || [])[0].href || ''),
+     JSON.stringify(miss.items));
+  ok('and it says nothing about the apologised lesson', (miss.items || []).every(it => !/Salem/.test(it.text || '')));
   const doneCard = cards.filter(c => /تم|Done/.test(c.state || ''))[0] || {};
   const apoCard = cards.filter(c => /اعتذر|Apologized/.test(c.state || ''))[0] || {};
   ok('the five statuses sit in two rows, three then two',
