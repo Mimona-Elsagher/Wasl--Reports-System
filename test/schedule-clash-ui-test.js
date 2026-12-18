@@ -369,7 +369,7 @@ const AR_MANY = 'مش هينفع نحفظ: '
      sentPanel.filter(p => p.action === 'lessonEdit').length === 1 && sentPanel[0].status === 'done' && arPanel.dialogs === 0,
      JSON.stringify([sentPanel.map(p => p.action + ':' + (p.status || '')), arPanel && arPanel.dialogs]));
   ok('the delete button arms first and names the lesson it will take',
-     /^احذف 21\/12 \d\d:\d\d؟ دوسي تاني$/.test(arPanel.armedLabel || '') && /armed/.test(arPanel.armedClass || '')
+     /^احذف 21\/12 \d\d:\d\d؟ اضغط مرة أخرى$/.test(arPanel.armedLabel || '') && /armed/.test(arPanel.armedClass || '')
      && sentPanel.filter(p => p.action === 'lessonDelete').length === 0,
      JSON.stringify([arPanel && arPanel.armedLabel, arPanel && arPanel.armedClass]));
   ok('a tap elsewhere puts the delete button back, still without deleting',

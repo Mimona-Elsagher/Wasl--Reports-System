@@ -185,7 +185,7 @@ function ok(label, cond, extra) {
   ok('deleting a name asks inside the page, not in a dialog',
      names && names.dialogAfterFirst === 0 && names.armed === 'تأكيد؟', JSON.stringify([names && names.dialogAfterFirst, names && names.armed]));
   ok('the armed state names whose name it is',
-     names && /Haroun Alqirsh/.test(names.msg || '') && /دوسي على الزر مرة أخرى/.test(names.msg || ''), names && names.msg);
+     names && /Haroun Alqirsh/.test(names.msg || '') && /اضغط على الزر مرة أخرى/.test(names.msg || ''), names && names.msg);
   ok('the first tap deletes nothing', names && names.listStillThere === 2 && names.before === '\uD83D\uDDD1\uFE0F',
      JSON.stringify([names && names.listStillThere, names && names.before]));
   ok('a tap elsewhere puts the button back', names.afterOutside === '🗑️' && names.msgAfterOutside === '',
@@ -195,7 +195,7 @@ function ok(label, cond, extra) {
      JSON.stringify([sentNames, names && names.dialogTotal]));
 
   ok('removing a staff password asks inside the page',
-     settings && settings.dialogAfterFirst === 0 && settings.armed === 'إزالة؟ دوسي تاني',
+     settings && settings.dialogAfterFirst === 0 && settings.armed === 'إزالة؟ اضغط مرة أخرى',
      JSON.stringify([settings && settings.dialogAfterFirst, settings && settings.armed]));
   ok('it names the person before anything happens',
      settings && /Rabab/.test(settings.msg || ''), settings && settings.msg);

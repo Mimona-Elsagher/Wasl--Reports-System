@@ -52,7 +52,7 @@ const server = http.createServer((req, res) => {
       if (action === 'teacherPeople') return send({ ok: true, version: 40, people: [{ name: 'Menna Nour' }, { name: 'Aziza Elnelly' }] });
       if (action === 'list') return send({ ok: true, version: 40, names: ['Haroun Alqirsh', 'Malak Ibrahim'] });
       if (action === 'lessonList') return send({ ok: true, version: 40, lessons: lessons });
-      if (action === 'scheduleSave') return send({ ok: true, version: 40, updated: true, merged: true, created: 1, schedules: SCHEDULES });
+      if (action === 'scheduleSave') return send({ ok: true, version: 40, updated: true, merged: true, bulk: true, created: 1, schedules: SCHEDULES });
       if (action === 'scheduleDeleteLessons') {
         /* the bridge's own rule, so the page is tested against the real answer */
         if (currentRole === 'support' && body.from < todayKey()) return send({ ok: false, error: 'past-range', version: 40 });
@@ -352,14 +352,14 @@ function ok(label, cond, extra) {
      && sentAdmin[sentAdmin.length - 1].to === '2026-12-22',
      JSON.stringify(sentAdmin));
   ok('the first tap only arms the button, it deletes nothing',
-     arAdmin && arAdmin.armedText === 'احذف ٣ حصص؟ دوسي تاني' && /armed/.test(arAdmin.armedClass || '')
+     arAdmin && arAdmin.armedText === 'احذف ٣ حصص؟ اضغط مرة أخرى' && /armed/.test(arAdmin.armedClass || '')
      && arAdmin.stillOpen === true, JSON.stringify([arAdmin && arAdmin.armedText, arAdmin && arAdmin.armedClass]));
   ok('the confirmation is inside the page, no browser dialog',
      arAdmin && arAdmin.noDialog === true && (arAdmin.confirmed || 0) === 0, JSON.stringify([arAdmin && arAdmin.noDialog, arAdmin && arAdmin.confirmed]));
   ok('the armed button puts itself back after a few seconds',
      arAdmin && arAdmin.revertedText === 'احذف الحصص' && !/armed/.test(arAdmin.revertedClass || ''),
      JSON.stringify([arAdmin && arAdmin.revertedText, arAdmin && arAdmin.revertedClass]));
-  ok('the second tap is the confirmation', arAdmin && arAdmin.armedAgain === 'احذف ٣ حصص؟ دوسي تاني', arAdmin && arAdmin.armedAgain);
+  ok('the second tap is the confirmation', arAdmin && arAdmin.armedAgain === 'احذف ٣ حصص؟ اضغط مرة أخرى', arAdmin && arAdmin.armedAgain);
   ok('the message says how many went', arAdmin && arAdmin.msg === 'حُذفت ٣ حصص.', arAdmin && arAdmin.msg);
   ok('the page comes back to the list, three sessions lighter', arAdmin && arAdmin.backOnList === true && arAdmin.afterSessions === 3,
      JSON.stringify(arAdmin && [arAdmin.backOnList, arAdmin.afterSessions]));
@@ -379,7 +379,7 @@ function ok(label, cond, extra) {
      JSON.stringify(arSupport && [arSupport.pastCount, arSupport.pastConfirmOff]));
   ok('support is not refused a future range', arSupport && arSupport.count === 'ستُحذف ٣ حصص. منها واحدة محدّدة بالفعل.', arSupport && arSupport.count);
   ok('one lesson reads in the singular, in the count and in the armed button',
-     arSupport && arSupport.oneCount === 'ستُحذف حصة واحدة.' && arSupport.oneArmed === 'احذف حصة واحدة؟ دوسي تاني'
+     arSupport && arSupport.oneCount === 'ستُحذف حصة واحدة.' && arSupport.oneArmed === 'احذف حصة واحدة؟ اضغط مرة أخرى'
      && /armed/.test(arSupport.oneClass || ''),
      JSON.stringify([arSupport && arSupport.oneCount, arSupport && arSupport.oneArmed]));
   ok('support never sent the bridge a past range, and only ever asked, never deleted',
@@ -392,7 +392,7 @@ function ok(label, cond, extra) {
      JSON.stringify([enSupport && enSupport.title, enSupport && enSupport.note]));
 
   ok('the armed button is on screen in Arabic with its count',
-     armAr && armAr.armedText === 'احذف ٣ حصص؟ دوسي تاني' && /armed/.test(armAr.armedClass || '')
+     armAr && armAr.armedText === 'احذف ٣ حصص؟ اضغط مرة أخرى' && /armed/.test(armAr.armedClass || '')
      && armAr.count === 'ستُحذف ٣ حصص. منها واحدة محدّدة بالفعل.',
      JSON.stringify([armAr && armAr.armedText, armAr && armAr.count]));
   ok('the armed button is on screen in English with its count',
@@ -401,10 +401,10 @@ function ok(label, cond, extra) {
      JSON.stringify([armEn && armEn.armedText, armEn && armEn.count]));
 
   ok('a same-details save says the period was extended, in Arabic',
-     mergeAr && mergeAr.mergeMsg === 'هذه نفس بيانات جدول موجود، فتم تمديد فترته ولم يُضف جدول ثانٍ.' && mergeAr.mergeMsgOk === true,
+     mergeAr && mergeAr.mergeMsg === 'أُضيفت ١ حصة إلى الجدول الموجود مع هذا المعلم. لم يُنشأ جدول ثانٍ: الجدول يبقى كما حددتيه.' && mergeAr.mergeMsgOk === true,
      JSON.stringify(mergeAr && mergeAr.mergeMsg));
   ok('a same-details save says the period was extended, in English',
-     mergeEn && mergeEn.mergeMsg === 'These are the details of a schedule she already has, so its period was extended instead of adding a second one.',
+     mergeEn && mergeEn.mergeMsg === 'Added 1 lesson(s) to the schedule he already has with this teacher. No second schedule is made: the schedule stays the one you set.',
      JSON.stringify(mergeEn && mergeEn.mergeMsg));
 
   /* ---- phone width, no errors ---- */

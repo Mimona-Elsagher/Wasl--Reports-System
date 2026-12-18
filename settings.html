@@ -191,10 +191,10 @@
         function armClear(b, m) {
             disarmClear();
             armedClear = b.getAttribute('data-clear');
-            b.textContent = L('Remove? tap again', 'إزالة؟ دوسي تاني');
+            b.textContent = L('Remove? tap again', 'إزالة؟ اضغط مرة أخرى');
             b.className = 'mini armed';
             setMsg(L('Remove the password of ' + m.name + '? Tap again. They will sign in with the role password.',
-                     'أشيل كلمة سر ' + m.name + '؟ دوسي تاني. هيدخل بكلمة سر الدور مرة أخرى.'), false);
+                     'أشيل كلمة سر ' + m.name + '؟ اضغط مرة أخرى. هيدخل بكلمة سر الدور مرة أخرى.'), false);
             clearTimer = setTimeout(disarmClear, 6000);
         }
         document.addEventListener('click', function (e) {

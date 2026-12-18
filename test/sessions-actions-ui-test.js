@@ -373,7 +373,7 @@ function ok(label, cond, extra) {
      && sentAdmin.some(p => p.action === 'lessonEdit' && p.lesson_id === 'L3' && p.time === '20:00'),
      JSON.stringify(sentAdmin.filter(p => p.action === 'lessonEdit')));
   ok('the delete arms first and names the lesson',
-     admin && /^احذف 21\/12 19:00؟ دوسي تاني$/.test(admin.armedLabel || ''), admin && admin.armedLabel);
+     admin && /^احذف 21\/12 19:00؟ اضغط مرة أخرى$/.test(admin.armedLabel || ''), admin && admin.armedLabel);
   ok('the delete removes exactly one lesson and leaves its neighbours',
      admin && admin.rowsBeforeDelete === 3 && admin.rowsAfterDelete === 2
      && admin.leftIds.join(',') === 'L2,L3' && sentAdmin.filter(p => p.action === 'lessonDelete').length === 1,

@@ -834,7 +834,7 @@
             b.className = 'mini del armed';
             b.setAttribute('aria-label', L('Confirm deleting ' + name, 'تأكيد حذف ' + name));
             setMsg(L('Delete "' + name + '" from this list? Tap the button again. Reports already saved keep the name they were saved with.',
-                     'أحذف "' + name + '" من هذه القائمة؟ دوسي على الزر مرة أخرى. التقارير المحفوظة تبقى بالاسم الذي حُفظت به.'), false);
+                     'أحذف "' + name + '" من هذه القائمة؟ اضغط على الزر مرة أخرى. التقارير المحفوظة تبقى بالاسم الذي حُفظت به.'), false);
             armedTimer = setTimeout(disarmNameDelete, 6000);
         }
         document.addEventListener('click', function (e) {

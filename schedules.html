@@ -1472,7 +1472,7 @@
                 return;
             }
             btn.textContent = L(n === 1 ? 'Delete 1 lesson? tap again' : 'Delete ' + n + ' lessons? tap again',
-                                 n === 1 ? 'احذف حصة واحدة؟ دوسي تاني' : 'احذف ' + arLessonsObject(n) + '؟ دوسي تاني');
+                                 n === 1 ? 'احذف حصة واحدة؟ اضغط مرة أخرى' : 'احذف ' + arLessonsObject(n) + '؟ اضغط مرة أخرى');
         }
 
         function disarmDelete() {
@@ -1830,7 +1830,7 @@
             disarmSessionDelete();
             sDelArmed = id;
             b.textContent = L('Delete ' + shortDate(x.date) + ' ' + x.time + '? tap again',
-                              'احذف ' + shortDate(x.date) + ' ' + x.time + '؟ دوسي تاني');
+                              'احذف ' + shortDate(x.date) + ' ' + x.time + '؟ اضغط مرة أخرى');
             b.className = 'mini del armed';
             sDelTimer = setTimeout(disarmSessionDelete, 6000);
         }
@@ -1854,7 +1854,7 @@
             disarmLessonDelete();
             lDelArmed = id;
             b.textContent = L('Delete ' + shortDate(x.date) + ' ' + x.time + '? tap again',
-                              'احذف ' + shortDate(x.date) + ' ' + x.time + '؟ دوسي تاني');
+                              'احذف ' + shortDate(x.date) + ' ' + x.time + '؟ اضغط مرة أخرى');
             b.className = 'mini del armed';
             lDelTimer = setTimeout(disarmLessonDelete, 6000);
         }
