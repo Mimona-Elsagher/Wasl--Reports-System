@@ -116,6 +116,30 @@
         function two(n) { return (n < 10 ? '0' : '') + n; }
         function dayKey(d) { return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
         function money(n) { return (Math.round(Number(n || 0) * 100) / 100).toFixed(2); }
+        function num(n) { var v = Number(n); return isFinite(v) ? v : 0; }
+        /* a date the page can show: the bridge's own from/to when it sent them, else the two fields */
+        function isoDay(v) { var s = String(v == null ? '' : v).trim(); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : ''; }
+        function dayText(key) {
+            var p = String(key || '').split('-');
+            if (p.length !== 3) return '';
+            return p[2] + '/' + p[1] + '/' + p[0];
+        }
+        function rangeLine(j) {
+            var from = isoDay(j && j.from) || isoDay(document.getElementById('f-from').value);
+            var to = isoDay(j && j.to) || isoDay(document.getElementById('f-to').value);
+            var a = dayText(from), b = dayText(to);
+            if (!a || !b) return '';
+            return L('From ' + a + ' to ' + b, 'من ' + a + ' إلى ' + b);
+        }
+        /* every total line names its teacher; a row the bridge sends without a name
+           falls back to the teacher being filtered, then to a plain label */
+        function rowName(t, i, count, pick) {
+            var n = String((t && (t.teacher || t.name || t.who)) || '').trim();
+            if (n) return n;
+            if (pick) return pick;
+            if (count === 1) return L('All teachers', 'كل المعلمين');
+            return L('Teacher ' + (i + 1), 'معلم ' + (i + 1));
+        }
         function post(body) {
             return fetch(CFG.SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
                 .then(function (r) { return r.json(); });
@@ -174,11 +198,24 @@
         }
 
         function renderEarnings(j) {
-            document.getElementById('total-amount').textContent = money(j.total.amount);
+            var rows = j.teachers || j.rows || [];
+            var total = (j.total && typeof j.total === 'object') ? j.total : {};
+            var amount = (total.amount === undefined || total.amount === null)
+                ? rows.reduce(function (s, t) { return s + num(t && t.amount); }, 0)
+                : total.amount;
+            var paid = (total.paid === undefined || total.paid === null)
+                ? rows.reduce(function (s, t) { return s + num(t && t.paid); }, 0)
+                : total.paid;
+            var mins = (total.paid_minutes === undefined || total.paid_minutes === null)
+                ? rows.reduce(function (s, t) { return s + num(t && t.paid_minutes); }, 0)
+                : total.paid_minutes;
+            document.getElementById('total-amount').textContent = money(amount);
+            var nPaid = num(paid), nMins = num(mins);
             document.getElementById('total-sub').textContent = L(
-                j.total.paid + ' paid lessons · ' + j.total.paid_minutes + ' minutes',
-                j.total.paid + ' حصة مدفوعة · ' + j.total.paid_minutes + ' دقيقة');
-            var lines = (j.teachers || []).map(function (t) {
+                nPaid + (nPaid === 1 ? ' paid lesson · ' : ' paid lessons · ') + nMins + (nMins === 1 ? ' minute' : ' minutes'),
+                nPaid + ' حصة مدفوعة · ' + nMins + ' دقيقة');
+            var pick = String((document.getElementById('f-teacher') || {}).value || '');
+            var lines = rows.map(function (t, i) {
                 var bits = [];
                 if (t.done) bits.push(L('done ' + t.done, 'تم ' + t.done));
                 if (t.absent) bits.push(L('absent ' + t.absent, 'غياب ' + t.absent));
@@ -193,7 +230,7 @@
                     ? '<div class="flag">' + L('Teaches Arabic and English students but has only one rate. Set a rate for each language.',
                                                'يدرّس لطلاب عربي وإنجليزي وبحوزته سعر واحد فقط. حدّد سعرًا لكل لغة.') + '</div>'
                     : '';
-                return '<div class="line"><div><div class="who">' + esc(t.teacher) + '</div><div class="small">'
+                return '<div class="line"><div><div class="who">' + esc(rowName(t, i, rows.length, pick)) + '</div><div class="small">'
                     + esc(bits.join(' · ')) + '</div>' + flag + '</div><div class="num">' + money(t.amount) + '</div></div>';
             }).join('');
             document.getElementById('lines').innerHTML = lines || '<div class="empty">' + L('Nothing in that period.', 'لا يوجد شيء في هذه الفترة.') + '</div>';
@@ -206,9 +243,10 @@
                 return;
             }
             box.innerHTML = rates.slice().sort(function (a, b) { return String(b.from_date).localeCompare(String(a.from_date)); })
-                .map(function (r) {
-                    var lg = r.lang === 'en' ? L('English', 'إنجليزي') : (r.lang === 'ar' ? L('Arabic', 'عربي') : L('Both', 'الاتنين'));
-                    return '<div class="rate"><span>' + esc(r.teacher) + ' · ' + esc(lg) + ' · ' + esc(r.from_date) + '</span><b>' + money(r.rate) + '</b></div>';
+                .map(function (r, i) {
+                    var lg = r.lang === 'en' ? L('English', 'إنجليزي') : (r.lang === 'ar' ? L('Arabic', 'عربي') : L('Both', 'كلتا اللغتين'));
+                    var who = String(r.teacher || '').trim() || L('Teacher ' + (i + 1), 'معلم ' + (i + 1));
+                    return '<div class="rate"><span>' + esc(who) + ' · ' + esc(lg) + ' · ' + esc(r.from_date) + '</span><b>' + money(r.rate) + '</b></div>';
                 }).join('');
         }
 
@@ -222,7 +260,7 @@
                     if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                     renderEarnings(j);
                     if (isAdmin && j.rates) renderRates(j.rates);
-                    setMsg(L('From ' + j.from + ' to ' + j.to, 'من ' + j.from + ' لإلى ' + j.to), true);
+                    setMsg(rangeLine(j), true);
                 })
                 .catch(function () { setMsg(L('Could not load, try again.', 'تعذّر التحميل، حاول مرة أخرى.'), false); });
         }

@@ -82,6 +82,19 @@
         html.wasl-dark .item .mini { background: #33291d; color: #e9d9b6; border-color: #54452f; }
         html.wasl-dark .item .mini.del { background: #3a231d; color: #f0b6a8; border-color: #6b3a2c; }
         html.wasl-dark .item .edit input { background: #2a231a; color: #f2e9d8; border-color: #54452f; }
+        /* a teacher's edit panel: every field of the teacher, stacked inside the row */
+        .item .edit-box { flex: 1 1 100%; width: 100%; min-width: 0; margin-top: 8px; box-sizing: border-box; }
+        .item .edit-box label.fld { display: block; font-size: 11.5px; font-weight: 800; color: #8a7a5c; margin: 8px 0 4px; }
+        .item .edit-box input {
+            display: block; width: 100%; box-sizing: border-box; padding: 9px 10px; border-radius: 10px;
+            border: 1px solid #e2d6bd; font-family: inherit; font-size: 15px; background: #fff; color: var(--brown);
+        }
+        .item .edit-box input[type="date"] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; }
+        .item .edit-box .pair { display: flex; gap: 6px; }
+        .item .edit-box .pair > div { flex: 1 1 0; min-width: 0; }
+        .item .edit-box .save-row { display: flex; gap: 6px; margin-top: 10px; }
+        .item .edit-box .save-row .mini { flex: 1 1 auto; padding: 10px; font-size: 14px; }
+        html.wasl-dark .item .edit-box input { background: #2a231a; color: #f2e9d8; border-color: #54452f; }
         .msg { font-size: 13px; color: var(--dark-gold); text-align: center; padding: 26px 6px; line-height: 1.8; }
         /* the add form: fields stacked, each one a normal horizontal box.
            the name takes the width of the card and the country sits beside it in a small box. */
@@ -160,7 +173,7 @@
                         <input type="date" id="new-rate-from"></div>
                 </div>
             </div>
-            <div class="fld-row">
+            <div class="fld-row" id="lang-row">
                 <div class="fld-grow">
                     <label class="fld" id="lbl-new-lang"></label>
                     <select id="new-lang">
@@ -218,6 +231,10 @@
             document.getElementById('lbl-new-zone').textContent = L('Country', 'الدولة');
             document.getElementById('lbl-new-age').textContent = L('Age', 'العمر');
             document.getElementById('lbl-new-lang').textContent = L('Language', 'اللغة');
+            /* the language belongs to the student, where it decides which rate applies:
+               a teacher has two rates of his own, so the field is not on his page at all */
+            var langRow = document.getElementById('lang-row');
+            if (langRow) langRow.style.display = isTeachers ? 'none' : '';
             var rateBox = document.getElementById('new-rates');
             if (rateBox) rateBox.style.display = (isTeachers && isAdmin) ? '' : 'none';
             if (isTeachers && isAdmin) {
@@ -238,6 +255,20 @@
         function rateOf(name, lang) {
             var r = rates[norm(name)];
             return r && r[lang] !== undefined ? r[lang] : '';
+        }
+        /* the date the teacher's current rate starts, shown in the edit panel */
+        function rateFrom(name) {
+            var r = rates[norm(name)];
+            return r && r.from ? r.from : '';
+        }
+        /* both rates on the teacher's row, for administration only: they are money */
+        function rateLine(name) {
+            if (!isTeachers || !isAdmin) return '';
+            var r = rates[norm(name)] || {};
+            var bits = [];
+            if (r.ar !== undefined && r.ar !== '') bits.push(L('Arabic ', 'عربي ') + r.ar);
+            if (r.en !== undefined && r.en !== '') bits.push(L('English ', 'إنجليزي ') + r.en);
+            return bits.length ? ' ' + esc(L('· Rate: ', '· السعر: ')) + esc(bits.join(' · ')) : '';
         }
         function norm(s) { return String(s || '').trim().replace(/\s+/g, ' ').toLowerCase(); }
         function ar() { return !!(window.WASL_LANG && WASL_LANG.get() === 'ar'); }
@@ -298,6 +329,40 @@
             for (var i = 0; i < names.length; i++) {
                 var zid = zones[norm(names[i])] || (window.WASL_ZONES ? WASL_ZONES.DEFAULT : 'Africa/Cairo');
                 var zlab = window.WASL_ZONES ? WASL_ZONES.label(zid, !!(window.WASL_LANG && WASL_LANG.get() === 'ar')) : zid;
+                /* a teacher: the place and both rates on the row, no language and no globe.
+                   Edit opens every field of the teacher together: name, country, both rates
+                   and the date a new rate starts. */
+                if (isTeachers) {
+                    html += '<div class="item"><span class="num">' + (i + 1) + '</span>'
+                        + '<span class="item-top">' + esc(names[i]) + '</span>'
+                        + '<span class="zone-line">' + esc(L('Where they are: ', 'مكانهم: ')) + esc(zlab) + rateLine(names[i])
+                        + '</span>'
+                        + (isAdmin
+                            ? '<span class="acts">'
+                              + '<button type="button" class="mini" data-tedit="' + i + '" aria-label="' + L('Edit', 'تعديل') + '" title="' + L('Edit', 'تعديل') + '">✏️</button>'
+                              + '<button type="button" class="mini del" data-del="' + i + '" aria-label="' + L('Delete', 'حذف') + '" title="' + L('Delete', 'حذف') + '">🗑️</button>'
+                              + '</span>'
+                              + '<div class="edit-box" id="ed-' + i + '" style="display:none">'
+                              + '<label class="fld">' + L('Name', 'الاسم') + '</label>'
+                              + '<input type="text" id="nm-' + i + '" value="' + esc(names[i]) + '" autocapitalize="words" spellcheck="false">'
+                              + '<label class="fld">' + L('Country', 'الدولة') + '</label>'
+                              + '<input type="text" id="ez-' + i + '" list="zone-list" value="' + esc(zlab) + '" autocomplete="off">'
+                              + '<div class="pair">'
+                              + '<div><label class="fld">' + L('Rate per hour · Arabic', 'سعر الساعة · عربي') + '</label>'
+                              + '<input type="text" id="ra-' + i + '" inputmode="decimal" value="' + esc(rateOf(names[i], 'ar')) + '" placeholder="100"></div>'
+                              + '<div><label class="fld">' + L('Rate per hour · English', 'سعر الساعة · إنجليزي') + '</label>'
+                              + '<input type="text" id="re-' + i + '" inputmode="decimal" value="' + esc(rateOf(names[i], 'en')) + '" placeholder="120"></div>'
+                              + '</div>'
+                              + '<label class="fld">' + L('Takes effect on', 'يبدأ من') + '</label>'
+                              + '<input type="date" id="rf-' + i + '" value="' + esc(rateFrom(names[i])) + '">'
+                              + '<div class="save-row"><button type="button" class="mini" data-tsave="' + i + '">' + L('Save', 'حفظ') + '</button></div>'
+                              + '</div>'
+                            : '')
+                        + '</div>';
+                    continue;
+                }
+                /* a student keeps his age and his language: the language picks which of the
+                   teacher's two rates applies to him */
                 html += '<div class="item"><span class="num">' + (i + 1) + '</span>'
                     + '<span class="item-top">' + esc(names[i]) + '</span>'
                     + '<span class="zone-line">' + esc(L('Where they are: ', 'مكانهم: ')) + esc(zlab)
@@ -307,13 +372,7 @@
                     + '</span>'
                     + (isAdmin ? '<div class="zone-edit" id="ze-' + i + '" style="display:none">'
                           + '<input type="text" id="zs-' + i + '" list="zone-list" value="' + esc(zlab) + '" autocomplete="off">'
-                          + (isTeachers ? '' : '<input type="number" id="za-' + i + '" min="0" max="120" inputmode="numeric" value="' + esc(ages[norm(names[i])] || '') + '" placeholder="' + L('Age', 'العمر') + '">')
-                          + (isTeachers ? '<div class="row"><div><label class="fld">' + L('Rate · Arabic', 'سعر الساعة · عربي') + '</label>'
-                                + '<input type="text" id="ra-' + i + '" inputmode="decimal" value="' + esc(rateOf(names[i], 'ar')) + '"></div>'
-                                + '<div><label class="fld">' + L('Rate · English', 'سعر الساعة · إنجليزي') + '</label>'
-                                + '<input type="text" id="re-' + i + '" inputmode="decimal" value="' + esc(rateOf(names[i], 'en')) + '"></div></div>'
-                                + '<div class="row"><div><label class="fld">' + L('Takes effect on', 'يبدأ من') + '</label>'
-                                + '<input type="date" id="rf-' + i + '"></div></div>' : '')
+                          + '<input type="number" id="za-' + i + '" min="0" max="120" inputmode="numeric" value="' + esc(ages[norm(names[i])] || '') + '" placeholder="' + L('Age', 'العمر') + '">'
                           + '<select id="zl-' + i + '"><option value="ar"' + (langs[norm(names[i])] === 'en' ? '' : ' selected') + '>عربي</option>'
                           + '<option value="en"' + (langs[norm(names[i])] === 'en' ? ' selected' : '') + '>إنجليزي</option></select>'
                           + '<button type="button" class="mini" data-zsave="' + i + '">' + L('Save', 'حفظ') + '</button></div>' : '')
@@ -462,6 +521,16 @@
                     });
                 });
             });
+            [].forEach.call(box.querySelectorAll('[data-tedit]'), function (b) {
+                b.addEventListener('click', function () {
+                    var el = document.getElementById('ed-' + b.getAttribute('data-tedit'));
+                    if (!el) return;
+                    el.style.display = el.style.display === 'none' ? 'block' : 'none';
+                });
+            });
+            [].forEach.call(box.querySelectorAll('[data-tsave]'), function (b) {
+                b.addEventListener('click', function () { saveTeacherRow(b, b.getAttribute('data-tsave')); });
+            });
             [].forEach.call(box.querySelectorAll('[data-edit]'), function (b) {
                 b.addEventListener('click', function () {
                     var el = document.getElementById('ed-' + b.getAttribute('data-edit'));
@@ -521,6 +590,86 @@
             });
         }
 
+        /* one Save for the whole teacher: the name, the country, both rates and the date a
+           new rate starts. Only what she changed is written, and the name and the rates go
+           together so a renamed teacher never loses his rates. */
+        function saveTeacherRow(btn, i) {
+            var was = names[Number(i)];
+            if (!was) return;
+            var to = String((document.getElementById('nm-' + i) || {}).value || '').replace(/\s+/g, ' ').trim();
+            var zoneText = String((document.getElementById('ez-' + i) || {}).value || '').trim();
+            var arEl = document.getElementById('ra-' + i);
+            var enEl = document.getElementById('re-' + i);
+            var start = String((document.getElementById('rf-' + i) || {}).value || '').trim();
+            var ar = String((arEl || {}).value || '').trim();
+            var en = String((enEl || {}).value || '').trim();
+            if (!to) { setMsg(L('Type a name first.', 'اكتب الاسم أولًا.'), false); return; }
+            var old = rates[norm(was)] || {};
+            var renamed = to !== was;
+            var arChanged = !!arEl && ar !== String(old.ar === undefined ? '' : old.ar);
+            var enChanged = !!enEl && en !== String(old.en === undefined ? '' : old.en);
+            if ((arChanged || enChanged) && !start) {
+                setMsg(L('Pick the date the new rate takes effect.', 'اختر التاريخ الذي يبدأ منه السعر الجديد.'), false);
+                return;
+            }
+            /* a renamed teacher keeps his rates: they are written again under the new name */
+            var carry = renamed && (old.ar !== undefined || old.en !== undefined);
+            if (carry && !start) start = String(old.from || '');
+            var wanted = [];
+            if ((arChanged || carry) && ar) wanted.push({ lang: 'ar', rate: ar });
+            if ((enChanged || carry) && en) wanted.push({ lang: 'en', rate: en });
+            var cur = was;
+            var did = [];
+            btn.disabled = true;
+            setMsg('');
+            resolvePlace(zoneText, function (zone) {
+                var chain = Promise.resolve();
+                if (renamed) {
+                    chain = chain.then(function () {
+                        return postName('renameName', { from: was, to: to }).then(function (j) {
+                            if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                            names = clean(j.names || []);
+                            cur = to;
+                            did.push(L('name', 'الاسم'));
+                        });
+                    });
+                }
+                if (zone && zone !== (zones[norm(was)] || '')) {
+                    chain = chain.then(function () {
+                        return postName('zoneSet', { name: cur, role: kind, zone: zone }).then(function (j) {
+                            if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                            zones[norm(cur)] = zone;
+                            did.push(L('country', 'الدولة'));
+                        });
+                    });
+                }
+                wanted.forEach(function (one) {
+                    chain = chain.then(function () {
+                        return postName('rateSet', { teacher: cur, rate: one.rate, lang: one.lang, from_date: start })
+                            .then(function (j) {
+                                if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                            });
+                    });
+                });
+                chain.then(function () {
+                    if (wanted.length) did.push(L('rate', 'السعر'));
+                    if (!did.length) { setMsg(L('Nothing changed.', 'لا يوجد تغيير.'), true); return; }
+                    return loadRates().then(function () {
+                        render();
+                        setMsg(L('Saved: ' + did.join(', ') + '. A new rate starts on the date you chose; lessons before it keep the old rate.',
+                                 'تم الحفظ: ' + did.join('، ') + '. يسري السعر الجديد من التاريخ الذي اخترته، وتبقى الحصص السابقة بالسعر القديم.'), true);
+                    });
+                }).catch(function (err) {
+                    var m = err && err.message;
+                    setMsg(m === 'duplicate-name'
+                        ? L('That name already exists. Add something to tell them apart.', 'هذا الاسم موجود بالفعل. أضف ما يميّزه.')
+                        : (m === 'not-admin'
+                            ? L('Only an administration account can change a teacher.', 'الإدارة وحدها تستطيع تعديل بيانات المعلم.')
+                            : L('Could not save, try again.', 'تعذّر الحفظ، حاول مرة أخرى.')), false);
+                }).then(function () { btn.disabled = false; });
+            });
+        }
+
         /* changing an existing teacher's rate from their own record */
         function saveRowRates(name, i) {
             if (!isTeachers || !isAdmin) return;
@@ -576,6 +725,8 @@
                     var k = norm(r.teacher);
                     if (!rates[k]) rates[k] = {};
                     rates[k][r.lang === 'en' ? 'en' : 'ar'] = r.rate;
+                    var d = String(r.from_date || '');
+                    if (d && (!rates[k].from || d > rates[k].from)) rates[k].from = d;
                 });
                 render();
             }).catch(function () {});
@@ -604,7 +755,8 @@
                 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                 body: JSON.stringify({ action: 'add', kind: kind, name: name, pass: String(role.pass || ''),
                                        zone: zone, age: ageEl ? ageEl.value : '',
-                                       lang: (document.getElementById('new-lang') || {}).value || '' })
+                                       /* a teacher carries no language: it is the student's */
+                                       lang: isTeachers ? '' : ((document.getElementById('new-lang') || {}).value || '') })
             })
                 .then(function (r) { return r.json(); })
                 .then(function (j) {
