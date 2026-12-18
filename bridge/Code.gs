@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 40;
+var VERSION = 41;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -890,57 +890,143 @@ function scheduleStop(body) {
    dates she picked. Technical support may take a range that starts today or later; a range
    that reaches back before today is refused here, not only in the page. Administration may
    take a past or a future range. A teacher deletes nothing.
-   A date that is deleted from today on is written to the Skipped tab, because the nightly
-   run would otherwise make that lesson again: the skip is what makes the deletion stay. */
-var SKIP_TAB = 'Skipped';
-var SKIP_HEADERS = ['schedule_id', 'date', 'time', 'student', 'teacher', 'by', 'at'];
-var SKIP_COLS = SKIP_HEADERS.length;
 
-/* the tab is only made when a date is first skipped: reading the skip list never adds a tab */
-function skipSheet_(create) {
-  var ss = openLessonsBook();
-  var sh = ss.getSheetByName(SKIP_TAB);
-  if (!sh && create) {
-    sh = ss.insertSheet(SKIP_TAB);
-    sh.getRange(1, 1, 1, SKIP_COLS).setValues([SKIP_HEADERS]);
-    sh.getRange(1, 1, 1, SKIP_COLS).setFontWeight('bold').setBackground('#f4ecdc');
-    sh.setFrozenRows(1);
-    sh.getRange('B:B').setNumberFormat('@');
-  }
-  return sh;
+   A deleted lesson has to stay deleted: the nightly run would otherwise make it again. The
+   dates it must not make are kept here, in the script's own properties, one list per
+   schedule, never in a sheet. Each property value holds 9 KB, so a schedule's list is written
+   in chunks of SKIP_CHUNK_CHARS characters, about 720 dates each, and the whole property
+   store is capped at 500 KB by Apps Script: roughly 45,000 stored dates across every
+   schedule before this needs a different store. */
+var SKIP_PREFIX = 'wasl_skip_';
+var SKIP_IDS_PROP = 'wasl_skip_ids';
+var SKIP_MOVED_PROP = 'wasl_skip_moved_v1';
+var SKIP_CHUNK_CHARS = 8000;
+
+function skipBase_(sid) { return SKIP_PREFIX + String(sid || ''); }
+
+/* the schedules that have a list, so reading never scans every property in the project */
+function skipIds_() {
+  var raw = '';
+  try { raw = PropertiesService.getScriptProperties().getProperty(SKIP_IDS_PROP) || ''; } catch (e) {}
+  return String(raw).split(',').filter(function (x) { return !!x; });
 }
 
-function skipRows_() {
-  var sh = skipSheet_(false);
-  if (!sh) return { sh: null, rows: [] };
-  var last = sh.getLastRow();
-  if (last < 2) return { sh: sh, rows: [] };
-  var v = sh.getRange(2, 1, last - 1, SKIP_COLS).getDisplayValues();
-  var rows = [];
-  for (var i = 0; i < v.length; i++) {
-    var id = String(v[i][0] || '').trim();
-    var date = String(v[i][1] || '').trim();
-    if (!id || !date) continue;
-    rows.push({ row: i + 2, schedule_id: id, date: date });
-  }
-  return { sh: sh, rows: rows };
+function skipWriteIds_(ids) {
+  var props = PropertiesService.getScriptProperties();
+  if (!ids.length) { props.deleteProperty(SKIP_IDS_PROP); return; }
+  props.setProperty(SKIP_IDS_PROP, ids.join(','));
 }
 
-/* the dates the nightly run must not make again, as schedule_id|date. A date the calendar
-   has already passed can never be made again, so its row is dropped on the way. */
+/* every deleted date of one schedule */
+function skipListOf_(sid) {
+  var props = PropertiesService.getScriptProperties();
+  var n = Number(props.getProperty(skipBase_(sid) + '_n') || 0) || 0;
+  var out = [];
+  for (var i = 0; i < n; i++) {
+    var raw = props.getProperty(skipBase_(sid) + '_c' + i) || '';
+    if (!raw) continue;
+    var parts = raw.split(',');
+    for (var j = 0; j < parts.length; j++) if (parts[j]) out.push(parts[j]);
+  }
+  out.sort();
+  return out;
+}
+
+/* writes the whole list of one schedule, in as many chunks as it needs, and drops the
+   chunks it no longer uses; an empty list leaves nothing behind */
+function skipSave_(sid, dates) {
+  var props = PropertiesService.getScriptProperties();
+  var seen = {};
+  var clean = [];
+  for (var i = 0; i < dates.length; i++) {
+    var d = String(dates[i] || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
+    if (seen[d]) continue;
+    seen[d] = 1;
+    clean.push(d);
+  }
+  clean.sort();
+  var chunks = [];
+  var cur = '';
+  for (var k = 0; k < clean.length; k++) {
+    var add = (cur ? ',' : '') + clean[k];
+    if (cur && cur.length + add.length > SKIP_CHUNK_CHARS) { chunks.push(cur); cur = clean[k]; }
+    else cur += add;
+  }
+  if (cur) chunks.push(cur);
+  var had = Number(props.getProperty(skipBase_(sid) + '_n') || 0) || 0;
+  for (var c = 0; c < chunks.length; c++) props.setProperty(skipBase_(sid) + '_c' + c, chunks[c]);
+  for (var o = chunks.length; o < had; o++) props.deleteProperty(skipBase_(sid) + '_c' + o);
+  if (chunks.length) props.setProperty(skipBase_(sid) + '_n', String(chunks.length));
+  else props.deleteProperty(skipBase_(sid) + '_n');
+  var ids = skipIds_().filter(function (x) { return x !== String(sid); });
+  if (chunks.length) ids.push(String(sid));
+  skipWriteIds_(ids);
+  return clean.length;
+}
+
+function skipAdd_(sid, dates) { return skipSave_(sid, skipListOf_(sid).concat(dates || [])); }
+
+function skipHas_(sid, date) {
+  var list = skipListOf_(sid);
+  for (var i = 0; i < list.length; i++) if (list[i] === String(date)) return true;
+  return false;
+}
+
+/* a date she adds herself is her decision: it leaves the list, so the two never fight */
+function skipDropDate_(sid, date) {
+  var list = skipListOf_(sid);
+  var keep = list.filter(function (d) { return d !== String(date); });
+  if (keep.length === list.length) return false;
+  skipSave_(sid, keep);
+  return true;
+}
+
+/* the dates the nightly run must not make again, as schedule_id|date. A date the calendar has
+   already passed can never be made again, so it is dropped from the store on the way. */
 function skipKeys_() {
-  var got = skipRows_();
   var today = todayKey();
-  var drop = [];
   var set = {};
-  for (var i = 0; i < got.rows.length; i++) {
-    var r = got.rows[i];
-    if (r.date < today) { drop.push(r.row); continue; }
-    set[r.schedule_id + '|' + r.date] = 1;
+  var ids = skipIds_();
+  for (var i = 0; i < ids.length; i++) {
+    var sid = ids[i];
+    var list = skipListOf_(sid);
+    var keep = [];
+    for (var j = 0; j < list.length; j++) {
+      if (list[j] < today) continue;
+      keep.push(list[j]);
+      set[sid + '|' + list[j]] = 1;
+    }
+    if (keep.length !== list.length) skipSave_(sid, keep);
   }
-  drop.sort(function (a, b) { return b - a; });
-  for (var k = 0; k < drop.length; k++) got.sh.deleteRow(drop[k]);
   return set;
+}
+
+/* the old build kept the deleted dates in a tab of the Lessons file. It is moved in here
+   once and the tab is taken away, so the file holds the tabs it always had. */
+function ensureSkipsMoved_() {
+  var props = PropertiesService.getScriptProperties();
+  try { if (props.getProperty(SKIP_MOVED_PROP)) return true; } catch (e) { return false; }
+  var sh = null;
+  try { sh = openLessonsBook().getSheetByName('Skipped'); } catch (e2) { sh = null; }
+  if (sh) {
+    var last = sh.getLastRow();
+    if (last >= 2) {
+      var v = sh.getRange(2, 1, last - 1, 7).getDisplayValues();
+      var byId = {};
+      for (var i = 0; i < v.length; i++) {
+        var sid = String(v[i][0] || '').trim();
+        var date = String(v[i][1] || '').trim();
+        if (!sid || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+        if (!byId[sid]) byId[sid] = [];
+        byId[sid].push(date);
+      }
+      for (var k in byId) if (Object.prototype.hasOwnProperty.call(byId, k)) skipAdd_(k, byId[k]);
+    }
+    try { openLessonsBook().deleteSheet(sh); } catch (e3) {}
+  }
+  try { props.setProperty(SKIP_MOVED_PROP, nowStamp()); } catch (e4) {}
+  return true;
 }
 
 /* today as a schedule's own wall clock reads it, which is the calendar its lessons live on */
@@ -991,24 +1077,17 @@ function scheduleDeleteLessons(body) {
     var sh = lessonTab();
     var rows = hit.map(function (x) { return x.row; }).sort(function (a, b) { return b - a; });
     for (var d = 0; d < rows.length; d++) sh.deleteRow(rows[d]);
+    /* from today on the nightly run would make these lessons again: their dates are kept
+       out of the sheet, in the script's own properties, so the deletion stays */
     var skipped = 0;
     var fresh = hit.filter(function (x) { return x.date >= today; });
     if (fresh.length) {
-      var known = skipKeys_();
       var add = [];
       for (var f = 0; f < fresh.length; f++) {
-        var key = id + '|' + fresh[f].date;
-        if (known[key]) continue;
-        known[key] = 1;
-        add.push([id, fresh[f].date, fresh[f].time, fresh[f].student, fresh[f].teacher, who, nowStamp()]);
+        if (skipHas_(id, fresh[f].date)) continue;
+        add.push(fresh[f].date);
       }
-      if (add.length) {
-        var shs = skipSheet_(true);
-        var lastRow = shs.getLastRow();
-        if (lastRow < 2) shs.getRange(2, 1, add.length, SKIP_COLS).setValues(add);
-        else shs.getRange(lastRow + 1, 1, add.length, SKIP_COLS).setValues(add);
-        skipped = add.length;
-      }
+      if (add.length) { skipAdd_(id, add); skipped = add.length; }
     }
     out.dry_run = false;
     out.deleted = hit.length;
@@ -1219,9 +1298,16 @@ function generateLessons_() {
   var schedules = readSchedules().filter(function (s) { return s.state === 'active'; });
   var existing = {};
   /* a date deleted from today on is never made again */
+  ensureSkipsMoved_();
   var skipped = skipKeys_();
   var have = readLessons();
-  for (var i = 0; i < have.length; i++) existing[have[i].schedule_id + '|' + have[i].date + '|' + have[i].time] = 1;
+  /* a lesson is the same lesson whoever wrote it: a session she added herself on a date the
+     schedule also covers must not be made a second time under the schedule */
+  var who = {};
+  for (var i = 0; i < have.length; i++) {
+    existing[have[i].schedule_id + '|' + have[i].date + '|' + have[i].time] = 1;
+    who[normText(have[i].student) + '|' + normText(have[i].teacher) + '|' + have[i].date + '|' + have[i].time] = 1;
+  }
   /* a lesson made before the app kept the instant gets it once, from its own zone */
   var bySchedule = {};
   var allSchedules = readSchedules();
@@ -1249,6 +1335,7 @@ function generateLessons_() {
       var key = sch.schedule_id + '|' + dates[d] + '|' + sch.time;
       if (skipped[sch.schedule_id + '|' + dates[d]]) continue;
       if (existing[key]) continue;
+      if (who[normText(sch.student) + '|' + normText(sch.teacher) + '|' + dates[d] + '|' + sch.time]) continue;
       existing[key] = 1;
       rows.push([lessonId(), sch.schedule_id, dates[d], sch.time, sch.length, sch.teacher, sch.student,
                  '', '', '', '', '', nowStamp(), '', startUtcOf(dates[d], sch.time, sch.tz), sch.tz || '']);
@@ -1398,6 +1485,16 @@ function lessonAdd(body) {
     var last = sh.getLastRow();
     if (last < 2) sh.getRange(2, 1, 1, LESSON_COLS).setValues([row]);
     else sh.getRange(last + 1, 1, 1, LESSON_COLS).setValues([row]);
+    /* a lesson she adds herself on a date a delete had removed is her decision: the date
+       leaves the stored list, so the two never fight over it */
+    try {
+      var sch = readSchedules();
+      for (var s = 0; s < sch.length; s++) {
+        if (normText(sch[s].student) !== normText(student)) continue;
+        if (normText(sch[s].teacher) !== normText(teacher)) continue;
+        skipDropDate_(sch[s].schedule_id, date);
+      }
+    } catch (eDrop) {}
     return { ok: true, version: VERSION, lesson_id: id, trial: trial };
   } finally {
     lock.releaseLock();

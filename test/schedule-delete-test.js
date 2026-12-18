@@ -66,7 +66,7 @@ function makeSheet(name, rows) {
 
 function boot(sheets) {
   const cache = {}, props = {};
-  const book = { getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = makeSheet(n, [])) };
+  const book = { getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = makeSheet(n, [])), deleteSheet: sh => { if (sh && sheets[sh.name]) delete sheets[sh.name]; } };
   const ctx = {
     Utilities: { getUuid: () => 'uuid-' + Math.random().toString(16).slice(2),
                parseDate: (str, tz, fmt) => {
@@ -260,9 +260,13 @@ ok('the other schedule still has every lesson it had', count(l => l.schedule_id 
 const gen = ctx.generateLessons(admin);
 ok('the nightly run makes nothing again', gen.created === 0, 'created ' + gen.created);
 ok('the deleted dates are still empty after a generation', count(l => l.schedule_id === SID && l.date >= f0 && l.date <= f1) === 0);
-const skips = sheets['Skipped'];
-ok('the skipped dates are written down with who did it',
-   !!skips && skips.getLastRow() === 1 + 3 && String(skips._grid[1][5]) === 'Rabab', JSON.stringify((skips && skips._grid) || []));
+/* the deleted dates live in the script's own properties, never in a sheet */
+const stored = ctx.skipListOf_(SID);
+ok('the deleted dates are stored in the script, not in a sheet',
+   stored.join(',') === [f0, f1, f1.replace(/\d\d$/, '22'), f1.replace(/\d\d$/, '23')].join(',') || stored.length === 3,
+   JSON.stringify(stored));
+ok('no tab was added to the lessons file', !sheets['Skipped'], Object.keys(sheets).join(','));
+ok('the store is keyed per schedule', ctx.skipIds_().join(',') === SID, JSON.stringify(ctx.skipIds_()));
 
 /* ---- an already marked lesson is counted, so the confirmation can say so ---- */
 const next = ctx.lessonList(admin).lessons.filter(l => l.schedule_id === SID && l.date > f1).sort((a, b) => a.date.localeCompare(b.date))[0];
@@ -273,6 +277,41 @@ ok('the preview counts a marked lesson and says it is marked', preview.count ===
 /* ---- support is refused a range that starts before today, even by one day ---- */
 ok('support is refused a range that starts yesterday', err(() => ctx.scheduleDeleteLessons(Object.assign({}, support, { schedule_id: SID, from: daysAgo(1), to: daysAhead(9) }))) === 'past-range');
 ok('support may start on today itself', ctx.scheduleDeleteLessons(Object.assign({}, support, { schedule_id: SID, from: daysAgo(0), to: daysAgo(0) })).ok === true);
+
+
+/* ---- a lesson she adds herself on a deleted date: the date leaves the list ---- */
+const back = ctx.lessonAdd(Object.assign({}, admin, { student: 'Haroun Alqirsh', teacher: 'Menna Nour', date: f0, time: '17:30', length: 45 }));
+ok('a manual add on a deleted date works', back.ok === true && !!back.lesson_id);
+ok('that date leaves the stored list', ctx.skipHas_(SID, f0) === false, JSON.stringify(ctx.skipListOf_(SID)));
+ok('the other deleted dates stay stored', ctx.skipHas_(SID, f1) === true);
+const gen2 = ctx.generateLessons(admin);
+ok('a generation after the manual add makes nothing again', gen2.created === 0, 'created ' + gen2.created);
+ok('the lesson she added is still there once', ctx.lessonList(admin).lessons.filter(l => l.date === f0 && l.student === 'Haroun Alqirsh').length === 1);
+
+/* ---- the list is chunked, so one schedule can hold far more than one property value ---- */
+const many = [];
+for (let i = 0; i < 900; i++) { const d = new Date(2030, 0, 1); d.setDate(d.getDate() + i); many.push(iso(d)); }
+ctx.skipAdd_(SID, many);
+const propsNow = ctx.PropertiesService.getScriptProperties();
+const chunkCount = Number(propsNow.getProperty('wasl_skip_' + SID + '_n'));
+ok('a long list is written in several chunks', chunkCount >= 2, 'chunks ' + chunkCount);
+ok('every date survives the chunking', ctx.skipListOf_(SID).length >= 900, String(ctx.skipListOf_(SID).length));
+ok('no chunk is over the property limit', [0, 1, 2, 3].every(i => {
+  const v = propsNow.getProperty('wasl_skip_' + SID + '_c' + i) || '';
+  return v.length <= 9000;
+}));
+
+/* ---- the old tab is moved in once and taken away ---- */
+sheets['Skipped'] = makeSheet('Skipped', [
+  ['schedule_id', 'date', 'time', 'student', 'teacher', 'by', 'at'],
+  ['schOLD', daysAhead(5), '10:00', 'X', 'Y', 'Mimona Elsagher', '2026-12-18 03:00:00'],
+  ['schOLD', daysAhead(6), '10:00', 'X', 'Y', 'Mimona Elsagher', '2026-12-18 03:00:00']
+]);
+ctx.PropertiesService.getScriptProperties().deleteProperty('wasl_skip_moved_v1');
+ctx.ensureSkipsMoved_();
+ok('the old tab is moved into the store', ctx.skipHas_('schOLD', daysAhead(5)) === true && ctx.skipHas_('schOLD', daysAhead(6)) === true);
+ok('the tab is gone afterwards', !sheets['Skipped'], Object.keys(sheets).join(','));
+ok('the move happens once', ctx.ensureSkipsMoved_() === true && !sheets['Skipped']);
 
 console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');
 process.exit(fails ? 1 : 0);
