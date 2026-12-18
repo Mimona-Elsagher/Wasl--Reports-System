@@ -1044,15 +1044,15 @@ function lessonTab() {
     sh.getRange('C:C').setNumberFormat('@');
   }
   /* a lesson's own instant in UTC, and the zone its wall clock belongs to */
-  if (String(sh.getRange(1, LESSON_COLS).getValue() || '').trim() !== 'tz') {
-    sh.getRange(1, LESSON_COLS).setValue('tz');
-    sh.getRange(1, LESSON_COLS).setFontWeight('bold').setBackground('#f4ecdc');
-    sh.setColumnWidth(LESSON_COLS, 160);
-  }
-  if (String(sh.getRange(1, LESSON_COLS - 1).getValue() || '').trim() !== 'start_utc') {
-    sh.getRange(1, LESSON_COLS - 1).setValue('start_utc');
+  if (String(sh.getRange(1, LESSON_COLS - 1).getValue() || '').trim() !== 'tz') {
+    sh.getRange(1, LESSON_COLS - 1).setValue('tz');
     sh.getRange(1, LESSON_COLS - 1).setFontWeight('bold').setBackground('#f4ecdc');
-    sh.setColumnWidth(LESSON_COLS - 1, 190);
+    sh.setColumnWidth(LESSON_COLS - 1, 160);
+  }
+  if (String(sh.getRange(1, LESSON_COLS - 2).getValue() || '').trim() !== 'start_utc') {
+    sh.getRange(1, LESSON_COLS - 2).setValue('start_utc');
+    sh.getRange(1, LESSON_COLS - 2).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setColumnWidth(LESSON_COLS - 2, 190);
   }
   /* who recorded a status, by role: the first-recorder rule reads it. An older tab gets it once */
   if (String(sh.getRange(1, LESSON_COLS).getValue() || '').trim() !== 'marked_role') {
@@ -1061,10 +1061,10 @@ function lessonTab() {
     sh.setColumnWidth(LESSON_COLS, 120);
   }
   /* a lesson marked as a trial never counts for money; an older tab gets the column once */
-  if (String(sh.getRange(1, LESSON_COLS - 2).getValue() || '').trim() !== 'trial') {
-    sh.getRange(1, LESSON_COLS - 2).setValue('trial');
-    sh.getRange(1, LESSON_COLS - 2).setFontWeight('bold').setBackground('#f4ecdc');
-    sh.setColumnWidth(LESSON_COLS - 2, 90);
+  if (String(sh.getRange(1, LESSON_COLS - 3).getValue() || '').trim() !== 'trial') {
+    sh.getRange(1, LESSON_COLS - 3).setValue('trial');
+    sh.getRange(1, LESSON_COLS - 3).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setColumnWidth(LESSON_COLS - 3, 90);
   }
   return sh;
 }
@@ -1348,8 +1348,8 @@ function updateFutureLessons_(sid, sch, today) {
     if (l.time === sch.time && l.length === sch.length
         && normText(l.teacher) === normText(sch.teacher) && normText(l.student) === normText(sch.student)) continue;
     sh.getRange(l.row, 4, 1, 4).setValues([[sch.time, sch.length, sch.teacher, sch.student]]);
-    sh.getRange(l.row, LESSON_COLS - 1).setValue(startUtcOf(l.date, sch.time, zone));
-    sh.getRange(l.row, LESSON_COLS).setValue(zone);
+    sh.getRange(l.row, LESSON_COLS - 2).setValue(startUtcOf(l.date, sch.time, zone));
+    sh.getRange(l.row, LESSON_COLS - 1).setValue(zone);
     touched++;
   }
   return touched;
@@ -1954,9 +1954,9 @@ function lessonEdit(body) {
     if (clash.length) return conflictOut_(clash);
     sh.getRange(target.row, 3, 1, 5).setValues([[date, time, length, teacher, student]]);
     var zone = target.tz || String(body.tz || '').trim() || Session.getScriptTimeZone();
-    sh.getRange(target.row, LESSON_COLS - 1).setValue(startUtcOf(date, time, zone));
+    sh.getRange(target.row, LESSON_COLS - 2).setValue(startUtcOf(date, time, zone));
     sh.getRange(target.row, 8).setValue(status);
-    sh.getRange(target.row, LESSON_COLS - 1).setValue(trial ? 'yes' : '');
+    sh.getRange(target.row, LESSON_COLS - 3).setValue(trial ? 'yes' : '');
     if (status && status !== target.status) {
       sh.getRange(target.row, 9).setValue(nowStamp());
       sh.getRange(target.row, 10).setValue(cleanName(body.__staff) || cleanName(body.actor));
