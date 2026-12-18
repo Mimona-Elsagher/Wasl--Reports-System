@@ -224,7 +224,7 @@
         footEl.hidden = !unknownSeen;
         footEl.textContent = L(
             'Times show for reports added from now on; older ones were saved before the sheet kept a time.',
-            'يظهر الوقت للتقارير التي تُضاف من الآن؛ أما الأقدم فقد سُجّل قبل أن يحفظ الشيت الوقت.'
+            'يظهر الوقت للتقارير التي تُضاف من الآن؛ أما الأقدم فقد سُجّل قبل أن يحفظ الجدول الوقت.'
         );
     }
 

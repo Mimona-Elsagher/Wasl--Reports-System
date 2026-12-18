@@ -708,7 +708,7 @@
                 hideStaffNames();
                 document.getElementById('role-msg').textContent = role === 'student'
                     ? L('Type the first letters of your name, then pick it from the list.', 'اكتب أول حروف من اسمك ثم اختره من القائمة.')
-                    : L('Type your name exactly as it is in the Teacher list.', 'اكتب اسمك كما هو في قائمة المعلمين في الشيت.');
+                    : L('Type your name exactly as it is in the Teacher list.', 'اكتب اسمك كما هو في قائمة المعلمين في الجدول.');
             } else {
                 box.type = 'password';
                 box.value = '';
@@ -876,7 +876,7 @@
                         document.getElementById('role-err').textContent = (m === 'wrong-password')
                             ? L('Wrong password.', 'كلمة السر غير صحيحة.')
                             : (m === 'no-password'
-                                ? L('The password is not set yet in the Settings tab.', 'كلمة السر لم تُهيّأ بعد في تاب Settings في الشيت.')
+                                ? L('The password is not set yet in the Settings tab.', 'كلمة السر لم تُهيّأ بعد في تبويب Settings في الجدول.')
                                 : L('Cannot check right now, try again.', 'تعذّر التحقق الآن، حاول مرة أخرى.'));
                     });
                 return;
@@ -890,7 +890,7 @@
                 .catch(function (err) {
                     var m = err && err.message;
                     document.getElementById('role-err').textContent = m === 'no-password'
-                        ? L('The password is not set yet in the Settings tab.', 'كلمة السر لم تُهيّأ بعد في تاب Settings في الشيت.')
+                        ? L('The password is not set yet in the Settings tab.', 'كلمة السر لم تُهيّأ بعد في تبويب Settings في الجدول.')
                         : (m === 'wrong-password'
                             ? L('Wrong password.', 'كلمة السر غير صحيحة.')
                             : L('Cannot check right now, try again.', 'تعذّر التحقق الآن، حاول مرة أخرى.'));

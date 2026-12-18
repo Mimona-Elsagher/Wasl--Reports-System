@@ -281,15 +281,15 @@ function ok(label, cond, extra) {
   if (!cond) fails++;
 }
 
-const AR_TEACHER = 'مش هينفع نحفظ: • فيه حصة تانية للمعلم Menna Nour يوم 21/12/2026 من 19:00 لـ 19:30 مع الطالب Haroun Alqirsh، جدول من 21/12/2026 لـ 11/01/2027.';
+const AR_TEACHER = 'لا يمكن الحفظ: • توجد حصة أخرى للمعلم Menna Nour يوم 21/12/2026 من 19:00 لـ 19:30 مع الطالب Haroun Alqirsh، جدول من 21/12/2026 لـ 11/01/2027.';
 const EN_TEACHER = 'Can\'t save: • Menna Nour already has another lesson on 21/12/2026 from 19:00 to 19:30 with Haroun Alqirsh, schedule 21/12/2026 to 11/01/2027.';
-const AR_STUDENT = 'مش هينفع نحفظ: • فيه حصة تانية للطالب Haroun Alqirsh يوم 21/12/2026 من 19:00 لـ 19:30 مع المعلم Menna Nour، جدول من 21/12/2026 لـ 11/01/2027.';
+const AR_STUDENT = 'لا يمكن الحفظ: • توجد حصة أخرى للطالب Haroun Alqirsh يوم 21/12/2026 من 19:00 لـ 19:30 مع المعلم Menna Nour، جدول من 21/12/2026 لـ 11/01/2027.';
 const EN_STUDENT = 'Can\'t save: • Haroun Alqirsh already has another lesson on 21/12/2026 from 19:00 to 19:30 with Menna Nour, schedule 21/12/2026 to 11/01/2027.';
-const AR_MANY = 'مش هينفع نحفظ: '
-  + '• فيه حصة تانية للمعلم Menna Nour يوم 21/12/2026 من 19:00 لـ 19:30 مع الطالب Haroun Alqirsh، جدول من 21/12/2026 لـ 11/01/2027. '
-  + '• فيه حصة تانية للمعلم Menna Nour يوم 28/12/2026 من 19:00 لـ 19:30 مع الطالب Haroun Alqirsh، جدول من 21/12/2026 لـ 11/01/2027. '
-  + '• فيه حصة تانية للمعلم Menna Nour يوم 04/01/2027 من 19:00 لـ 19:30 مع الطالب Haroun Alqirsh، جدول من 21/12/2026 لـ 11/01/2027. '
-  + 'وفيه تعارض واحد تاني.';
+const AR_MANY = 'لا يمكن الحفظ: '
+  + '• توجد حصة أخرى للمعلم Menna Nour يوم 21/12/2026 من 19:00 لـ 19:30 مع الطالب Haroun Alqirsh، جدول من 21/12/2026 لـ 11/01/2027. '
+  + '• توجد حصة أخرى للمعلم Menna Nour يوم 28/12/2026 من 19:00 لـ 19:30 مع الطالب Haroun Alqirsh، جدول من 21/12/2026 لـ 11/01/2027. '
+  + '• توجد حصة أخرى للمعلم Menna Nour يوم 04/01/2027 من 19:00 لـ 19:30 مع الطالب Haroun Alqirsh، جدول من 21/12/2026 لـ 11/01/2027. '
+  + 'ويوجد تعارض آخر.';
 
 (async () => {
   await new Promise(r => server.listen(PORT, '127.0.0.1', r));

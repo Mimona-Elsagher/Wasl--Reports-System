@@ -257,7 +257,7 @@
                 document.getElementById('lbl-new-en').textContent = L('Rate per hour · English', 'سعر الساعة · إنجليزي');
                 document.getElementById('lbl-new-from').textContent = L('Takes effect on', 'يبدأ من');
             }
-            document.getElementById('sub').textContent = L('From the sheet', 'من الشيت');
+            document.getElementById('sub').textContent = L('From the sheet', 'من الجدول');
             document.getElementById('back-list').textContent = L('⬅️ Back to list', '⬅️ رجوع للقائمة');
         }
         paintStatic();
@@ -340,11 +340,11 @@
         function render() {
             var box = document.getElementById('list');
             if (!names.length) {
-                box.innerHTML = '<p class="msg">' + L('No names in the sheet yet.', 'لا توجد أسماء في الشيت بعد.') + '</p>';
+                box.innerHTML = '<p class="msg">' + L('No names in the sheet yet.', 'لا توجد أسماء في الجدول بعد.') + '</p>';
                 return;
             }
             document.getElementById('sub').textContent = L(names.length + ' names · from the sheet',
-                names.length + ' اسم · من الشيت');
+                names.length + ' اسم · من الجدول');
             var html = '';
             for (var i = 0; i < names.length; i++) {
                 var zid = zones[norm(names[i])] || (window.WASL_ZONES ? WASL_ZONES.DEFAULT : 'Africa/Cairo');
@@ -858,7 +858,7 @@
             var name = String(input.value || '').replace(/\s+/g, ' ').trim();
             if (!name) { setMsg(L('Type a name first.', 'اكتب الاسم أولًا.'), false); return; }
             var url = (window.WASL_CONFIG || {}).SCRIPT_URL;
-            if (!url) { setMsg(L('The sheet bridge is not set up.', 'الربط بالشيت غير مُهيّأ.'), false); return; }
+            if (!url) { setMsg(L('The sheet bridge is not set up.', 'الربط بالجدول غير مُهيّأ.'), false); return; }
             var zoneEl = document.getElementById('new-zone');
             var ageEl = document.getElementById('new-age');
             resolvePlace(zoneEl ? zoneEl.value : '', function (zone) {

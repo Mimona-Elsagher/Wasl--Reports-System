@@ -208,7 +208,7 @@
     btn.className = 'wasl-dd-btn';
     btn.tabIndex = -1;
     btn.innerHTML = CHEV_SVG;
-    btn.setAttribute('aria-label', T('افتحي القائمة', 'Open the list'));
+    btn.setAttribute('aria-label', T('افتح القائمة', 'Open the list'));
     wrap.appendChild(btn);
 
     var panel = document.createElement('div');
@@ -323,7 +323,7 @@
     var who = kind === 'student' ? T('الطالب', 'student') : T('المعلم', 'teacher');
     var listName = kind === 'student' ? T('قائمة الطلاب', 'Students list') : T('قائمة المعلمين', 'Teachers list');
     confirmSheet(T('حذف الاسم؟', 'Delete this name?'),
-      T('سيُحذف "' + name + '" من ' + listName + ' في الشيت. التقارير المحفوظة لن تتأثر.',
+      T('سيُحذف "' + name + '" من ' + listName + ' في الجدول. التقارير المحفوظة لن تتأثر.',
         '"' + name + '" will be removed from the ' + who + ' list in the sheet. Saved reports are not touched.'),
       T('حذف', 'Delete'), T('إلغاء', 'Cancel'),
       function () {
@@ -388,14 +388,14 @@
   function deleteError(err, fallback) {
     var m = err && err.message;
     if (m === 'no-password') {
-      toast(T('حدّد كلمة سر الحذف في تاب Settings في الشيت الأول',
+      toast(T('حدّد كلمة سر الحذف في تبويب Settings في الجدول أولًا',
               'Set the delete password in the sheet\'s Settings tab first'));
     } else if (m === 'wrong-password') {
-      toast(T('كلمة السر غلط، ماحصلش حذف', 'Wrong password. Nothing was deleted.'));
+      toast(T('كلمة السر غير صحيحة، لم يتم الحذف', 'Wrong password. Nothing was deleted.'));
     } else if (m === 'needs-delete-password') {
       toast(T('حذف التقارير محتاج كلمة سر الحذف المنفصلة', 'Deleting a report needs the separate delete password'));
     } else if (m === 'needs-update' || (m && String(m).indexOf('missing kind') > -1)) {
-      toast(T('الربط في الشيت ما زال بالنسخة القديمة', 'The sheet bridge needs its one-time update'));
+      toast(T('الربط في الجدول ما زال بالنسخة القديمة', 'The sheet bridge needs its one-time update'));
     } else {
       toast(fallback || T('لم يتم، حاول مرة أخرى', 'Did not work, try again'));
     }
@@ -873,7 +873,7 @@
     builtLang = isAr() ? 'ar' : 'en';
     card.innerHTML = ''
       + '<h3>' + T('أسماء المعلمين والطلاب', 'Teachers &amp; Students') + '</h3>'
-      + '<p class="wasl-sub">' + T('مربوطة بجوجل شيت', 'Connected to your Google Sheet') + '</p>'
+      + '<p class="wasl-sub">' + T('مربوطة بجدول Google', 'Connected to your Google Sheet') + '</p>'
       + '<p class="wasl-label">' + T('إضافة معلم/ة', 'Add a teacher') + '</p>'
       + '<div class="wasl-row">'
       + '<input type="text" id="wasl-add-teacher" autocomplete="off" placeholder="'
@@ -939,13 +939,13 @@
     if (!note) return;
     var link = sheetUrl();
     if (CFG.SCRIPT_URL) {
-      note.innerHTML = T('أي اسم تضيفيه هنا بيتكتب في الشيت على طول.',
+      note.innerHTML = T('أي اسم تضيفه هنا يُكتب في الجدول فورًا.',
         'Anything you add here is written into the sheet.');
     } else if (link) {
       note.innerHTML = T(
-        'القوائم لم تُوصل بالشيت بعد. بمجرد انتهاء خطوة الربط ستظهر الأسماء هنا وحدها. '
-        + 'لحد ساعتها <a href="' + link + '" target="_blank" rel="noopener">افتحي الشيت</a> '
-        + 'وأضيفي الأسماء في تاب Teacher أو Student.',
+        'القوائم لم تُوصل بالجدول بعد. بمجرد انتهاء خطوة الربط ستظهر الأسماء هنا وحدها. '
+        + 'إلى ذلك الحين <a href="' + link + '" target="_blank" rel="noopener">افتح الجدول</a> '
+        + 'وأضف الأسماء في تبويب Teacher أو Student.',
         'The lists are not connected to the sheet yet. Once the one-time connection is finished the names '
         + 'show up here on their own. For now <a href="' + link + '" target="_blank" rel="noopener">open the sheet</a> '
         + 'and add names in the Teacher or Student tab.');
@@ -982,11 +982,11 @@
         'Enter the delete password to open Settings.'),
       T('فتح', 'Open'), T('إلغاء', 'Cancel'),
       function (pass) {
-        if (!pass) { toast(T('محتاجة كلمة السر', 'The password is needed')); return; }
+        if (!pass) { toast(T('كلمة السر مطلوبة', 'The password is needed')); return; }
         bridgeCheckPass(pass)
           .then(function () { gearPass = String(pass || '').trim(); openDialogNow(); })
           .catch(function (err) {
-            deleteError(err, T('ماتفتحتش الإعدادات، كلمة السر غلط', 'Settings stayed closed. Wrong password.'));
+            deleteError(err, T('لم تُفتح الإعدادات، كلمة السر غير صحيحة', 'Settings stayed closed. Wrong password.'));
           });
       }, { password: true });
   }
@@ -1436,9 +1436,9 @@
   function savedError(err, fallback) {
     var m = err && err.message;
     if (m === 'needs-update' || (m && String(m).indexOf('missing kind') > -1)) {
-      toast(T2('الربط في الشيت ما زال بالنسخة القديمة', 'The sheet bridge needs its one-time update'));
+      toast(T2('الربط في الجدول ما زال بالنسخة القديمة', 'The sheet bridge needs its one-time update'));
     } else if (m === 'no-script') {
-      toast(T2('الربط بالشيت غير مُهيّأ', 'The sheet bridge is not set up'));
+      toast(T2('الربط بالجدول غير مُهيّأ', 'The sheet bridge is not set up'));
     } else {
       toast(fallback || T2('لم يتم، حاول مرة أخرى', 'Did not work, try again'));
     }
@@ -1704,18 +1704,18 @@
       T2('العرض هذا محتاج كلمة سر الحذف.', 'This view needs the delete password.'),
       T2('عرض', 'Show'), T2('إلغاء', 'Cancel'),
       function (pass) {
-        if (!pass) { toast(T2('محتاجة كلمة السر', 'The password is needed')); return; }
+        if (!pass) { toast(T2('كلمة السر مطلوبة', 'The password is needed')); return; }
         onOk(pass);
       }, { password: true });
   }
 
   function adminError(err) {
     var m = err && err.message;
-    if (m === 'no-password') return T2('حدّد كلمة سر الحذف في تاب Settings في الشيت الأول',
+    if (m === 'no-password') return T2('حدّد كلمة سر الحذف في تبويب Settings في الجدول أولًا',
       'Set the delete password in the sheet\'s Settings tab first');
-    if (m === 'wrong-password') return T2('كلمة السر غلط، لا يوجد شيء ظهرت', 'Wrong password. Nothing was shown.');
+    if (m === 'wrong-password') return T2('كلمة السر غير صحيحة، لم يظهر شيء.', 'Wrong password. Nothing was shown.');
     if (m === 'needs-update' || m === 'missing kind' || m === 'unknown action') {
-      return T2('الربط في الشيت ما زال بالنسخة القديمة. محتاجة تلصقي الكود الجديد وتعملي نسخة نشر جديدة.',
+      return T2('الربط في الجدول ما زال بالنسخة القديمة. الصق الكود الجديد وأنشئ نسخة نشر جديدة.',
         'The sheet bridge needs its one-time update. Paste the new Code.gs and publish a new version.');
     }
     return T2('لم يتم، حاول مرة أخرى', 'Did not work, try again');
@@ -1969,11 +1969,11 @@
         if (seq !== searchSeq) return;
         var m = err && err.message;
         var msg = m === 'needs-update'
-          ? T2('الربط في الشيت بعد على النسخة القديمة. محتاجة تلصقي الكود الجديد في Apps Script وتعملي نسخة نشر جديدة، وبعد كذلك الحفظ والبحث هيشتغلوا.',
+          ? T2('الربط في الجدول ما زال على النسخة القديمة. الصق الكود الجديد في Apps Script وأنشئ نسخة نشر جديدة، وبعد ذلك يعمل الحفظ والبحث.',
                'The sheet bridge is still on the old version. Paste the new Code.gs in Apps Script and publish a new version; saving and search start working after that.')
           : (m === 'unauthorized' ? T2('انتهت الجلسة، سجّل الدخول مرة أخرى.', 'Your session expired, sign in again.')
-             : (m === 'no-script' ? T2('الربط بالشيت غير مُهيّأ.', 'The sheet bridge is not set up.')
-                               : T2('ماحصلش البحث، جرّب مرة أخرى.', 'Could not search, try again.')));
+             : (m === 'no-script' ? T2('الربط بالجدول غير مُهيّأ.', 'The sheet bridge is not set up.')
+                               : T2('لم يتم البحث، حاول مرة أخرى.', 'Could not search, try again.')));
         searching = false;
         setLoading(false);
         body.innerHTML = '<p class="wr-msg">' + msg + '</p>';
@@ -2219,7 +2219,7 @@
   function renderConfirmDelete(it) {
     var detail = (it.student || '—') + ' · ' + (it.teacher || '') + ' · ' + (it.date || '');
     confirmSheet(T2('حذف التقرير؟', 'Delete this report?'),
-      T2('سيُحذف تقرير ' + detail + ' من الشيت نهائي.', 'The report ' + detail + ' will be removed from the sheet.'),
+      T2('سيُحذف تقرير ' + detail + ' من الجدول نهائي.', 'The report ' + detail + ' will be removed from the sheet.'),
       T2('حذف', 'Delete'), T2('إلغاء', 'Cancel'),
       function () {
         if (isAdmin()) { doDelete(it, rolePass()); return; }
@@ -2232,7 +2232,7 @@
       T2('حذف التقرير محتاج كلمة سر الحذف المنفصلة.', 'Deleting a report needs the separate delete password.'),
       T2('حذف', 'Delete'), T2('إلغاء', 'Cancel'),
       function (pass) {
-        if (!pass) { toast(T2('محتاجة كلمة السر', 'The password is needed')); return; }
+        if (!pass) { toast(T2('كلمة السر مطلوبة', 'The password is needed')); return; }
         doDelete(it, pass);
       }, { password: true });
   }
@@ -2427,7 +2427,7 @@
       var body = document.getElementById('wr-body');
       if (!body) return;
       body.innerHTML = '<p class="wr-msg">'
-        + T2('هذا التقرير غير موجود في الشيت الآن، ربما حُذف.', 'That report is not in the sheet any more. It may have been deleted.')
+        + T2('هذا التقرير غير موجود في الجدول الآن، ربما حُذف.', 'That report is not in the sheet any more. It may have been deleted.')
         + '</p><div class="wr-actions"><button type="button" class="wr-btn plain" id="wr-gone-back">'
         + T2('رجوع للقائمة', 'Back to list') + '</button></div>';
       var b = document.getElementById('wr-gone-back');

@@ -195,7 +195,7 @@ window.alert = function () { window.__dlg++; };
         await wait(600);
         /* the clear option puts it back to still scheduled */
         mark('L2', 'clear');
-        await until(function () { return /متجدولة|scheduled/.test(msgNow()); });
+        await until(function () { return /مجدولة|scheduled/.test(msgNow()); });
         out.afterClear = msgNow();
         await wait(600);
         /* edit: a new time */
@@ -334,11 +334,11 @@ function ok(label, cond, extra) {
        && admin.scrollWidth <= admin.clientWidth,
      JSON.stringify([admin && admin.overflow, admin && admin.scrollWidth, admin && admin.clientWidth]));
   ok('the list is the prompt, then the five, then the clear choice for administration',
-     admin && admin.selects[0].options.map(o => o.text).join('|') === 'اختر|تمت|غياب|اعتذار|غياب من المعلم|اعتذار من المعلم|لسه متجدولة'
+     admin && admin.selects[0].options.map(o => o.text).join('|') === 'اختر|تمت|غياب|اعتذار|غياب من المعلم|اعتذار من المعلم|ما زالت مجدولة'
      && admin.selects[0].options[6].value === 'clear',
      admin && admin.selects[0].options.map(o => o.text).join('|'));
   ok('an unrecorded lesson shows no state at all, only the dropdown prompt',
-     admin && admin.stateWords[0] === '' && admin.rowText[0].indexOf('مجدولة') === -1,
+     admin && admin.stateWords[0] === '',
      JSON.stringify([admin && admin.stateWords[0]]));
   ok('an unrecorded lesson shows the prompt, not a state',
      admin && admin.selects[0].value === '' && admin.selects[0].shown === 'اختر'
@@ -367,7 +367,7 @@ function ok(label, cond, extra) {
   ok('admin sets a status on a lesson the teacher recorded', admin && /تم الحفظ/.test(admin.afterAbsent || '')
      && sentAdmin.some(p => p.action === 'lessonMark' && p.lesson_id === 'L2' && p.status === 'absent'),
      JSON.stringify([admin && admin.afterAbsent, sentAdmin.map(p => p.action + ':' + (p.status || ''))]));
-  ok('choosing the clear option puts a lesson back to still scheduled', admin && /متجدولة/.test(admin.afterClear || ''),
+  ok('choosing the clear option puts a lesson back to still scheduled', admin && /مجدولة/.test(admin.afterClear || ''),
      admin && admin.afterClear);
   ok('edit opens the same fields and saves', admin && admin.editorShown === true && /تم الحفظ/.test(admin.afterEdit || '')
      && sentAdmin.some(p => p.action === 'lessonEdit' && p.lesson_id === 'L3' && p.time === '20:00'),

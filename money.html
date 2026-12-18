@@ -231,7 +231,7 @@
                      (role.role === 'admin' && num(t.apologized_teacher)) ? L('of them ' + t.apologized_teacher + ' recorded by the teacher', 'منها ' + t.apologized_teacher + ' سجّلها المعلم') : ''],
                     [L('teacher absence', 'غياب من المعلم'), num(t.teacher_absent), L('outside the money', 'خارج الحساب')],
                     [L('teacher apology', 'اعتذار من المعلم'), num(t.teacher_apology), L('outside the money', 'خارج الحساب')],
-                    [L('not recorded', 'لسه من غير حالة'), num(t.waiting), ''],
+                    [L('not recorded', 'بلا حالة بعد'), num(t.waiting), ''],
                     [L('done without a report', 'تمت من غير تقرير'), num(t.unpaid_done), ''],
                     /* a cut in pay is never invisible: the count and the money taken, on its own line */
                     [L('late reports (10% cut)', 'تقارير متأخرة (خصم ١٠٪)'), num(t.late_report),

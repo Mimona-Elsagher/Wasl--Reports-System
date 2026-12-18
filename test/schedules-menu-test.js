@@ -480,8 +480,9 @@ function ok(label, cond, extra) {
   ok('each session shows the day its date falls on',
      sess.every(function (t) { return /السبت|الأحد|الاثنين|الثلاثاء|الأربعاء|الخميس|الجمعة/.test(t); }),
      JSON.stringify(sess.slice(0, 2)));
-  ok('the status is an icon with the word under it: done, absent, apology, scheduled',
-     ['تمت', 'غياب', 'اعتذار', 'مجدولة'].every(function (w) { return words.indexOf(w) > -1; }), JSON.stringify(words));
+  ok('the status is an icon with the word under it: done, absent, apology, and an unrecorded lesson shows nothing',
+     ['تمت', 'غياب', 'اعتذار'].every(function (w) { return words.indexOf(w) > -1; })
+       && !words.some(function (w) { return /مجدولة/.test(w); }), JSON.stringify(words));
 
   const lessons = await dump('/schedules.html?who=admin&act=lessons');
   ok('there is no lessons choice left to open', !!lessons && lessons.lessonsVisible === false, JSON.stringify(lessons && lessons.lessonsVisible));

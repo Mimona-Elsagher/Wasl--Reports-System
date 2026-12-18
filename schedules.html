@@ -664,7 +664,7 @@
             var same = document.getElementById('f-same');
             if (same) same.addEventListener('click', function () {
                 var t = dayTimes[list[0].n] || document.getElementById('f-time').value || '';
-                if (!t) { setMsg(L('Set the first day\'s time, then fill the rest.', 'حدّدي وقت أول يوم، وبعدها املئي الباقي.'), false); return; }
+                if (!t) { setMsg(L('Set the first day\'s time, then fill the rest.', 'حدّد وقت أول يوم، ثم املأ الباقي.'), false); return; }
                 list.forEach(function (d) { dayTimes[d.n] = t; });
                 paintDayTimes();
                 setMsg(L('Every day takes that time.', 'كل الأيام أخذت الوقت نفسه.'), true);
@@ -700,20 +700,20 @@
             if (m === 'unknown action') return L('The sheet bridge needs the new version first.', 'يحتاج الربط إلى النسخة الجديدة أولًا.');
             if (m === 'missing schedule') return L('That schedule is gone, reload the page.', 'الجدول غير موجود، حدّث الصفحة.');
             if (m === 'lesson not found') return L('That lesson is gone, reload the page.', 'الحصة غير موجودة، حدّث الصفحة.');
-            if (m === 'row changed') return L('Someone changed that row a moment ago, reload and try again.', 'حد غيّر الصف ده حالًا، حدّث الصفحة وجرّب تاني.');
-            if (m === 'not-your-lesson') return L('That lesson belongs to another teacher.', 'الحصة دي لمعلّم تاني.');
+            if (m === 'row changed') return L('Someone changed that row a moment ago, reload and try again.', 'غيّر أحدهم هذا الصف قبل لحظات، حدّث الصفحة وحاول مرة أخرى.');
+            if (m === 'not-your-lesson') return L('That lesson belongs to another teacher.', 'هذه الحصة لمعلّم آخر.');
             if (m === 'only-admin-deletes') return L('Only administration can delete that.', 'الإدارة وحدها تحذف ده.');
             if (m === 'duplicate-name') return L('That name is already there.', 'الاسم ده موجود بالفعل.');
             if (m === 'no names') return L('The names list is empty.', 'قائمة الأسماء فاضية.');
             /* the save never reached the server, so nothing was written */
             if (m === 'failed' || /Failed to fetch|NetworkError|Unexpected token|JSON/.test(String(m))) {
                 return L('The save did not reach the server, so nothing was written. Try again.',
-                         'الحفظ لم يوصل للخادم، فلم يُكتب شيء. جرّبي مرة أخرى.');
+                         'لم يصل الحفظ إلى الخادم، فلم يُكتب شيء. حاول مرة أخرى.');
             }
             /* the sheet refusing a row wider than its own columns */
             if (/عدد الأعمدة|number of columns/i.test(String(m))) {
                 return L('The sheet refused the save: the row had more values than the sheet has columns. Nothing was written.',
-                         'الجدول رفض الحفظ: الصف فيه قيم أكتر من أعمدة الجدول. لم يُكتب شيء.');
+                         'رفض الجدول الحفظ: الصف يحتوي قيمًا أكثر من أعمدة الجدول. لم يُكتب شيء.');
             }
             /* Anything else is said in the page's own language. The server's words ride along
                only when they are already in that language, so the page never mixes the two. */
@@ -745,22 +745,22 @@
                 : '';
             var who = c.kind === 'teacher'
                 ? L(c.teacher + ' already has another lesson ' + when + ' with ' + c.student,
-                    'فيه حصة تانية للمعلم ' + c.teacher + ' ' + when + ' مع الطالب ' + c.student)
+                    'توجد حصة أخرى للمعلم ' + c.teacher + ' ' + when + ' مع الطالب ' + c.student)
                 : L(c.student + ' already has another lesson ' + when + ' with ' + c.teacher,
-                    'فيه حصة تانية للطالب ' + c.student + ' ' + when + ' مع المعلم ' + c.teacher);
+                    'توجد حصة أخرى للطالب ' + c.student + ' ' + when + ' مع المعلم ' + c.teacher);
             return '• ' + who + period + '.';
         }
         function moreText(n) {
             if (!n) return '';
-            if (n === 1) return L('And 1 more clash.', 'وفيه تعارض واحد تاني.');
-            if (n === 2) return L('And 2 more clashes.', 'وفيه تعارضين تانيين.');
-            if (n <= 10) return L('And ' + n + ' more clashes.', 'وفيه ' + n + ' تعارضات تانية.');
-            return L('And ' + n + ' more clashes.', 'وفيه ' + n + ' تعارض تاني.');
+            if (n === 1) return L('And 1 more clash.', 'ويوجد تعارض آخر.');
+            if (n === 2) return L('And 2 more clashes.', 'ويوجد تعارضان آخران.');
+            if (n <= 10) return L('And ' + n + ' more clashes.', 'ويوجد ' + n + ' تعارضات أخرى.');
+            return L('And ' + n + ' more clashes.', 'ويوجد ' + n + ' تعارضًا آخر.');
         }
         function conflictText(j) {
             var lines = ((j && j.conflicts) || []).map(clashLine);
             var more = moreText(Number(j && j.more) || 0);
-            var out = [L('Can\'t save:', 'مش هينفع نحفظ:')].concat(lines);
+            var out = [L('Can\'t save:', 'لا يمكن الحفظ:')].concat(lines);
             if (more) out.push(more);
             return out.join('\n');
         }
@@ -1102,7 +1102,7 @@
         }
         function onlyAdminClearsText() {
             return L('Only administration can set a lesson back to still scheduled.',
-                     'الإدارة وحدها تعيد الحصة إلى «لسه متجدولة».');
+                     'الإدارة وحدها تعيد الحصة إلى «ما زالت مجدولة».');
         }
 
         function sessionRows(list) {
@@ -1126,7 +1126,7 @@
                             return '<option value="' + n + '"' + (Number(x.length) === n ? ' selected' : '') + '>' + n + ' ' + esc(L('min', 'دقيقة')) + '</option>';
                         }).join('') + '</select>'
                         + '<select id="s-status">'
-                        + '<option value=""' + (!x.status ? ' selected' : '') + '>' + esc(L('Still scheduled', 'لسه متجدولة')) + '</option>'
+                        + '<option value=""' + (!x.status ? ' selected' : '') + '>' + esc(L('Still scheduled', 'ما زالت مجدولة')) + '</option>'
                         + MARK_KEYS.map(function (k) {
                             return '<option value="' + k + '"' + (x.status === k ? ' selected' : '') + '>' + esc(L(STATUS_WORDS[k][0], STATUS_WORDS[k][1])) + '</option>';
                         }).join('')
@@ -1174,7 +1174,7 @@
                                 + (allowed ? '' : ' disabled') + '>' + esc(L(STATUS_WORDS[k][0], STATUS_WORDS[k][1])) + '</option>';
                         }).join('')
                         + (iAm() === 'admin'
-                            ? '<option value="clear">' + esc(L('Still scheduled', 'لسه متجدولة')) + '</option>'
+                            ? '<option value="clear">' + esc(L('Still scheduled', 'ما زالت مجدولة')) + '</option>'
                             : '');
                     acts = '<div class="acts-row status-pick">'
                         + '<label class="pick-lbl" for="st-' + esc(x.lesson_id) + '">' + esc(L('Status', 'حالة الحصة')) + '</label>'
@@ -1301,7 +1301,7 @@
                             if (j && j.error === 'only-admin-clears') { setMsg(onlyAdminClearsText(), false); b.disabled = false; return; }
                             if (j && (j.error === 'too-early' || j.error === 'day-passed')) { setMsg(markWindowText(x), false); b.disabled = false; return; }
                             if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
-                            setMsg(send ? L('Saved.', 'تم الحفظ.') : L('Back to still scheduled.', 'رجعت إلى «لسه متجدولة».'), true);
+                            setMsg(send ? L('Saved.', 'تم الحفظ.') : L('Back to still scheduled.', 'رجعت إلى «ما زالت مجدولة».'), true);
                             return loadLessons(true);
                         })
                         .catch(function (e) { setMsg(errText(e && e.message), false); b.disabled = false; });
@@ -1319,7 +1319,7 @@
                         /* support does not clear a status; nothing is sent */
                         sel.value = x.status || '';
                         setMsg(L('Only administration can set a lesson back to still scheduled.',
-                                 'الإدارة وحدها تعيد الحصة إلى «لسه متجددة».'), false);
+                                 'الإدارة وحدها تعيد الحصة إلى «ما زالت مجدولة».'), false);
                         return;
                     }
                     sel.disabled = true;
@@ -1329,7 +1329,7 @@
                             if (j && j.error === 'locked') { setMsg(lockedText(j), false); sel.disabled = false; return; }
                             if (j && j.error === 'only-admin-clears') { setMsg(onlyAdminClearsText(), false); sel.disabled = false; return; }
                             if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
-                            setMsg(send ? L('Saved.', 'تم الحفظ.') : L('Back to still scheduled.', 'رجعت إلى «لسه متجدولة».'), true);
+                            setMsg(send ? L('Saved.', 'تم الحفظ.') : L('Back to still scheduled.', 'رجعت إلى «ما زالت مجدولة».'), true);
                             return loadLessons(true);
                         })
                         .catch(function (e) { setMsg(errText(e && e.message), false); sel.disabled = false; });
