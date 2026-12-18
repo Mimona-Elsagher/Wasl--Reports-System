@@ -28,6 +28,7 @@ const LESSONS = [
 ];
 
 let HUBMODE = false;
+let ROLE = 'teacher';
 function serve(lang) {
   return http.createServer((req, res) => {
     const u = new URL(req.url, 'http://127.0.0.1');
@@ -49,7 +50,8 @@ function serve(lang) {
     }
     if (u.pathname === '/wasl-session.js') {
       res.writeHead(200, { 'Content-Type': 'application/javascript' });
-      return res.end('window.WASL_SESSION={read:function(){return {role:"teacher",name:"Menna Nour"};}};');
+      const who = ROLE === 'admin' ? 'Mimona Elsagher' : ROLE === 'support' ? 'Rabab' : 'Menna Nour';
+      return res.end('window.WASL_SESSION={read:function(){return {role:"' + ROLE + '",name:"' + who + '"};}};');
     }
     if (u.pathname === '/wasl-lang.js') {
       res.writeHead(200, { 'Content-Type': 'application/javascript' });
@@ -83,9 +85,15 @@ function shot(url, out, height) {
     out.push(await shot('http://127.0.0.1:' + PORT + '/teacher-log.html', '/downloads/teacher-' + lang + '.png'));
     out.push(await shot('http://127.0.0.1:' + PORT + '/teacher-log.html#bell', '/downloads/teacher-' + lang + '-bell.png'));
     HUBMODE = true;
+    ROLE = 'teacher';
     out.push(await shot('http://127.0.0.1:' + PORT + '/hub.html', '/downloads/hub-' + lang + '.png'));
     out.push(await shot('http://127.0.0.1:' + PORT + '/hub.html#menu', '/downloads/hub-' + lang + '-menu.png'));
     HUBMODE = false;
+    for (const r of ['admin', 'support']) {
+      ROLE = r;
+      out.push(await shot('http://127.0.0.1:' + PORT + '/hub.html', '/downloads/hub-' + r + '-' + lang + '.png'));
+    }
+    ROLE = 'teacher';
     server.close();
   }
   out.forEach(o => console.log((o.err ? 'ERR ' + o.err + ' ' : '') + o.out));

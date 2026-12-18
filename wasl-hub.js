@@ -466,6 +466,16 @@
     }
 
     function paintTabs() {
+        var bar = document.getElementById('hub-tabs');
+        /* the two options belong to the teacher's page alone. Administration and support keep the
+           home they always had: every item on it, nothing behind a menu */
+        if (role.role !== 'teacher') {
+            if (bar) bar.style.display = 'none';
+            var m0 = document.getElementById('hub-menu');
+            if (m0) m0.style.display = '';
+            return;
+        }
+        if (bar) bar.style.display = '';
         var d = document.getElementById('tab-dash');
         var m = document.getElementById('tab-menu');
         if (d) d.textContent = L('Dashboard', 'لوحة اليوم');

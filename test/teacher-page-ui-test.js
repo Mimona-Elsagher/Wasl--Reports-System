@@ -127,6 +127,7 @@ const HUB_LESSONS = [
     status: '', marked_by: '', marked_role: '', trial: false, has_report: false }
 ];
 
+let ROLE = 'teacher';
 let REPORTED = false;
 let HUBMODE = false;
 const server = http.createServer((req, res) => {
@@ -158,7 +159,8 @@ const server = http.createServer((req, res) => {
   }
   if (u.pathname === '/wasl-session.js') {
     res.writeHead(200, { 'Content-Type': 'application/javascript' });
-    return res.end('window.WASL_SESSION={read:function(){return {role:"teacher",name:"Menna Nour"};}};');
+    return res.end('window.WASL_SESSION={read:function(){return {role:"' + ROLE + '",name:"'
+      + (ROLE === 'admin' ? 'Mimona Elsagher' : ROLE === 'support' ? 'Rabab' : 'Menna Nour') + '"};}};');
   }
   if (u.pathname === '/wasl-lang.js') {
     res.writeHead(200, { 'Content-Type': 'application/javascript' });
@@ -293,6 +295,19 @@ function dump(page) {
      apoCard.report === false && apoCard.badge === false, JSON.stringify([apoCard.report, apoCard.badge]));
   ok('the unmarked card keeps the two rows and nothing on a third',
      JSON.stringify(openCard.rowCounts) === JSON.stringify([3, 2]), JSON.stringify(openCard.rowCounts));
+
+  /* the two options are the teacher's alone: administration and support keep the full list */
+  for (const staffRole of ['admin', 'support']) {
+    ROLE = staffRole;
+    raw = await dump('/hub.html');
+    let staffHub = {};
+    try { staffHub = JSON.parse(raw); } catch (e) {}
+    const staffTabs = (staffHub.tabs || []).filter(t => t.length);
+    ok('the ' + staffRole + ' home carries no dashboard and menu split',
+       staffTabs.length === 0 && (staffHub.menuShown === '' || staffHub.menuShown === undefined),
+       JSON.stringify([staffTabs, staffHub.menuShown]));
+  }
+  ROLE = 'teacher';
 
   server.close();
   console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');
