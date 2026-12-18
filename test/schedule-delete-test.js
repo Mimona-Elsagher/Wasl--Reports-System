@@ -350,6 +350,65 @@ ok('shortening the end date deletes nothing', shorten.ok === true && afterShort.
    'rows ' + afterShort.length);
 ok('the rows past the new end are still there', afterShort.some(l => l.date > daysAhead(5)));
 
+/* ---- the same arrangement is one schedule: the period is what changes ---- */
+const rowsBefore = ctx.scheduleList(admin).schedules.length;
+const lessonsBefore = ctx.lessonList(admin).lessons.length;
+const again = ctx.scheduleSave(Object.assign({}, admin, {
+  student: 'Haroun Alqirsh', teacher: 'Menna Nour', days: '0,1,2,3,4,5,6',
+  time: '16:15', length: 50, start_date: daysAhead(2), end_date: daysAhead(5)
+}));
+ok('the same details do not add a second schedule',
+   again.ok === true && again.merged === true && ctx.scheduleList(admin).schedules.length === rowsBefore,
+   JSON.stringify({ merged: again.merged, rows: ctx.scheduleList(admin).schedules.length }));
+ok('it makes only the dates inside that request that had no row',
+   again.created === 3 && ctx.lessonList(admin).lessons.length === lessonsBefore + 3,
+   'created ' + again.created);
+ok('no date that already had a row is made twice',
+   (function () {
+     const all = ctx.lessonList(admin).lessons.filter(l => l.schedule_id === again.schedule_id);
+     const seen = {};
+     let dup = 0;
+     all.forEach(l => { const k = l.date + '|' + l.time; if (seen[k]) dup++; seen[k] = 1; });
+     return dup === 0;
+   })());
+const same = ctx.scheduleList(admin).schedules.filter(x => x.schedule_id === again.schedule_id)[0];
+ok('the period it already had is kept', same.start_date === daysAgo(14), JSON.stringify([same.start_date, same.end_date]));
+
+const extend3 = ctx.scheduleSave(Object.assign({}, admin, {
+  student: 'Haroun Alqirsh', teacher: 'Menna Nour', days: '0,1,2,3,4,5,6',
+  time: '16:15', length: 50, start_date: daysAhead(-30), end_date: daysAhead(90)
+}));
+const same2 = ctx.scheduleList(admin).schedules.filter(x => x.schedule_id === extend3.schedule_id)[0];
+ok('an extension moves the end of the schedule it already has',
+   extend3.merged === true && same2.end_date === daysAhead(90), JSON.stringify(same2));
+ok('an extension makes the dates past the old end', extend3.created > 0, 'created ' + extend3.created);
+ok('an earlier start moves the start back without a second row',
+   (function () {
+     const back = ctx.scheduleSave(Object.assign({}, admin, {
+       student: 'Haroun Alqirsh', teacher: 'Menna Nour', days: '0,1,2,3,4,5,6',
+       time: '16:15', length: 50, start_date: daysAhead(-45), end_date: daysAhead(90)
+     }));
+     const r = ctx.scheduleList(admin).schedules.filter(x => x.schedule_id === back.schedule_id)[0];
+     return back.merged === true && r.start_date === daysAhead(-45) && ctx.scheduleList(admin).schedules.length === rowsBefore;
+   })());
+
+/* a hole she made elsewhere inside the union, and outside the request, is not filled */
+const ext4 = ctx.scheduleSave(Object.assign({}, admin, {
+  student: 'Haroun Alqirsh', teacher: 'Menna Nour', days: '0,1,2,3,4,5,6',
+  time: '16:15', length: 50, start_date: daysAhead(-45), end_date: daysAhead(120)
+}));
+const hole = ctx.lessonList(admin).lessons
+  .filter(l => l.schedule_id === SID && l.date > daysAhead(60))
+  .map(l => l.date).sort()[0];
+ctx.scheduleDeleteLessons(Object.assign({}, admin, { schedule_id: SID, from: hole, to: hole, confirm: true }));
+const inner = ctx.scheduleSave(Object.assign({}, admin, {
+  student: 'Haroun Alqirsh', teacher: 'Menna Nour', days: '0,1,2,3,4,5,6',
+  time: '16:15', length: 50, start_date: daysAhead(2), end_date: daysAhead(5)
+}));
+ok('a save over a smaller range leaves a hole it does not cover alone',
+   inner.merged === true && ctx.lessonList(admin).lessons.filter(l => l.schedule_id === SID && l.date === hole).length === 0,
+   'hole ' + hole);
+
 /* ---- an older trigger for the nightly refill is taken away ---- */
 ok('the nightly refill is gone from the action', typeof ctx.nightlyLessons === 'function'
    && String(ctx.nightlyLessons).indexOf('makeLessonsFor_') < 0 && String(ctx.nightlyLessons).indexOf('generate') < 0,

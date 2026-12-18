@@ -1215,7 +1215,12 @@
                     schedules = j.schedules || [];
                     clearForm();
                     render();
-                    setMsg(L('Saved.', 'تم الحفظ.'), true);
+                    /* the same details as a schedule she already has: its period was extended,
+                       and she is told so, so a schedule that does not appear is no puzzle */
+                    setMsg(j.merged
+                        ? L('These are the details of a schedule she already has, so its period was extended instead of adding a second one.',
+                            'هذه نفس بيانات جدول موجود، فتم تمديد فترته ولم يُضف جدول ثانٍ.')
+                        : L('Saved.', 'تم الحفظ.'), true);
                     loadLessons(true);
                 })
                 .catch(function (e) { setMsg(errText(e && e.message), false); })

@@ -52,6 +52,7 @@ const server = http.createServer((req, res) => {
       if (action === 'teacherPeople') return send({ ok: true, version: 40, people: [{ name: 'Menna Nour' }, { name: 'Aziza Elnelly' }] });
       if (action === 'list') return send({ ok: true, version: 40, names: ['Haroun Alqirsh', 'Malak Ibrahim'] });
       if (action === 'lessonList') return send({ ok: true, version: 40, lessons: lessons });
+      if (action === 'scheduleSave') return send({ ok: true, version: 40, updated: true, merged: true, created: 1, schedules: SCHEDULES });
       if (action === 'scheduleDeleteLessons') {
         /* the bridge's own rule, so the page is tested against the real answer */
         if (currentRole === 'support' && body.from < todayKey()) return send({ ok: false, error: 'past-range', version: 40 });
@@ -83,6 +84,7 @@ const server = http.createServer((req, res) => {
     /* hold=1 keeps the armed button on screen so the shot can show it: the six second
        revert is the only timer the page sets at that delay */
     const hold = u.searchParams.get('hold') === '1';
+    const merge = u.searchParams.get('merge') === '1';
     const sess = JSON.stringify({ role: who, name: who === 'admin' ? 'Mimona Elsagher' : 'Rabab', pass: 'p', token: 'tok', tokenExp: Date.now() + 3600000, exp: Date.now() + 3600000 });
     body = body.replace('</head>', `<style>#probe{display:none!important}</style>
 <script>
@@ -106,8 +108,31 @@ window.confirm = function () { window.__confirmed = (window.__confirmed || 0) + 
   function flat(el) { return el ? el.textContent.replace(/\\s+/g, ' ').trim() : ''; }
   setTimeout(async function () {
     var HOLD = ${JSON.stringify(hold)};
+    var MERGE = ${JSON.stringify(merge)};
     var out = { lang: document.documentElement.getAttribute('lang'), errs: (window.__errs || []).slice(0, 3) };
     try {
+      if (MERGE) {
+        document.getElementById('opt-schedule').click();
+        await wait(400);
+        document.getElementById('f-student').value = 'Haroun Alqirsh';
+        document.getElementById('f-teacher').value = 'Menna Nour';
+        document.querySelector('#f-days .day').click();
+        document.getElementById('f-time').value = '19:00';
+        document.getElementById('f-length').value = '45';
+        document.getElementById('f-start').value = '2026-12-18';
+        document.getElementById('f-end').value = '2026-12-31';
+        document.getElementById('f-save').click();
+        await until(function () { return (document.getElementById('msg').textContent || '').length > 4; });
+        out.mergeMsg = flat(document.getElementById('msg'));
+        out.mergeMsgOk = document.getElementById('msg').className.indexOf('ok') > -1;
+        out.scrollWidth = document.documentElement.scrollWidth;
+        out.clientWidth = document.documentElement.clientWidth;
+        var d2 = document.createElement('div');
+        d2.id = 'probe';
+        d2.textContent = JSON.stringify(out);
+        document.body.appendChild(d2);
+        return;
+      }
       document.getElementById('opt-list').click();
       await wait(300);
       set('q-from', '2026-12-01'); set('q-to', '2026-12-31');
@@ -272,6 +297,11 @@ function ok(label, cond, extra) {
   console.log('arm-ar: ' + JSON.stringify(armAr));
   console.log('arm-en: ' + JSON.stringify(armEn));
 
+  posted = []; lessons = LESSONS.slice(); currentRole = 'admin';
+  const mergeAr = await render('/schedules.html?lang=ar&who=admin&merge=1', '/downloads/wasl-merge-ar.png');
+  const mergeEn = await render('/schedules.html?lang=en&who=admin&merge=1', '/downloads/wasl-merge-en.png');
+  console.log('merge-ar: ' + JSON.stringify(mergeAr));
+
   posted = []; lessons = LESSONS.slice(); currentRole = 'support';
   const enSupport = await render('/schedules.html?lang=en&who=support', '/downloads/wasl-del-support-en.png');
   console.log('support-en: ' + JSON.stringify(enSupport));
@@ -369,6 +399,13 @@ function ok(label, cond, extra) {
      armEn && armEn.armedText === 'Delete 3 lessons? tap again'
      && armEn.count === '3 lessons will be removed. One of them is already marked.',
      JSON.stringify([armEn && armEn.armedText, armEn && armEn.count]));
+
+  ok('a same-details save says the period was extended, in Arabic',
+     mergeAr && mergeAr.mergeMsg === 'هذه نفس بيانات جدول موجود، فتم تمديد فترته ولم يُضف جدول ثانٍ.' && mergeAr.mergeMsgOk === true,
+     JSON.stringify(mergeAr && mergeAr.mergeMsg));
+  ok('a same-details save says the period was extended, in English',
+     mergeEn && mergeEn.mergeMsg === 'These are the details of a schedule she already has, so its period was extended instead of adding a second one.',
+     JSON.stringify(mergeEn && mergeEn.mergeMsg));
 
   /* ---- phone width, no errors ---- */
   ok('nothing runs past the edge at phone width',

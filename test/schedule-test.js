@@ -129,8 +129,12 @@ const base = { student: 'Haroun Alqirsh', teacher: 'Menna Nour', days: '0,2', ti
   const one = ctx.scheduleList(admin).schedules[0];
   ok('it is stored with every field', one.student === base.student && one.teacher === base.teacher && one.days === '0,2' && one.time === '17:30' && one.length === 45 && one.start_date === '2026-12-20' && one.period === 'weekly' && one.state === 'active', JSON.stringify(one));
 
-  ok('the same schedule twice is refused',
-    err(() => ctx.scheduleSave(Object.assign({ __role: 'admin' }, base))) === 'duplicate-schedule');
+  /* the same arrangement is one schedule: saving it again extends its period, never adds a row */
+  ok('the same schedule twice updates it instead of adding a second one',
+    (function () {
+      const again = ctx.scheduleSave(Object.assign({ __role: 'admin' }, base));
+      return again.ok === true && again.merged === true && ctx.scheduleList(admin).schedules.length === 1;
+    })());
   ok('a different time is a different schedule',
     ctx.scheduleSave(Object.assign({ __role: 'admin' }, base, { time: '18:30' })).ok === true);
 
@@ -139,7 +143,12 @@ const base = { student: 'Haroun Alqirsh', teacher: 'Menna Nour', days: '0,2', ti
   ok('a silly length is refused', err(() => ctx.scheduleSave(Object.assign({ __role: 'admin' }, base, { length: 5, days: '1' }))) === 'bad length');
   ok('a bad start date is refused', err(() => ctx.scheduleSave(Object.assign({ __role: 'admin' }, base, { start_date: '20-12-2026', days: '1' }))) === 'missing start date');
   /* a schedule is weekly, full stop: there is no interval field to send, and one cannot make a second schedule */
-  ok('a repeat interval changes nothing', err(() => ctx.scheduleSave(Object.assign({ __role: 'admin' }, base, { period: 'daily' }))) === 'duplicate-schedule');
+  ok('a repeat interval changes nothing', (function () {
+    const before = ctx.scheduleList(admin).schedules.length;
+    const again = ctx.scheduleSave(Object.assign({ __role: 'admin' }, base, { period: 'daily' }));
+    const mine = ctx.scheduleList(admin).schedules.filter(x => x.time === '17:30' && x.days === '0,2');
+    return again.ok === true && again.merged === true && ctx.scheduleList(admin).schedules.length === before && mine.length === 1;
+  })());
 
   /* editing */
   const edit = ctx.scheduleSave(Object.assign({ __role: 'support' }, base, { schedule_id: made.schedule_id, time: '16:00', length: 60 }));

@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 43;
+var VERSION = 44;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -827,15 +827,6 @@ function scheduleSave(body) {
   try {
     var sh = scheduleTab();
     var rows = readSchedules();
-    /* the same student, teacher, day set and time is one schedule, not two */
-    for (var i = 0; i < rows.length; i++) {
-      var r = rows[i];
-      if (id && r.schedule_id === id) continue;
-      if (normText(r.student) === normText(student) && normText(r.teacher) === normText(teacher)
-          && r.days === days && r.time === time && r.start_date === start && r.state === 'active') {
-        throw new Error('duplicate-schedule');
-      }
-    }
     var who = cleanName(body.__staff) || cleanName(body.actor);
     if (id) {
       var target = null;
@@ -868,6 +859,30 @@ function scheduleSave(body) {
       }
       return { ok: true, version: VERSION, updated: true, schedule_id: id,
                replaced: touched, created: made, schedules: readSchedules() };
+    }
+    /* the same arrangement is one schedule, never two: same student, teacher, weekdays, time
+       and length. What changes is the period, which becomes the union of the two ranges. */
+    var same = null;
+    for (var m = 0; m < rows.length; m++) {
+      var rr = rows[m];
+      if (normText(rr.student) === normText(student) && normText(rr.teacher) === normText(teacher)
+          && rr.days === days && rr.time === time && Number(rr.length) === Number(length)) { same = rr; break; }
+    }
+    if (same) {
+      var unionStart = (same.start_date && same.start_date < start) ? same.start_date : start;
+      var unionEnd = (same.end_date && same.end_date > end) ? same.end_date : end;
+      sh.getRange(same.row, 7).setValue(unionStart);
+      sh.getRange(same.row, 12).setValue(nowStamp());
+      sh.getRange(same.row, SCHEDULE_COLS - 1).setValue(unionEnd);
+      if (same.state !== 'active') sh.getRange(same.row, 9).setValue('active');
+      /* only the dates this request covers are made: a hole she left elsewhere inside the
+         union is not filled by an extension */
+      var merged = makeLessonsBetween_({
+        schedule_id: same.schedule_id, student: student, teacher: teacher, days: days, time: time,
+        length: length, start_date: unionStart, end_date: unionEnd, tz: same.tz
+      }, start, end);
+      return { ok: true, version: VERSION, updated: true, merged: true, schedule_id: same.schedule_id,
+               created: merged, schedules: readSchedules() };
     }
     var newId = scheduleId();
     var zoneNew = String(body.tz || '').trim() || Session.getScriptTimeZone();
@@ -1161,14 +1176,23 @@ function dayAfter_(key) {
 
 /* every date this schedule covers from a date on that has no lesson row yet */
 function makeLessonsFor_(sch, fromKey) {
+  var endDay = parseDay(sch.end_date);
+  if (!endDay) return 0;
+  return makeLessonsBetween_(sch, fromKey, sch.end_date);
+}
+
+/* every date this schedule covers between two dates that has no lesson row yet */
+function makeLessonsBetween_(sch, fromKey, toKey) {
   var today = todayKey();
   var from = String(fromKey || '').trim() || today;
   if (from < today) from = today;
   if (sch.start_date && from < sch.start_date) from = sch.start_date;
-  var endDay = parseDay(sch.end_date);
+  var to = String(toKey || '').trim() || String(sch.end_date || '').trim();
+  if (sch.end_date && to > sch.end_date) to = sch.end_date;
   var fromDay = parseDay(from);
-  if (!endDay || !fromDay || endDay < fromDay) return 0;
-  var dates = lessonsWanted(sch, fromDay, endDay);
+  var toDay = parseDay(to);
+  if (!fromDay || !toDay || toDay < fromDay) return 0;
+  var dates = lessonsWanted(sch, fromDay, toDay);
   if (!dates.length) return 0;
   var have = readLessons();
   var existing = {};
