@@ -482,7 +482,7 @@
             }
             document.getElementById('role-note').textContent = cur
                 ? L('Signed in as: ', 'الدخول باسم: ') + (cur.name ? cur.name + ' (' + roleLabel(cur.role) + ')' : roleLabel(cur.role))
-                : L('Choose a role first to open the reports', 'اختر الدور أولًا لفتح التقارير');
+                : L('Choose a role to open the system', 'اختر الدور لفتح السيستم');
         }
         function checkRole(role, pass) {
             var url = (window.WASL_CONFIG || {}).SCRIPT_URL;
