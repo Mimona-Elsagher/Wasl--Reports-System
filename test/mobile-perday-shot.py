@@ -7,7 +7,7 @@ import json, os, threading, http.server, socketserver, functools, sys
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PORT = 8291
+PORT = 8399
 
 PROBE = """
 <script>
@@ -39,6 +39,11 @@ PROBE = """
               try { if (t.showPicker) t.showPicker(); window.__picker = 'asked'; } catch (e) { window.__picker = String(e); }
             }
           }
+          /* the longest word in the minutes list, chosen, so the shot shows it in full */
+          [].forEach.call(document.querySelectorAll('#f-daytimes [data-dlen]'), function (sel) {
+            var long = [].filter.call(sel.options, function (o) { return o.value === '75'; })[0];
+            if (long) sel.value = '75';
+          });
           document.body.setAttribute('data-ready', '1');
         }, 200);
       }, 150);
@@ -143,6 +148,7 @@ def main():
         ('android', ANDROID, 'en', 390, False),
         ('iphone', IPHONE, 'ar', 375, True),
         ('android', ANDROID, 'en', 375, False),
+        ('iphone', IPHONE, 'en', 375, False),
     ]
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
@@ -162,6 +168,20 @@ def main():
                 'ready': page.get_attribute('body', 'data-ready'),
                 'picker': page.evaluate('window.__picker || null'),
                 'kinds': page.evaluate("""() => [...document.querySelectorAll('#f-daytimes [data-dtime]')].map(el => el.type)"""),
+                'clip': page.evaluate("""() => {
+                    const out = [];
+                    const c = document.createElement('canvas').getContext('2d');
+                    for (const sel of document.querySelectorAll('#f-daytimes [data-dlen]')) {
+                      const cs = getComputedStyle(sel);
+                      c.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+                      const opt = sel.options[sel.selectedIndex];
+                      const text = opt ? opt.textContent : '';
+                      const need = c.measureText(text).width;
+                      const inner = sel.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+                      out.push({text: text, need: Math.round(need), inner: Math.round(inner)});
+                    }
+                    return out;
+                }"""),
                 'boxes': page.evaluate("""() => [...document.querySelectorAll('#f-daytimes [data-dtime]')].map(el => { const r = el.getBoundingClientRect(); return {w: Math.round(r.width), h: Math.round(r.height), value: el.value}; })"""),
             }
             ctx.close()
