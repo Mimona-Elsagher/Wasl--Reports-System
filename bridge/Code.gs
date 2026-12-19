@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 62;
+var VERSION = 63;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -2219,7 +2219,9 @@ function earnings(body) {
     return { ok: true, version: VERSION, from: from, to: to, teachers: [mine],
              total: { paid: mine.paid, paid_minutes: mine.paid_minutes, amount: mine.amount } };
   }
-  if (role !== 'admin') throw new Error('not-admin');   /* money is administration's only */
+  /* the pay belongs to administration and to support; a teacher was answered above with his
+     own row and his own total, and can never reach anyone else's through this call */
+  if (role !== 'admin' && role !== 'support') throw new Error('not-admin');
   if (want) lessons = lessons.filter(function (x) { return normText(x.teacher) === normText(want); });
   var names = [];
   var seen = {};
