@@ -7,7 +7,7 @@ import json, os, threading, http.server, socketserver, functools, sys
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PORT = 8257
+PORT = 8291
 
 PROBE = """
 <script>
