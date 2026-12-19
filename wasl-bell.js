@@ -1,8 +1,16 @@
-/* Wasl bell: what was added to the reports lately, newest first.
+/* Wasl bell: the day that has just ended, and the lessons of it whose reports are not in yet.
    Shown on the hub for Administration and Technical Support only.
-   The time comes from the sheet's "وقت الإضافة" column, written by the bridge
-   when a report is saved. Rows saved before that column existed have no time,
-   and are shown as unknown rather than guessed. */
+
+   It is computed, never stored: the list is worked out from the lessons themselves each time
+   the page opens, so it takes no room in the sheet and nothing is written for it. It names the
+   student and the teacher of each lesson, it is read and not tapped, and when every report of
+   that day is in there is nothing at all: no card, no heading, and no bell to open.
+
+   A lesson is on the list on exactly the rule the lesson card's "report missing" badge uses:
+   the lesson is done and no report has been saved for it. The two can never disagree.
+
+   What a teacher adds to the reports is no longer announced to administration or support:
+   that notification is gone for both roles. */
 (function () {
     var CFG = window.WASL_CONFIG || {};
     var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
@@ -12,30 +20,19 @@
     var row = document.querySelector('.top-row');
     if (!row) return;
 
-    /* when this role last opened the bell; the red count is what came after it */
-    var SEEN_KEY = 'wasl_bell_seen_' + String(role.role);
-    var LIST_LIMIT = 50;
-
-    function seenStamp() {
-        try { return localStorage.getItem(SEEN_KEY) || ''; } catch (e) { return ''; }
-    }
-    function markSeen(stamp) {
-        if (!stamp) return;
-        try { localStorage.setItem(SEEN_KEY, stamp); } catch (e) {}
-    }
-
     function isAr() {
         return (window.WASL_LANG ? WASL_LANG.get() : 'en') === 'ar';
     }
     function L(en, ar) { return isAr() ? ar : en; }
 
-    /* ---------- the button ---------- */
+    /* ---------- the button: only there when there is something to tell ---------- */
     var btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'bell-pill';
     btn.id = 'hub-bell';
-    btn.innerHTML = '<span class="bell-ico">🔔</span><span class="bell-count" id="bell-count" hidden></span>';
+    btn.innerHTML = '<span class="bell-ico">🔔</span>';
     btn.setAttribute('aria-label', L('Notifications', 'التنبيهات'));
+    btn.hidden = true;
     row.insertBefore(btn, row.firstChild);
 
     /* ---------- the panel ---------- */
@@ -48,12 +45,10 @@
         '  <div class="bell-head"><h3 id="bell-title"></h3>' +
         '    <button type="button" class="bell-close" id="bell-close" aria-label="close">✕</button></div>' +
         '  <div class="bell-list" id="bell-list"></div>' +
-        '  <div class="bell-foot" id="bell-foot" hidden></div>' +
         '</div>';
     document.body.appendChild(wrap);
 
     var listEl = wrap.querySelector('#bell-list');
-    var footEl = wrap.querySelector('#bell-foot');
     var titleEl = wrap.querySelector('#bell-title');
 
     function paintLabels() {
@@ -65,13 +60,6 @@
     /* ---------- time helpers ---------- */
     function pad(n) { return ('0' + n).slice(-2); }
     function dayKey(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
-
-    /* the sheet writes "yyyy-MM-dd HH:mm:ss" in the sheet's own timezone */
-    function parseStamp(s) {
-        var m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
-        if (!m) return null;
-        return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
-    }
     function clock(d) {
         try {
             return new Intl.DateTimeFormat(isAr() ? 'ar-EG' : 'en-GB', {
@@ -88,19 +76,23 @@
             }).format(d);
         } catch (e) { return dayKey(d); }
     }
-    function whenText(stamp) {
-        var d = parseStamp(stamp);
-        if (!d) return '';
-        var now = new Date();
-        var today = dayKey(now);
-        var yesterday = dayKey(new Date(now.getTime() - 86400000));
-        var k = dayKey(d);
-        if (k === today) return L('added today at ', 'أُضيف اليوم ') + clock(d);
-        if (k === yesterday) return L('added yesterday at ', 'أُضيف أمس ') + clock(d);
-        return L('added ', 'أُضيف ') + shortDate(d) + L(' at ', ' الساعة ') + clock(d);
+    function lessonClock(day, hhmm) {
+        var m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})/);
+        var p = String(day || '').split('-');
+        if (!m || p.length !== 3) return '';
+        try { return clock(new Date(+p[0], +p[1] - 1, +p[2], +m[1], +m[2])); } catch (e) { return hhmm; }
     }
 
-    /* ---------- data ---------- */
+    /* the day this is about: the day that ended at the last midnight. It stays all day and the
+       next midnight replaces it with the day that has just ended. ?notif=YYYY-MM-DD names a day
+       instead, for a look at an older one and for the tests. */
+    function dayToReport() {
+        var named = String(location.search || '').match(/[?&]notif=(\d{4}-\d{2}-\d{2})/);
+        if (named) return named[1];
+        var now = new Date();
+        return dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+    }
+
     function post(body) {
         return fetch(CFG.SCRIPT_URL, {
             method: 'POST',
@@ -109,149 +101,70 @@
         }).then(function (r) { return r.json(); });
     }
 
-    /* how many were added after the last time this role opened the bell */
-    var countEl = document.getElementById('bell-count');
-    function newestStamp(items) {
-        var best = '';
-        items.forEach(function (i) {
-            if (i.addedAt && i.addedAt > best) best = i.addedAt;
-        });
-        return best;
-    }
-    function paintCount(items) {
-        var seen = seenStamp();
-        var n = 0;
-        items.forEach(function (i) {
-            if (!i.addedAt) return;
-            if (!seen || i.addedAt > seen) n++;
-        });
-        if (!n) { countEl.hidden = true; countEl.textContent = ''; return; }
-        countEl.hidden = false;
-        countEl.textContent = n > 50 ? '50+' : String(n);
-    }
-    function refreshCount() {
-        load().then(function (data) { paintCount(data.items || []); }).catch(function () {});
-    }
-    function getJSON(q) {
-        var url = CFG.SCRIPT_URL + (CFG.SCRIPT_URL.indexOf('?') > -1 ? '&' : '?') + q + '&t=' + Date.now();
-        return fetch(url, { cache: 'no-store' }).then(function (r) { return r.json(); });
-    }
-
-    /* the old bridge has no "recent" action: fall back to the rows themselves,
-       newest report first, and say the time is unknown */
-    function fallback() {
-        return Promise.all([
-            getJSON('action=find&kind=daily').catch(function () { return null; }),
-            getJSON('action=find&kind=monthly').catch(function () { return null; })
-        ]).then(function (res) {
-            var items = [];
-            [['daily', res[0]], ['monthly', res[1]]].forEach(function (pair) {
-                var kind = pair[0], data = pair[1];
-                var rows = (data && data.reports) || [];
-                rows.forEach(function (r) {
-                    items.push({
-                        kind: kind, row: r.row, date: r.date,
-                        teacher: r.teacher, student: r.student, addedAt: ''
-                    });
-                });
-            });
-            items.sort(function (a, b) {
-                if (a.date !== b.date) return a.date < b.date ? 1 : -1;
-                return b.row - a.row;
-            });
-            return { items: items.slice(0, LIST_LIMIT), timesKnown: false };
-        });
-    }
-
-    function load() {
-        return post({ action: 'recent', pass: String(role.pass || ''), limit: LIST_LIMIT })
+    /* the lessons of that day whose report is not in: done, and no report saved for it */
+    function missingOfDay(day) {
+        if (!day) return Promise.resolve([]);
+        return post({ action: 'lessonList', from: day, to: day, pass: String(role.pass || '') })
             .then(function (r) {
-                if (r && r.ok && r.items) {
-                    return {
-                        items: r.items,
-                        timesKnown: r.items.some(function (i) { return !!i.addedAt; })
-                    };
-                }
-                return fallback();
+                var rows = (r && r.ok && r.lessons) || [];
+                return rows.filter(function (x) { return x.status === 'done' && !x.has_report; });
             })
-            .catch(fallback);
+            .catch(function () { return []; });
     }
 
-    /* ---------- render ---------- */
-    function kindLabel(k) { return k === 'monthly' ? L('Monthly report', 'تقرير شهري') : L('Daily report', 'تقرير يومي'); }
+    function bellStyles() {
+        if (document.getElementById('bell-missing-css')) return;
+        var st = document.createElement('style');
+        st.id = 'bell-missing-css';
+        st.textContent =
+            '.bell-missing{margin:0 0 4px;padding:10px 12px;border:1.5px solid #e6d8b6;border-radius:12px;background:#fdf8ee;}' +
+            '.bell-missing-head{font-size:13px;font-weight:800;color:#8a6d3b;margin-bottom:4px;}' +
+            '.bell-missing-row{padding:6px 0;border-top:1px solid #f1e7d3;}' +
+            '.bell-missing-row:first-of-type{border-top:none;}';
+        document.head.appendChild(st);
+    }
 
-    function render(data) {
-        var items = (data.items || []).filter(function (i) { return i.teacher || i.student || i.date; });
-        listEl.innerHTML = '';
-        if (!items.length) {
-            var e = document.createElement('p');
-            e.className = 'bell-empty';
-            e.textContent = L('Nothing has been added lately.', 'لا يوجد إضافات حديثة.');
-            listEl.appendChild(e);
-            footEl.hidden = true;
-            return;
-        }
-        var unknownSeen = false;
-        items.forEach(function (it) {
-            var when = whenText(it.addedAt);
-            if (!when) unknownSeen = true;
-            var el = document.createElement('button');
-            el.type = 'button';
-            el.className = 'bell-item';
+    function missingBlock(day, rows) {
+        var box = document.createElement('div');
+        box.className = 'bell-missing';
+        var head = document.createElement('div');
+        head.className = 'bell-missing-head';
+        var p = String(day || '').split('-');
+        var label = p.length === 3 ? shortDate(new Date(+p[0], +p[1] - 1, +p[2])) : String(day || '');
+        head.textContent = L('Lessons without a report · ' + label, 'دروس بلا تقرير · ' + label);
+        box.appendChild(head);
+        rows.forEach(function (x) {
+            var line = document.createElement('div');
+            line.className = 'bell-missing-row';
             var who = document.createElement('div');
             who.className = 'bell-who';
-            who.textContent = it.teacher || it.student || '—';
+            who.textContent = x.student || '—';
             var meta = document.createElement('div');
             meta.className = 'bell-meta';
-            var parts = [kindLabel(it.kind)];
-            if (it.date) parts.push(it.date);
-            if (it.student && it.student !== it.teacher) parts.push(it.student);
-            meta.textContent = parts.join(' · ');
-            var time = document.createElement('div');
-            time.className = 'bell-when' + (when ? '' : ' unknown');
-            var line = when || L('time not recorded', 'الوقت غير مسجّل');
-            if (it.by) line += ' · ' + L('by ', 'بواسطة ') + it.by;
-            time.textContent = line;
-            el.appendChild(who);
-            el.appendChild(meta);
-            el.appendChild(time);
-            el.setAttribute('aria-label', (it.teacher || '') + ' ' + (it.date || ''));
-            (function (item) {
-                el.addEventListener('click', function () { openReport(item); });
-            })(it);
-            listEl.appendChild(el);
+            meta.textContent = [x.teacher || '', lessonClock(day, x.time)].filter(function (t) { return !!t; }).join(' · ');
+            line.appendChild(who);
+            line.appendChild(meta);
+            box.appendChild(line);
         });
-        footEl.hidden = !unknownSeen;
-        footEl.textContent = L(
-            'Times show for reports added from now on; older ones were saved before the sheet kept a time.',
-            'يظهر الوقت للتقارير التي تُضاف من الآن؛ أما الأقدم فقد سُجّل قبل أن يحفظ الجدول الوقت.'
-        );
+        return box;
     }
 
-    /* the report opens on its own page, in the same viewer the saved list uses */
-    function openReport(it) {
-        var page = it.kind === 'monthly' ? 'monthly-report.html' : 'daily-report.html';
-        var q = '?open=1'
-            + '&row=' + encodeURIComponent(it.row || '')
-            + '&date=' + encodeURIComponent(it.date || '')
-            + '&teacher=' + encodeURIComponent(it.teacher || '')
-            + '&student=' + encodeURIComponent(it.student || '');
-        location.href = page + q;
+    /* ---------- open, close, and whether there is a bell at all ---------- */
+    function render(day, rows) {
+        listEl.innerHTML = '';
+        if (!rows.length) return;
+        bellStyles();
+        listEl.appendChild(missingBlock(day, rows));
     }
 
     function open() {
         wrap.hidden = false;
         document.body.classList.add('bell-open');
-        listEl.innerHTML = '<p class="bell-empty">' + L('Loading…', 'بيتم التحميل…') + '</p>';
-        footEl.hidden = true;
-        load().then(function (data) {
-            render(data);
-            /* opening clears the count; the entries themselves stay in the list */
-            markSeen(newestStamp(data.items || []));
-            countEl.hidden = true;
-            countEl.textContent = '';
-        }).catch(function () {
-            listEl.innerHTML = '<p class="bell-empty">' + L('Could not load the list.', 'تعذّر تحميل القائمة.') + '</p>';
+        listEl.innerHTML = '<p class="bell-empty">' + L('Loading…', 'جارٍ التحميل…') + '</p>';
+        var day = dayToReport();
+        missingOfDay(day).then(function (rows) {
+            if (!rows.length) { close(); btn.hidden = true; return; }
+            render(day, rows);
         });
     }
     function close() {
@@ -259,14 +172,27 @@
         document.body.classList.remove('bell-open');
     }
 
+    /* on opening the page: the bell is there only when the finished day has a lesson with no report */
+    function check() {
+        var day = dayToReport();
+        return missingOfDay(day).then(function (rows) {
+            btn.hidden = !rows.length;
+            if (!rows.length && !wrap.hidden) close();
+            return rows;
+        });
+    }
+
     btn.addEventListener('click', open);
     wrap.querySelector('#bell-close').addEventListener('click', close);
     wrap.addEventListener('click', function (e) { if (e.target === wrap) close(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !wrap.hidden) close(); });
 
-    if (window.WASL_LANG) {
-        WASL_LANG.onChange(function () { paintLabels(); if (!wrap.hidden) open(); else refreshCount(); });
+    if (window.WASL_LANG && WASL_LANG.onChange) {
+        WASL_LANG.onChange(function () {
+            paintLabels();
+            check().then(function (rows) { if (!wrap.hidden) render(dayToReport(), rows); });
+        });
     }
 
-    refreshCount();
+    check();
 })();

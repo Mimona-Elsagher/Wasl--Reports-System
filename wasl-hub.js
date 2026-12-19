@@ -116,7 +116,7 @@
             var cash = document.createElement('a');
             cash.className = 'menu-btn';
             cash.href = 'money.html';
-            cash.textContent = L('Money', 'الفلوس');
+            cash.textContent = L('Accounting', 'قسم المحاسبة');
             menu.appendChild(cash);
         }
 
