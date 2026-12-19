@@ -7,7 +7,7 @@ import json, os, threading, http.server, socketserver, functools, sys
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PORT = 8211
+PORT = 8249
 
 PROBE = """
 <script>
@@ -24,13 +24,23 @@ PROBE = """
       var len = document.getElementById('f-length');
       if (len) { len.value = '45'; len.dispatchEvent(new Event('change', { bubbles: true })); }
       setTimeout(function () {
-        var sel = document.querySelector('#f-daytimes [data-dtime]');
-        if (sel) { sel.value = '17:00'; sel.dispatchEvent(new Event('change', { bubbles: true })); }
-        setTimeout(function () {
-          var boxes = document.querySelectorAll('#f-daytimes [data-dtime]');
+        /* unless ?empty=1, the first day gets 5:00 pm and the second 6:30 pm */
+        var boxes = document.querySelectorAll('#f-daytimes [data-dtime]');
+        if (location.search.indexOf('empty=1') < 0) {
+          if (boxes[0]) { boxes[0].value = '17:00'; boxes[0].dispatchEvent(new Event('change', { bubbles: true })); }
           if (boxes[1]) { boxes[1].value = '18:30'; boxes[1].dispatchEvent(new Event('change', { bubbles: true })); }
+        }
+        setTimeout(function () {
+          /* ?tap=1 asks the phone's own picker to open, to prove it is there */
+          if (location.search.indexOf('tap=1') > -1) {
+            var t = document.querySelector('#f-daytimes [data-dtime]');
+            if (t) {
+              t.focus();
+              try { if (t.showPicker) t.showPicker(); window.__picker = 'asked'; } catch (e) { window.__picker = String(e); }
+            }
+          }
           document.body.setAttribute('data-ready', '1');
-        }, 150);
+        }, 200);
       }, 150);
       return;
     }
@@ -122,24 +132,39 @@ def main():
     srv.allow_reuse_address = True
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     report = {}
+    IPHONE = ('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 '
+              '(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1')
+    ANDROID = ('Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) '
+               'Chrome/121.0.0.0 Mobile Safari/537.36')
+    combos = [
+        ('iphone', IPHONE, 'ar', 390, True),
+        ('iphone', IPHONE, 'en', 390, False),
+        ('android', ANDROID, 'ar', 390, True),
+        ('android', ANDROID, 'en', 390, False),
+        ('iphone', IPHONE, 'ar', 375, True),
+        ('android', ANDROID, 'en', 375, False),
+    ]
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
-        for width, height, label in [(390, 844, 'iphone-12'), (375, 812, 'iphone-se')]:
-            for lang in ['ar', 'en']:
-                srv.lang = lang
-                ctx = browser.new_context(viewport={'width': width, 'height': height},
-                                          device_scale_factor=3, is_mobile=True, has_touch=True,
-                                          user_agent='Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) '
-                                                     'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1')
-                page = ctx.new_page()
-                page.goto('http://127.0.0.1:%d/schedules.html' % PORT, wait_until='load')
-                page.wait_for_selector('body[data-ready="1"]', timeout=15000)
-                page.wait_for_timeout(400)
-                out = '/downloads/mobile-perday-%s-%d.png' % (lang, width)
-                page.screenshot(path=out, full_page=True)
-                report['%s-%d' % (lang, width)] = {'shot': out, 'rows': boxes(page),
-                                                   'ready': page.get_attribute('body', 'data-ready'), 'dates': dates(page)}
-                ctx.close()
+        for family, ua, lang, width, empty in combos:
+            srv.lang = lang
+            ctx = browser.new_context(viewport={'width': width, 'height': 844},
+                                      device_scale_factor=3, is_mobile=True, has_touch=True, user_agent=ua)
+            page = ctx.new_page()
+            q = '?empty=1&tap=1' if empty else ''
+            page.goto('http://127.0.0.1:%d/schedules.html%s' % (PORT, q), wait_until='load')
+            page.wait_for_selector('body[data-ready="1"]', timeout=15000)
+            page.wait_for_timeout(400)
+            out = '/downloads/mobile-%s-%s-%d%s.png' % (family, lang, width, '-empty' if empty else '')
+            page.screenshot(path=out, full_page=True)
+            report['%s-%s-%d%s' % (family, lang, width, '-empty' if empty else '')] = {
+                'shot': out,
+                'ready': page.get_attribute('body', 'data-ready'),
+                'picker': page.evaluate('window.__picker || null'),
+                'kinds': page.evaluate("""() => [...document.querySelectorAll('#f-daytimes [data-dtime]')].map(el => el.type)"""),
+                'boxes': page.evaluate("""() => [...document.querySelectorAll('#f-daytimes [data-dtime]')].map(el => { const r = el.getBoundingClientRect(); return {w: Math.round(r.width), h: Math.round(r.height), value: el.value}; })"""),
+            }
+            ctx.close()
         browser.close()
     srv.shutdown()
     print(json.dumps(report, ensure_ascii=False, indent=1))

@@ -74,10 +74,16 @@
         .when-mode .mode { flex: 1 1 0; font-family: inherit; font-size: 12.5px; font-weight: 800; padding: 9px 6px;
             color: var(--dark-gold); background: #fff; border: 1.5px solid #e6d8b6; border-radius: 10px; }
         .when-mode .mode.on { background: #f1e2c2; border-color: #cbb072; color: #6b5220; }
-        .day-times { display: grid; grid-template-columns: minmax(0, 1fr) 102px 102px; gap: 6px 8px;
+        .day-times { display: grid; grid-template-columns: minmax(0, 1fr) minmax(104px, 1fr) 84px; gap: 6px 8px;
             align-items: center; margin: 0 0 10px; }
         .day-times:empty { display: none; }
         .day-times .dhead, .dtime { display: contents; }
+        .day-times .lensel { width: 100%; height: 40px; }
+        /* the phone's own time field keeps its place whether or not it holds a time */
+        input[type="time"].timesel {
+            display: block; width: 100%; min-width: 104px; height: 40px; min-height: 40px;
+            box-sizing: border-box; padding: 6px 8px; text-align: center;
+        }
         .day-times .dname { font-size: 13px; font-weight: 800; color: var(--brown); min-width: 0; }
         .day-times .dlab { font-size: 10.5px; font-weight: 800; color: #8a7a5c; text-align: center; }
         .day-times .timesel, .day-times .lensel { width: 102px; height: 40px; }
@@ -272,7 +278,7 @@
             <div class="row">
                 <div id="f-time-wrap">
                     <label class="fld" id="lbl-time"></label>
-                    <select id="f-time" class="timesel"></select>
+                    <input type="time" id="f-time" class="timesel" step="300">
                 </div>
                 <div>
                     <label class="fld" id="lbl-length"></label>
@@ -323,7 +329,7 @@
                 </div>
                 <div>
                     <label class="fld" id="lbl-one-time"></label>
-                    <select id="o-time" class="timesel"></select>
+                    <input type="time" id="o-time" class="timesel" step="300">
                 </div>
             </div>
             <div class="row">
@@ -511,19 +517,17 @@
         function teacherSelectHTML(id, current, attr) {
             return '<select class="teachersel" id="' + id + '"' + (attr || '') + '>' + teacherOptionsHTML(current) + '</select>';
         }
+        /* The time is the phone's own time field, the one she has always set her schedules
+           with. An empty one collapses to nothing on an iPhone, so it is given a size of its
+           own here and always keeps its place in the row, empty or filled. */
         function timeSelectHTML(id, value, attr) {
-            return '<select class="timesel" id="' + id + '"' + (attr || '') + '>' + timeOptionsHTML(value) + '</select>';
+            return '<input type="time" class="timesel" id="' + id + '" step="300" value="'
+                + esc(value == null ? '' : value) + '"' + (attr || '') + '>';
         }
         /* the two times that are always on the page keep their own list, refilled when the
            page's language changes so the labels follow it */
         function paintTimeSelects() {
-            [['f-time', document.getElementById('f-time')], ['o-time', document.getElementById('o-time')]].forEach(function (pair) {
-                var el = pair[1];
-                if (!el) return;
-                var v = el.value || '';
-                el.innerHTML = timeOptionsHTML(v);
-                el.value = v;
-            });
+            /* the phone's own time field carries its value itself: nothing to refill */
         }
         var dayMode = 'same';
         var dayTimes = {};
@@ -731,12 +735,14 @@
             if (!box) return;
             if (dayMode !== 'each') { box.innerHTML = ''; return; }
             var list = DAYS.filter(function (d) { return picked[d.n]; });
+            /* no day chosen, no block at all: a header over nothing reads as a broken box */
+            if (!list.length) { box.innerHTML = ''; return; }
             var one = document.getElementById('f-time').value || '';
             var oneLen = document.getElementById('f-length').value || '';
             /* the two labels are written once, as a header over the rows, and every day's
                two boxes line up under them */
             box.innerHTML = '<div class="dhead"><span></span>'
-                + '<span class="dlab">' + esc(L('Time', 'الوقت')) + '</span>'
+                + '<span class="dlab dlab-time">' + esc(L('Time', 'الوقت')) + '</span>'
                 + '<span class="dlab">' + esc(L('Minutes', 'الدقائق')) + '</span></div>'
                 + list.map(function (d) {
                     return '<div class="dtime">'

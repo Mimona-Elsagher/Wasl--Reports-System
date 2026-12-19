@@ -65,6 +65,9 @@
     var type = el.getAttribute('type');
     if (type !== 'time' && type !== 'date') return;
     if (!isArabic()) return;
+    /* a day's own row keeps the phone's time field as it is: the row has one line and the
+       phone writes that field in the phone's language already */
+    if (el.closest && el.closest('.day-times')) return;
     var text = written(el, el.value);
     var span = faceOf(el);
     if (span.textContent !== text) span.textContent = text;

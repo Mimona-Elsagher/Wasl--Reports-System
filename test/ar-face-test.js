@@ -24,6 +24,17 @@ const PROBE = `
     var days = document.querySelectorAll('#f-days .day');
     if (mode && days.length === 7) {
       mode.click();
+      if (location.search.indexOf('nodays=1') > -1) {
+        setTimeout(function () {
+          var box = document.getElementById('f-daytimes');
+          var out = document.createElement('div');
+          out.id = 'arface';
+          out.textContent = JSON.stringify({ faces: 0, timeFaces: 0, times: [],
+            empty: box ? box.children.length : -1, text: box ? box.textContent.trim() : '' });
+          document.body.appendChild(out);
+        }, 400);
+        return;
+      }
       days[1].click(); days[3].click();
       var len = document.getElementById('f-length');
       if (len) { len.value = '45'; len.dispatchEvent(new Event('change', { bubbles: true })); }
@@ -36,9 +47,7 @@ const PROBE = `
           var out = document.createElement('div');
           out.id = 'arface';
           var times = [].map.call(document.querySelectorAll('#f-daytimes [data-dtime]'), function (el) {
-            /* a time is a list the page draws itself, so its own words are the Arabic ones */
-            var opt = el.options && el.options[el.selectedIndex];
-            return opt ? opt.textContent : '';
+            return el.value || '';
           });
           var startEl = document.getElementById('f-start');
           var sw = startEl && startEl.parentNode && String(startEl.parentNode.className).indexOf('ar-face-wrap') > -1 ? startEl.parentNode : null;
@@ -123,20 +132,23 @@ function readOut(dom) {
   LANG = 'ar';
   const ar = readOut(await dump('http://127.0.0.1:' + PORT + '/schedules.html', 390));
   console.log('ar: ' + JSON.stringify(ar));
-  ok('the Arabic page writes the times of the days in Arabic',
-    !!ar && ar.times.length === 2 && ar.times.every(t => t === '٥:٠٠ م'), JSON.stringify(ar && ar.times));
-  ok('no second, separate line is added under a time, because the time already reads in Arabic',
-    !!ar && ar.timeFaces === 0, String(ar && ar.timeFaces));
+  ok('a day keeps the phone\'s own time field, and no line is added under it',
+    !!ar && ar.timeFaces === 0 && ar.times.length === 2, JSON.stringify([ar && ar.timeFaces, ar && ar.times]));
   ok('the Arabic page writes the date in Arabic',
     !!ar && ar.start === '٢١/١٢/٢٠٢٦', JSON.stringify(ar && ar.start));
   ok('every time and date field on the page carries its written value',
     !!ar && ar.faces >= 4, String(ar && ar.faces));
 
+  const none = readOut(await dump('http://127.0.0.1:' + PORT + '/schedules.html?nodays=1', 390));
+  console.log('no days: ' + JSON.stringify(none));
+  ok('with no day chosen the time and minutes block does not exist at all',
+    !!none && none.empty === 0 && none.text === '', JSON.stringify([none && none.empty, none && none.text]));
+
   LANG = 'en';
   const en = readOut(await dump('http://127.0.0.1:' + PORT + '/schedules.html', 390));
   console.log('en: ' + JSON.stringify(en));
-  ok('the English page is left as it was, with nothing added under its fields, and its times in English',
-    !!en && en.faces === 0 && en.times.every(t => t === '5:00 pm'), JSON.stringify([en && en.faces, en && en.times]));
+  ok('the English page is left as it was, with nothing added under its fields',
+    !!en && en.faces === 0, JSON.stringify([en && en.faces, en && en.times]));
 
   server.close();
   console.log(fails ? fails + ' FAILED' : 'all checks passed');
