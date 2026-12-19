@@ -232,49 +232,113 @@
 
     /* the missing reports, on the home page above the lessons, so nobody has to open anything.
        The bell on the teacher page shows the same list; this card is the one she sees first. */
-    /* the six hours a report may be missing, counted from the lesson's own start: a 10:00pm
-       lesson is still inside its window at 3:00am, so this card does not reset at midnight */
-    function lessonStartMs(x) {
-        var d = String(x.date || '');
-        var t = String(x.time || '');
-        if (!d || !t) return 0;
-        var ms = new Date(d + 'T' + (t.length === 5 ? t + ':00' : t)).getTime();
-        return isNaN(ms) ? 0 : ms;
+    /* A lesson's day ends at midnight. Until then it sits in today's list, where the teacher can
+       mark it and write its report; after that it belongs to his notifications. */
+    function dayIsOver(x) {
+        var today = T() ? T().todayKey() : dayKey(new Date());
+        return lessonDay(x) < today;
     }
-    function insideReportWindow(x) {
-        if (x.status !== 'done' || x.has_report) return false;
-        var start = lessonStartMs(x);
-        if (!start) return false;
-        return Date.now() <= start + 6 * 3600 * 1000;
+    /* what a lesson of a finished day still asks of him: mark it, or write the report of a lesson
+       that is done. Either stays in the notifications until he has done it. */
+    function waitingOnTeacher(x) {
+        if (!x) return false;
+        if (!x.status) return true;
+        if (x.status === 'done' && !x.has_report) return true;
+        return false;
     }
 
+    /* the notifications, on the home page above the lessons. Every line here is something the
+       teacher still has to do about a day that has ended, and every line is tappable: an unmarked
+       lesson opens its marks, a missing report opens the report. It stays until he has done it. */
     function paintMissing() {
         var old = document.getElementById('hub-missing');
         if (old && old.parentNode) old.parentNode.removeChild(old);
         if (!todayBox || !todayBox.parentNode) return;
         if (!todayLessons || role.role !== 'teacher') return;
-        var missing = todayLessons.filter(function (x) { return insideReportWindow(x); })
-            .sort(function (a, b) { return String(lessonDay(a) + lessonTime(a)).localeCompare(String(lessonDay(b) + lessonTime(b))); });
-        if (!missing.length) { paintBellCount(0); return; }
+        var waiting = todayLessons.filter(function (x) { return dayIsOver(x) && waitingOnTeacher(x); })
+            .sort(function (a, b) { return String(lessonDay(a) + ' ' + lessonTime(a)).localeCompare(String(lessonDay(b) + ' ' + lessonTime(b))); });
+        if (!waiting.length) { paintBellCount(0); return; }
         var box = document.createElement('div');
         box.id = 'hub-missing';
         box.className = 'missing-card';
         var h = document.createElement('h2');
-        h.textContent = L('Reports still missing', 'تقارير ناقصة');
+        h.textContent = L('Notifications', 'التنبيهات');
         box.appendChild(h);
-        missing.forEach(function (les) {
-            var a = document.createElement('a');
-            a.className = 'lesson-link';
-            a.href = 'daily-report.html?lesson=' + encodeURIComponent(les.lesson_id);
-            a.textContent = L('Report missing for ' + les.student + ' on ' + prettyDate(lessonDay(les)),
-                              'ناقص تقرير ' + les.student + ' بتاريخ ' + prettyDate(lessonDay(les)));
-            box.appendChild(a);
+        waiting.forEach(function (les) {
+            var when = prettyDate(lessonDay(les));
+            if (les.status === 'done') {
+                /* the report is the thing to do: the line opens it */
+                var a = document.createElement('a');
+                a.className = 'lesson-link';
+                a.href = 'daily-report.html?lesson=' + encodeURIComponent(les.lesson_id);
+                a.textContent = L('Report missing for ' + les.student + ' on ' + when,
+                                  'ناقص تقرير ' + les.student + ' بتاريخ ' + when);
+                box.appendChild(a);
+                return;
+            }
+            /* not marked: the line opens the marks themselves, in place */
+            var row = document.createElement('div');
+            row.className = 'notif-unmarked';
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'lesson-link notif-open';
+            var line1 = document.createElement('span');
+            line1.textContent = L('Not marked: ' + les.student + ' · ' + when,
+                                   'لم يُسجَّل: ' + les.student + ' · ' + when);
+            var line2 = document.createElement('span');
+            line2.className = 'notif-hint';
+            line2.textContent = L('tap to mark it', 'اضغط للتسجيل');
+            b.appendChild(line1);
+            b.appendChild(line2);
+            var acts = markButtons(les);
+            acts.style.display = 'none';
+            b.addEventListener('click', function () {
+                acts.style.display = acts.style.display === 'none' ? '' : 'none';
+            });
+            row.appendChild(b);
+            row.appendChild(acts);
+            box.appendChild(row);
         });
         todayBox.parentNode.insertBefore(box, todayBox);
-        paintBellCount(missing.length);
+        paintBellCount(waiting.length);
         var tabNow = 'dash';
         try { tabNow = localStorage.getItem(TAB_KEY) || 'dash'; } catch (e) {}
         if (tabNow === 'menu') box.style.display = 'none';
+    }
+
+    /* the marks of one lesson: the three the student's side decides, then the two the teacher's
+       side does. The same buttons on today's card and inside a notification, so a lesson is marked
+       the same way wherever it is met. */
+    function markButtons(les) {
+        var acts = document.createElement('div');
+        acts.className = 'lesson-acts';
+        if (les.status) return acts;
+        /* the three the student's side decides, then the two the teacher's side does */
+        [ [['done', L('Done', 'تم')], ['absent', L('Absent', 'غياب')], ['apologized', L('Apologized', 'اعتذر')]],
+          [['teacher-absent', L('Teacher absence', 'غياب من المعلم')],
+           ['teacher-apology', L('Teacher apology', 'اعتذار من المعلم')]] ].forEach(function (row) {
+            var line = document.createElement('div');
+            line.className = 'acts-row';
+            row.forEach(function (pair) {
+                var wrap = document.createElement('div');
+                wrap.className = 'act';
+                var btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = pair[0];
+                btn.innerHTML = STATUS_ICONS[pair[0]] || '';
+                btn.setAttribute('aria-label', pair[1]);
+                btn.title = pair[1];
+                btn.addEventListener('click', function () { mark(les, pair[0]); });
+                var cap = document.createElement('span');
+                cap.className = 'cap';
+                cap.textContent = pair[1];
+                wrap.appendChild(btn);
+                wrap.appendChild(cap);
+                line.appendChild(wrap);
+            });
+            acts.appendChild(line);
+        });
+        return acts;
     }
 
     /* the bell on the teacher's dashboard is a shortcut to that same card, with its count */
@@ -376,39 +440,9 @@
             }
 
             if (role.role === 'teacher') {
-                var acts = document.createElement('div');
-                acts.className = 'lesson-acts';
-                var settled = !!les.status;
-                /* a recorded lesson shows its state icon beside it and no buttons at all: the
-                   choice is made, so the other four disappear instead of sitting there dimmed */
-                if (!settled) {
-                    /* the three the student's side decides, then the two the teacher's side does */
-                    [ [['done', L('Done', 'تم')], ['absent', L('Absent', 'غياب')], ['apologized', L('Apologized', 'اعتذر')]],
-                      [['teacher-absent', L('Teacher absence', 'غياب من المعلم')],
-                       ['teacher-apology', L('Teacher apology', 'اعتذار من المعلم')]] ].forEach(function (row) {
-                        var line = document.createElement('div');
-                        line.className = 'acts-row';
-                        row.forEach(function (pair) {
-                            var wrap = document.createElement('div');
-                            wrap.className = 'act';
-                            var b = document.createElement('button');
-                            b.type = 'button';
-                            b.className = pair[0];
-                            b.innerHTML = STATUS_ICONS[pair[0]] || '';
-                            b.setAttribute('aria-label', pair[1]);
-                            b.title = pair[1];
-                            b.addEventListener('click', function () { mark(les, pair[0]); });
-                            var cap = document.createElement('span');
-                            cap.className = 'cap';
-                            cap.textContent = pair[1];
-                            wrap.appendChild(b);
-                            wrap.appendChild(cap);
-                            line.appendChild(wrap);
-                        });
-                        acts.appendChild(line);
-                    });
-                    card.appendChild(acts);
-                }
+                /* a recorded lesson shows its state icon above and no buttons at all: the choice is
+                   made, so the other four disappear instead of sitting there dimmed */
+                card.appendChild(markButtons(les));
             }
             /* the report belongs to a lesson that was actually attended and has none yet: an absent
                or apologised lesson needs no report, so it gets neither the button nor the badge */
