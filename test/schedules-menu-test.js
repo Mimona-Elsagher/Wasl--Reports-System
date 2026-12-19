@@ -398,13 +398,13 @@ function ok(label, cond, extra) {
 
   const lens = (form && form.lengths) || [];
   console.log('durations: ' + JSON.stringify(lens));
-  ok('the durations are exactly the six she named',
-     JSON.stringify(lens.map(l => l[0])) === JSON.stringify(['30', '40', '45', '60', '90', '120']), JSON.stringify(lens.map(l => l[0])));
-  ok('the three long ones read as words, not minutes',
-     lens.length === 6 && lens[3][1] === 'ساعة' && lens[4][1] === 'ساعة ونص' && lens[5][1] === 'ساعتين',
-     JSON.stringify(lens.slice(3)));
-  ok('the single session and the trial offer the same six',
-     !!form && JSON.stringify((form.oneLengths || []).map(l => l[0])) === JSON.stringify(['30', '40', '45', '60', '90', '120']),
+  ok('the durations are exactly the eight she named, in her order',
+     JSON.stringify(lens.map(l => l[0])) === JSON.stringify(['15', '30', '40', '45', '60', '75', '90', '120']), JSON.stringify(lens.map(l => l[0])));
+  ok('the long ones read as words, not minutes',
+     lens.length === 8 && lens[4][1] === 'ساعة' && lens[5][1] === 'ساعة وربع' && lens[6][1] === 'ساعة ونص' && lens[7][1] === 'ساعتين',
+     JSON.stringify(lens.slice(4)));
+  ok('the single session and the trial offer the same eight',
+     !!form && JSON.stringify((form.oneLengths || []).map(l => l[0])) === JSON.stringify(['15', '30', '40', '45', '60', '75', '90', '120']),
      JSON.stringify(form && form.oneLengths));
   ok('the sentence above the form is gone',
      !!form && form.hasSub === false && String(form.bodyText || '').indexOf('مين بيدرس مع مين') < 0);

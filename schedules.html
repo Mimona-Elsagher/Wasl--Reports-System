@@ -492,17 +492,36 @@
             return html;
         }
         /* the lengths a day may take, in the small list beside its time */
-        var LENGTH_STEPS = [15, 30, 45, 60, 75, 90, 120];
+        /* the eight durations, in her own words, in the same order everywhere on the page */
+        var LENGTH_CHOICES = [
+            [15, '١٥ دقيقة', '15 minutes'],
+            [30, '٣٠ دقيقة', '30 minutes'],
+            [40, '٤٠ دقيقة', '40 minutes'],
+            [45, '٤٥ دقيقة', '45 minutes'],
+            [60, 'ساعة', 'One hour'],
+            [75, 'ساعة وربع', 'An hour and a quarter'],
+            [90, 'ساعة ونص', 'An hour and a half'],
+            [120, 'ساعتين', 'Two hours']
+        ];
+        var LENGTH_STEPS = LENGTH_CHOICES.map(function (c) { return c[0]; });
+        function lengthWord(n) {
+            for (var i = 0; i < LENGTH_CHOICES.length; i++) {
+                if (Number(LENGTH_CHOICES[i][0]) === Number(n)) return L(LENGTH_CHOICES[i][2], LENGTH_CHOICES[i][1]);
+            }
+            return num(n) + ' ' + L('min', 'دقيقة');
+        }
+        function allLengthOptionsHTML(value, placeholder) {
+            var v = String(value == null ? '' : value);
+            var html = '<option value="">' + esc(placeholder || L('Pick the length', 'اختر المدة')) + '</option>';
+            LENGTH_CHOICES.forEach(function (c) {
+                html += '<option value="' + c[0] + '"' + (String(c[0]) === v ? ' selected' : '') + '>'
+                    + esc(L(c[2], c[1])) + '</option>';
+            });
+            return html;
+        }
         function lengthOptionsHTML(value, fallback) {
             var v = String(value == null ? '' : value) || String(fallback == null ? '' : fallback);
-            var html = '<option value="">' + esc(L('Pick', 'اختر')) + '</option>';
-            LENGTH_STEPS.forEach(function (n) {
-                html += '<option value="' + n + '"' + (String(n) === v ? ' selected' : '') + '>' + esc(num(n)) + '</option>';
-            });
-            if (v && LENGTH_STEPS.indexOf(Number(v)) < 0) {
-                html = '<option value="' + esc(v) + '" selected>' + esc(num(v)) + '</option>' + html;
-            }
-            return html;
+            return allLengthOptionsHTML(v, L('Pick the length', 'اختر المدة'));
         }
         /* the teacher of a lesson is editable wherever the lesson is edited, with the same
            names the create form offers: any teacher, any student, no special cases */
@@ -655,10 +674,9 @@
             ['f-length', 'o-length'].forEach(function (id) {
                 var sel = document.getElementById(id);
                 if (!sel) return;
-                [].forEach.call(sel.options, function (o) {
-                    var ar = o.getAttribute('data-ar'), en = o.getAttribute('data-en');
-                    if (ar && en) o.textContent = L(en, ar);
-                });
+                var keep = sel.value || '';
+                sel.innerHTML = allLengthOptionsHTML(keep, L('Pick the length', 'اختر المدة'));
+                sel.value = keep;
             });
         }
 
@@ -1230,9 +1248,7 @@
                         + '<input type="date" id="s-date" value="' + esc(x.date) + '">'
                         + timeSelectHTML('s-time', x.time)
                         + teacherSelectHTML('s-teacher', x.teacher)
-                        + '<select id="s-length">' + [30, 45, 60, 90].map(function (n) {
-                            return '<option value="' + n + '"' + (Number(x.length) === n ? ' selected' : '') + '>' + n + ' ' + esc(L('min', 'دقيقة')) + '</option>';
-                        }).join('') + '</select>'
+                        + '<select id="s-length">' + allLengthOptionsHTML(x.length, L('Pick the length', 'اختر المدة')) + '</select>'
                         + '<select id="s-status">'
                         + '<option value=""' + (!x.status ? ' selected' : '') + '>' + esc(L('Still scheduled', 'ما زالت مجدولة')) + '</option>'
                         + MARK_KEYS.map(function (k) {
@@ -1877,9 +1893,7 @@
                         + '<div>' + timeSelectHTML('l-time', x.time) + '</div>'
                         + '</div><div class="row">'
                         + '<div>' + teacherSelectHTML('l-teacher', x.teacher) + '</div>'
-                        + '<div><select id="l-length">'
-                        + [30, 45, 60, 90].map(function (n) { return '<option value="' + n + '"' + (Number(x.length) === n ? ' selected' : '') + '>' + n + '</option>'; }).join('')
-                        + '</select></div>'
+                        + '<div><select id="l-length">' + allLengthOptionsHTML(x.length, L('Pick the length', 'اختر المدة')) + '</select></div>'
                         + '<div><select id="l-status">'
                         + '<option value=""' + (!x.status ? ' selected' : '') + '>' + L('Not marked', 'لم يُسجَّل') + '</option>'
                         + '<option value="done"' + (x.status === 'done' ? ' selected' : '') + '>' + L('Done', 'تم') + '</option>'

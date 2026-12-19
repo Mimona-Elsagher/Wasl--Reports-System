@@ -155,7 +155,17 @@
         }
         function post(body) {
             return fetch(CFG.SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
-                .then(function (r) { return r.json(); });
+                .then(function (r) {
+                    return r.text().then(function (txt) {
+                        try { return JSON.parse(txt); }
+                        catch (e) {
+                            /* the bridge answered with something that is not its usual reply: keep
+                               the reason, so a failure can be told apart from a wrong password */
+                            var bad = new Error('bad-reply:' + r.status + ':' + String(txt || '').slice(0, 80));
+                            throw bad;
+                        }
+                    });
+                });
         }
         function setMsg(t, ok) {
             var el = document.getElementById('msg');
@@ -290,7 +300,10 @@
                     renderEarnings(j);
                     setMsg(rangeLine(j), true);
                 })
-                .catch(function () { setMsg(L('Could not load, try again.', 'تعذّر التحميل، حاول مرة أخرى.'), false); });
+                .catch(function (e) {
+                    try { console.warn('money load failed:', e && (e.message || e)); } catch (x) {}
+                    setMsg(L('Could not load, try again.', 'تعذّر التحميل، حاول مرة أخرى.'), false);
+                });
         }
 
         document.getElementById('f-show').addEventListener('click', loadEarnings);
