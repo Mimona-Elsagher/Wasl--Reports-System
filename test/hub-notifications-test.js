@@ -25,6 +25,7 @@ const CLOCK = `
   function FakeDate(a, b, c, d, e, f, g) {
     if (!(this instanceof FakeDate)) return new R(FIXED).toString();
     if (arguments.length === 0) return new R(FIXED);
+    if (arguments.length === 1) return new R(a);
     return new R(a, b === undefined ? 0 : b, c || 0, d || 0, e || 0, f || 0, g || 0);
   }
   FakeDate.prototype = R.prototype;
@@ -50,6 +51,15 @@ const LESSONS = [
     status: 'done', marked_by: 'Menna Nour', marked_role: 'teacher', trial: false, has_report: true, tz: 'Africa/Cairo' },
   /* two days ago, not marked: a notification */
   { lesson_id: 'L5', date: '2026-12-17', time: '10:00', length: 30, teacher: 'Menna Nour', student: 'Omar Adel',
+    status: '', marked_by: '', marked_role: '', trial: false, has_report: false, tz: 'Africa/Cairo' },
+  /* six days ago, not marked: still inside the week */
+  { lesson_id: 'L6', date: '2026-12-13', time: '10:00', length: 30, teacher: 'Menna Nour', student: 'Dina Hisham',
+    status: '', marked_by: '', marked_role: '', trial: false, has_report: false, tz: 'Africa/Cairo' },
+  /* seven days ago, not marked: the last day it is still shown */
+  { lesson_id: 'L7', date: '2026-12-12', time: '10:00', length: 30, teacher: 'Menna Nour', student: 'Fady Nabil',
+    status: '', marked_by: '', marked_role: '', trial: false, has_report: false, tz: 'Africa/Cairo' },
+  /* eight days ago, not marked: its week is up, so its line is gone even though it was never dealt with */
+  { lesson_id: 'L8', date: '2026-12-11', time: '10:00', length: 30, teacher: 'Menna Nour', student: 'Gamal Rashad',
     status: '', marked_by: '', marked_role: '', trial: false, has_report: false, tz: 'Africa/Cairo' }
 ];
 
@@ -171,17 +181,19 @@ function view() {
   let v = await view();
   ok('today\'s unmarked lesson is in today\'s list', /Salem|Haroun/.test(v.today || '') && /19:00|7:00/.test(v.today || ''), (v.today || '').slice(0, 120));
   ok('the notifications card is there', v.hasCard === true, JSON.stringify(v).slice(0, 120));
-  ok('two unmarked lessons wait in the notifications', v.unmarked === 2, 'unmarked=' + v.unmarked);
+  ok('every unmarked lesson inside the week waits in the notifications', v.unmarked === 4, 'unmarked=' + v.unmarked);
+  ok('a lesson whose week is up is gone from the notifications', !/Gamal/.test(v.cardText || ''), (v.cardText || '').slice(0, 200));
+  ok('a lesson exactly a week old is still there', /Fady/.test(v.cardText || ''));
   ok('the done lesson with no report waits as a report line', v.reports === 1, 'reports=' + v.reports);
   ok('the report line opens that lesson\'s report',
      (v.reportHrefs || []).some(h => /daily-report\.html\?lesson=L3/.test(h)), JSON.stringify(v.reportHrefs));
   ok('today\'s lesson is not a notification', !/Haroun/.test(v.cardText || ''), (v.cardText || '').slice(0, 140));
   ok('the done and reported lesson is not there at all', !/Yara/.test(v.cardText || ''));
-  ok('the bell counts what waits', v.bellCount === '3', 'bell=' + v.bellCount);
+  ok('the bell counts what waits', v.bellCount === '5', 'bell=' + v.bellCount);
   ok('tapping an unmarked line opens the marks', v.actsShown === true && v.actButtons === 5,
      JSON.stringify([v.actsShown, v.actButtons]));
   ok('and marking it from there reaches the bridge',
-     v.marks.length === 1 && v.marks[0].lesson_id === 'L5' && v.marks[0].status === 'done',
+     v.marks.length === 1 && v.marks[0].lesson_id === 'L7' && v.marks[0].status === 'done',
      JSON.stringify(v.marks));
 
   LANG = 'ar';

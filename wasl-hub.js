@@ -238,8 +238,21 @@
         var today = T() ? T().todayKey() : dayKey(new Date());
         return lessonDay(x) < today;
     }
+    /* The notifications are cleared weekly: once a full week has passed since the lesson's day, its
+       line is gone from the list whether or not he dealt with it. The lesson itself is untouched:
+       it is still in the records and still counted; only the reminder expires. */
+    var NOTIFICATION_DAYS = 7;
+    function stillInTheWeek(x) {
+        var today = T() ? T().todayKey() : dayKey(new Date());
+        var d = lessonDay(x);
+        if (!d) return false;
+        var days = (new Date(today + 'T00:00:00').getTime() - new Date(d + 'T00:00:00').getTime()) / 86400000;
+        if (isNaN(days)) return false;
+        return days <= NOTIFICATION_DAYS;
+    }
     /* what a lesson of a finished day still asks of him: mark it, or write the report of a lesson
-       that is done. Either stays in the notifications until he has done it. */
+       that is done. Either stays in the notifications until he has done it, or until its week is
+       up, whichever comes first. */
     function waitingOnTeacher(x) {
         if (!x) return false;
         if (!x.status) return true;
@@ -255,7 +268,7 @@
         if (old && old.parentNode) old.parentNode.removeChild(old);
         if (!todayBox || !todayBox.parentNode) return;
         if (!todayLessons || role.role !== 'teacher') return;
-        var waiting = todayLessons.filter(function (x) { return dayIsOver(x) && waitingOnTeacher(x); })
+        var waiting = todayLessons.filter(function (x) { return dayIsOver(x) && stillInTheWeek(x) && waitingOnTeacher(x); })
             .sort(function (a, b) { return String(lessonDay(a) + ' ' + lessonTime(a)).localeCompare(String(lessonDay(b) + ' ' + lessonTime(b))); });
         if (!waiting.length) { paintBellCount(0); return; }
         var box = document.createElement('div');
