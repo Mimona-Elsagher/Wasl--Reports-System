@@ -142,9 +142,27 @@
     }
 
     /* ---------- today's lessons, on top of the menu, for a teacher or a student ---------- */
+    /* A call to the bridge. A failure keeps its cause: nothing came back at all, or something
+       came back that is not the bridge's reply (an error page), or the bridge refused. */
     function post(body) {
         var U = (window.WASL_CONFIG || {}).SCRIPT_URL;
-        return fetch(U, { method: 'POST', body: JSON.stringify(body) }).then(function (r) { return r.json(); });
+        return fetch(U, { method: 'POST', body: JSON.stringify(body) }).then(function (r) {
+            return r.text().then(function (txt) {
+                var j = null;
+                try { j = JSON.parse(txt); } catch (e) { j = null; }
+                if (!j || typeof j !== 'object') {
+                    var bad = new Error('bad-reply');
+                    bad.cause = 'bad-reply';
+                    bad.status = r.status;
+                    throw bad;
+                }
+                return j;
+            });
+        }, function () {
+            var down = new Error('no-answer');
+            down.cause = 'no-answer';
+            throw down;
+        });
     }
     function two(n) { return (n < 10 ? '0' : '') + n; }
     function dayKey(d) { return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
@@ -191,6 +209,9 @@
 
     var todayBox = document.getElementById('hub-today');
     var todayLessons = null;
+    /* true only after a failed load that was already tried twice: the dashboard then says
+       nothing at all about the day, because it does not know what the day holds */
+    var todayFailed = false;
 
     /* a failure is said on the page: an alert is a browser dialog her phone swallows */
     function hubMsg(text) {
@@ -271,6 +292,9 @@
         if (!todayBox) return;
         paintMissing();
         todayBox.innerHTML = '';
+        /* a load that failed twice leaves the cause on the page and nothing else: an empty day
+           is a fact, and a page that did not load has not learned it */
+        if (todayFailed) return;
         if (!todayLessons) return;
         var today = T() ? T().todayKey() : dayKey(new Date());
         /* today's lessons are today's alone: at 00:00 yesterday's leave this list, whatever
@@ -445,28 +469,52 @@
         })['catch'](function () { hubMsg(L('Could not save, try again.', 'تعذّر الحفظ، حاول مرة أخرى.')); });
     }
 
-    function loadToday() {
+    function loadToday(attempt) {
         if (!todayBox || isStaffRole) return;
         var t = new Date();
         var from = dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() - 1));
         var to = dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() + (role.role === 'student' ? 60 : 14)));
         post({ action: 'lessonList', from: from, to: to }).then(function (j) {
-            /* a failed call must never leave the dashboard blank with no explanation: the
-               heading is drawn either way, and the page says what went wrong */
-            if (!j || !j.ok) { todayLessons = []; paintToday(); hubMsg(loadFailText(j)); return; }
+            if (!j || !j.ok) { failedToday(j, attempt); return; }
+            todayFailed = false;
             todayLessons = j.lessons || [];
             paintToday();
             paintSchedule();
-        })['catch'](function () { todayLessons = []; paintToday(); hubMsg(loadFailText(null)); });
+        })['catch'](function (e) { failedToday(e, attempt); });
     }
 
-    function loadFailText(j) {
-        var why = String((j && j.error) || '');
-        var wantAr = L('x', 'y') === 'y';
-        var isAr = /[\u0600-\u06FF]/.test(why);
+    /* A failed call asks once more by itself, the way the accounts page does, so a request that
+       dropped mid-flight never reaches her. Only after the second failure is the cause said, and
+       then the page says nothing about the day: no "no lesson today" beside a failure. */
+    function failedToday(why, attempt) {
+        var code = String((why && (why.error || why.cause)) || '');
+        /* the session is over: sign in again rather than blame the lessons */
+        if (code === 'unauthorized') {
+            try { if (window.WASL_SESSION) WASL_SESSION.clear(); } catch (e) {}
+            location.href = 'index.html';
+            return;
+        }
+        if (!attempt) {
+            setTimeout(function () { loadToday(1); }, 1500);
+            return;
+        }
+        todayFailed = true;
+        todayLessons = null;
+        paintToday();
+        hubMsg(loadFailText(code));
+    }
+
+    function loadFailText(code) {
+        var why = String(code || '');
         var plain = L("Today's lessons could not be loaded. Pull down to refresh the page, and if it stays empty tell administration.",
                       'تعذّر تحميل دروس النهاردة. اسحبي لتحديث الصفحة، ولو فضلت فاضية بلّغي الإدارة.');
-        if (why && wantAr === isAr) return plain + ' (' + why + ')';
+        if (why === 'no-answer') {
+            return plain + ' ' + L('(the request did not reach the server)', '(لم يصل الطلب إلى الخادم)');
+        }
+        if (why === 'bad-reply') {
+            return plain + ' ' + L('(the server answered with an error page)', '(ردّ الخادم بصفحة خطأ)');
+        }
+        if (why) return plain + ' (' + why + ')';
         return plain;
     }
 
