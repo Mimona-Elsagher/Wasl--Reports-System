@@ -196,10 +196,17 @@
                 if (to && dayOf(x) > to) return false;
                 return true;
             });
+            /* date and time are one key, earliest first: the days run in order and, inside a
+               day, the earliest lesson is the first row. A lesson with no time sorts with the
+               day's start, so it never lands in the middle. */
+            var sortKey = function (x) {
+                var t = String((TT ? TT.timeOf(x) : x.time) || '').trim();
+                var m = /^(\d{1,2}):(\d{2})$/.exec(t);
+                return dayOf(x) + ' ' + (m ? (m[1].length < 2 ? '0' + m[1] : m[1]) + ':' + m[2] : '00:00');
+            };
             rows = rows.slice().sort(function (a, b) {
-                /* ascending: the earliest lesson in the period is the first row, then by time */
-                if (dayOf(a) !== dayOf(b)) return dayOf(a) < dayOf(b) ? -1 : 1;
-                return String(dayOf(b) + (TT ? TT.timeOf(b) : b.time)).localeCompare(String(dayOf(a) + (TT ? TT.timeOf(a) : a.time)));
+                var ka = sortKey(a), kb = sortKey(b);
+                return ka < kb ? -1 : (ka > kb ? 1 : 0);
             });
             /* every lesson in the period is counted once, so the tiles add up to the total:
                a trial lesson is a lesson of its own kind, never a lesson nobody recorded */

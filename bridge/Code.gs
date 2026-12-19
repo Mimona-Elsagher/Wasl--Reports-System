@@ -1676,9 +1676,12 @@ function lessonList(body) {
   else throw new Error('not-admin');
   if (from) out = out.filter(function (x) { return x.date >= from; });
   if (to) out = out.filter(function (x) { return x.date <= to; });
+  /* date and time are one key, earliest first: the days run in order, and inside a day the
+     earliest lesson is the first row. A lesson with no time sorts with the day's start, so it
+     never lands in the middle of the day. */
   out.sort(function (a, b) {
-    if (a.date !== b.date) return a.date < b.date ? 1 : -1;
-    return a.time < b.time ? 1 : -1;
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    return minutesOf_(a.time) - minutesOf_(b.time);
   });
   /* which of them already have a saved report: a lesson without one is not paid */
   var withReport = {};

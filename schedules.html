@@ -1896,6 +1896,11 @@
             return L('Not marked', 'لم يُسجَّل');
         }
 
+        /* a time as minutes, so 9:00 and 09:00 order the same; no time is the day's start */
+        function timeMinutes(t) {
+            var m = /^(\d{1,2}):(\d{2})$/.exec(String(t == null ? '' : t).trim());
+            return m ? (Number(m[1]) * 60 + Number(m[2])) : -1;
+        }
         function renderLessons() {
             var box = document.getElementById('lessons');
             if (!lessons.length) {
@@ -1904,8 +1909,10 @@
             }
             var today = dayKey(new Date());
             var rows = lessons.slice().sort(function (a, b) {
+                /* date and time as one key, earliest first, so a 03:12 lesson sits above the
+                   same day's 19:00 and a lesson with no time sits at the day's start */
                 if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-                return String(a.time).localeCompare(String(b.time));
+                return timeMinutes(a.time) - timeMinutes(b.time);
             });
             var html = '';
             rows.forEach(function (x) {
