@@ -153,19 +153,50 @@
             if (count === 1) return L('All teachers', 'كل المعلمين');
             return L('Teacher ' + (i + 1), 'معلم ' + (i + 1));
         }
+        /* A call to the bridge. A failure keeps the cause it came from, so the page can name it
+           in her language instead of a bare "could not load": no answer at all, an answer that is
+           not the bridge's reply (with its status), or the bridge's own refusal (with its code). */
         function post(body) {
             return fetch(CFG.SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
                 .then(function (r) {
                     return r.text().then(function (txt) {
-                        try { return JSON.parse(txt); }
-                        catch (e) {
-                            /* the bridge answered with something that is not its usual reply: keep
-                               the reason, so a failure can be told apart from a wrong password */
-                            var bad = new Error('bad-reply:' + r.status + ':' + String(txt || '').slice(0, 80));
+                        var j = null;
+                        try { j = JSON.parse(txt); } catch (e) { j = null; }
+                        if (!j || typeof j !== 'object') {
+                            var bad = new Error('bad-reply');
+                            bad.cause = 'bad-reply';
+                            bad.status = r.status;
+                            bad.sample = String(txt || '').slice(0, 80);
                             throw bad;
                         }
+                        return j;
                     });
+                }, function () {
+                    var down = new Error('no-answer');
+                    down.cause = 'no-answer';
+                    throw down;
                 });
+        }
+        /* what went wrong, said plainly, in the page's language */
+        function failureText(e) {
+            var cause = (e && e.cause) || 'unknown';
+            if (cause === 'no-answer') {
+                return L('Could not reach the server. Check the connection, then try again.',
+                         'لم يصل الطلب إلى الخادم. تحقّق من الاتصال بالإنترنت ثم حاول مرة أخرى.');
+            }
+            if (cause === 'bad-reply') {
+                var st = String((e && e.status) || '?');
+                return L('The server answered with an error page instead of its reply (status ' + st + '). Try again.',
+                         'ردّ الخادم بصفحة خطأ بدلًا من ردّه المعتاد (رمز ' + st + '). حاول مرة أخرى.');
+            }
+            if (cause === 'refused') {
+                var code = String((e && e.code) || '');
+                if (code === 'not-admin') return L('This page is for administration only.', 'هذه الصفحة للإدارة فقط.');
+                if (code === 'unauthorized') return L('The session has ended. Sign in again.', 'انتهت الجلسة. سجّل الدخول من جديد.');
+                if (code === 'missing range') return L('Pick a from date and a to date.', 'اختر تاريخ البداية وتاريخ النهاية.');
+                return L('The server refused the request: ' + code + '.', 'رفض الخادم الطلب: ' + code + '.');
+            }
+            return L('Could not load, try again.', 'تعذّر التحميل، حاول مرة أخرى.');
         }
         function setMsg(t, ok) {
             var el = document.getElementById('msg');
@@ -289,24 +320,52 @@
             }
         }
 
-        function loadEarnings() {
+        /* a load clears what the one before it painted, so an old number never sits under an
+           error and a total never reads 0 before anything has loaded */
+        function clearMoney() {
+            document.getElementById('total-amount').textContent = '';
+            document.getElementById('total-sub').textContent = '';
+            document.getElementById('lines').innerHTML = '';
+            ['trials-line', 'teacher-out-line'].forEach(function (id) {
+                var el = document.getElementById(id);
+                if (el) { el.textContent = ''; el.style.display = 'none'; }
+            });
+        }
+        function loadEarnings(attempt) {
             var from = document.getElementById('f-from').value;
             var to = document.getElementById('f-to').value;
             var body = { action: 'earnings', from: from, to: to };
             if (isAdmin) body.teacher = document.getElementById('f-teacher').value;
+            clearMoney();
+            setMsg('');
             post(body)
                 .then(function (j) {
-                    if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                    if (!j || !j.ok) {
+                        var ref = new Error('refused');
+                        ref.cause = 'refused';
+                        ref.code = (j && j.error) || 'failed';
+                        throw ref;
+                    }
                     renderEarnings(j);
                     setMsg(rangeLine(j), true);
                 })
                 .catch(function (e) {
-                    try { console.warn('money load failed:', e && (e.message || e)); } catch (x) {}
-                    setMsg(L('Could not load, try again.', 'تعذّر التحميل، حاول مرة أخرى.'), false);
+                    /* no answer, or an error page instead of the bridge's reply, is the server
+                       busy or the line dropping: ask once more before troubling her with it */
+                    var transient = !!(e && (e.cause === 'no-answer' || e.cause === 'bad-reply'));
+                    if (transient && !attempt) {
+                        setTimeout(function () { loadEarnings(1); }, 1500);
+                        return;
+                    }
+                    try {
+                        console.warn('money load failed:', (e && (e.cause || e.message)) || e,
+                            (e && e.status) || '', (e && e.sample) || '');
+                    } catch (x) {}
+                    setMsg(failureText(e), false);
                 });
         }
 
-        document.getElementById('f-show').addEventListener('click', loadEarnings);
+        document.getElementById('f-show').addEventListener('click', function () { loadEarnings(0); });
 
         document.getElementById('back').addEventListener('click', function () { if (history.length > 1) history.back(); else location.href = 'hub.html'; });
         document.getElementById('back-list').addEventListener('click', function () { location.href = 'hub.html'; });
@@ -326,7 +385,7 @@
                 })
                 .catch(function () {});
         }
-        loadEarnings();
+        loadEarnings(0);
     })();
     </script>
 </body>
