@@ -123,6 +123,21 @@
         .add-msg { font-size: 12.5px; margin: -6px 0 12px; min-height: 16px; font-weight: 700; }
         .add-msg.err { color: #c0392b; }
         .add-msg.ok { color: #2f7a4d; }
+        [hidden] { display: none !important; }
+        .list-block { margin: 4px 0 0; }
+        .list-head {
+            width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            padding: 14px 16px; border-radius: 14px; border: 1.5px solid #e2d6bd;
+            background: #fbf8f1; color: var(--brown); font-family: inherit;
+            font-size: 14.5px; font-weight: 800; cursor: pointer; text-align: start;
+        }
+        .list-head .chev {
+            width: 9px; height: 9px; flex: 0 0 auto; border-right: 2px solid currentColor;
+            border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform .18s;
+            margin-top: -4px;
+        }
+        .list-head.open .chev { transform: rotate(225deg); margin-top: 4px; }
+        .list-block #list { margin-top: 10px; }
         .back-list {
             width: 100%; margin-top: 14px; padding: 12px; border-radius: 14px; font-size: 13.5px;
             border: 1.5px solid #e2d6bd; background: #f7f2e8; color: var(--brown); font-weight: 800;
@@ -196,7 +211,13 @@
             <button type="button" id="add-name" data-en="Add" data-ar="إضافة">Add</button>
         </div>
         <p class="add-msg" id="add-msg"></p>
-        <div id="list"></div>
+        <div class="list-block">
+            <button type="button" class="list-head" id="list-toggle" aria-expanded="false" aria-controls="list">
+                <span id="list-title"></span>
+                <span class="chev" aria-hidden="true"></span>
+            </button>
+            <div id="list" hidden></div>
+        </div>
         <button type="button" class="back-list" id="back-list" data-en="⬅️ Back to list" data-ar="⬅️ رجوع للقائمة">⬅️ Back to list</button>
     </div>
 
@@ -259,6 +280,8 @@
                 document.getElementById('lbl-new-from').textContent = L('Takes effect on', 'يبدأ من');
             }
             document.getElementById('sub').textContent = L('From the sheet', 'من الجدول');
+            document.getElementById('list-title').textContent = isTeachers
+                ? L('List of all teachers', 'قائمة بكل المعلمين') : L('List of all students', 'قائمة بكل الطلاب');
             document.getElementById('back-list').textContent = L('⬅️ Back to list', '⬅️ رجوع للقائمة');
         }
         paintStatic();
@@ -913,6 +936,20 @@
         });
 
         document.getElementById('back').addEventListener('click', function () { if (history.length > 1) history.back(); });
+        /* The list is a block of its own and is closed when the page opens: the page shows the adding
+           form first, and the list opens when its title is tapped and closes again on the next tap.
+           Nothing opens it by itself, not even adding a name. */
+        (function () {
+            var head = document.getElementById('list-toggle');
+            var box = document.getElementById('list');
+            head.addEventListener('click', function () {
+                var opening = box.hidden;
+                box.hidden = !opening;
+                head.setAttribute('aria-expanded', opening ? 'true' : 'false');
+                head.classList.toggle('open', opening);
+            });
+        })();
+
         document.getElementById('back-list').addEventListener('click', function () { location.href = 'hub.html'; });
         document.getElementById('lang-btn').addEventListener('click', function () {
             if (window.WASL_LANG) WASL_LANG.toggle();
