@@ -337,7 +337,9 @@
             var body = { action: 'earnings', from: from, to: to };
             if (isAdmin) body.teacher = document.getElementById('f-teacher').value;
             clearMoney();
-            setMsg('');
+            /* the bridge can take a few seconds to answer; an empty page with no word on it
+               reads as broken, so it says it is working */
+            setMsg(L('Loading…', 'جارٍ التحميل…'));
             post(body)
                 .then(function (j) {
                     if (!j || !j.ok) {

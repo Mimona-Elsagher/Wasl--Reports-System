@@ -28,7 +28,8 @@ const PROBE = `
   (function again() {
     var msg = (document.getElementById('msg') || {}).textContent || '';
     var lines = (document.getElementById('lines') || {}).textContent || '';
-    if (msg.trim() || lines.trim()) {
+    var settled = (msg.trim() && !/جارٍ التحميل|Loading/.test(msg)) || lines.trim();
+    if (settled) {
       var mEl = document.getElementById('msg') || {};
       document.body.setAttribute('data-view', JSON.stringify({
         msg: msg.trim(), lines: lines.trim(),
