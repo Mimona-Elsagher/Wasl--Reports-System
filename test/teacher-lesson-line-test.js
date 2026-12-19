@@ -35,13 +35,17 @@ const PROBE = `
         var who = c.querySelector('.who');
         var chip = c.querySelector('.st');
         var tag = c.querySelector('.tag.missing');
+        var lbl = chip ? chip.querySelector('.lbl') : null;
+        var ico = chip ? chip.querySelector('.ico') : null;
         return {
-          kids: [].filter.call(c.children, function (k) { return k.className.indexOf('tag') !== 0; }).length,
+          kids: c.children.length,
           chipInWhen: !!(when && chip && when.contains(chip)),
-          chipOwnLine: !!(chip && chip.parentNode === c),
+          chipAtEdge: !!(chip && chip.parentNode === c && chip === c.lastElementChild),
+          iconAboveWord: !!(ico && lbl && ico.compareDocumentPosition(lbl) & 4),
+          hasWord: !!(lbl && lbl.textContent.trim()),
           tagInWho: !!(tag && who && who.contains(tag)),
           tagOwnLine: !!(tag && tag.parentNode === c),
-          chipBeforeText: !!(when && chip && when.firstElementChild === chip)
+          tagInChip: !!(tag && chip && chip.contains(tag))
         };
       });
       document.body.setAttribute('data-view', JSON.stringify(out));
@@ -117,15 +121,19 @@ function view() {
     LANG = lang;
     const cards = await view();
     const label = lang === 'ar' ? 'Arabic' : 'English';
-    ok(label + ': every lesson card is two lines', cards.length === 3 && cards.every(c => c.kids === 2),
-       JSON.stringify(cards.map(c => c.kids)));
-    ok(label + ': the mark sits on the lesson line, in front of it',
-       cards.length === 3 && cards.every(c => c.chipInWhen && c.chipBeforeText && !c.chipOwnLine),
-       JSON.stringify(cards.map(c => [c.chipInWhen, c.chipBeforeText, c.chipOwnLine])));
+    ok(label + ': every lesson card is the text and the mark, side by side',
+       cards.length === 3 && cards.every(c => c.kids === 2 && !c.chipInWhen),
+       JSON.stringify(cards.map(c => [c.kids, c.chipInWhen])));
+    ok(label + ': the mark sits at the far edge, as the administration page draws it',
+       cards.length === 3 && cards.every(c => c.chipAtEdge && c.hasWord),
+       JSON.stringify(cards.map(c => [c.chipAtEdge, c.hasWord])));
+    ok(label + ': the icon sits above its word',
+       cards.length === 3 && cards.every(c => c.iconAboveWord || !c.hasWord),
+       JSON.stringify(cards.map(c => c.iconAboveWord)));
     /* only the done lesson with no report carries the badge; where it sits is the question */
     const badged = cards.filter(c => c.tagInWho || c.tagOwnLine);
-    ok(label + ': the report badge sits on the student line, not on its own',
-       badged.length === 1 && badged[0].tagInWho && !badged[0].tagOwnLine,
+    ok(label + ': the report badge sits on the student line, never on the mark',
+       badged.length === 1 && badged[0].tagInWho && !badged[0].tagOwnLine && !badged[0].tagInChip,
        JSON.stringify(cards.map(c => [c.tagInWho, c.tagOwnLine])));
   }
 

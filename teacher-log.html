@@ -32,22 +32,25 @@
                font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
         .msg { font-size: 12.5px; font-weight: 700; margin: 0 0 10px; min-height: 16px; }
         .msg.ok { color: #2f7a4d; } .msg.err { color: #c0392b; }
-        .lesson { border-top: 1px solid #f2e8d6; padding: 10px 2px; }
+        /* the lesson's text, and at the far edge the mark, exactly as the administration page
+           draws it: the icon, and the word under it in small light type, in a column of its own */
+        .lesson { border-top: 1px solid #f2e8d6; padding: 10px 2px;
+            display: flex; align-items: flex-start; gap: 10px; }
         .lesson:first-child { border-top: 0; }
-        /* one line per lesson: the mark, then the day and time, wrapping only if it must */
-        .lesson .when { font-size: 12.5px; font-weight: 800; color: #8e733f;
-            display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-        .lesson .when .whentext { min-width: 0; }
+        .lesson .lbody { flex: 1 1 auto; min-width: 0; }
+        .lesson .when { font-size: 12.5px; font-weight: 800; color: #8e733f; }
         .lesson .who { font-size: 14px; font-weight: 800; margin: 2px 0 3px;
             display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-        /* the report badge sits at the far end of the student's line, in either direction */
+        /* the report badge sits at the far end of the student's line, never on the mark's column */
         .lesson .who .tag { margin: 0; margin-inline-start: auto; }
-        .lesson .st { font-size: 12.5px; font-weight: 800; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+        .lesson .st { flex: 0 0 auto; width: 64px; display: flex; flex-direction: column;
+            align-items: center; gap: 3px; }
         .lesson .st .ico { display: inline-flex; }
-        .lesson .st .ico svg { width: 15px; height: 15px; display: block; }
-        .st.done { color: #2f7a4d; } .st.apologized { color: #a08a5f; } .st.absent { color: #c0392b; }
-        .st.teacher-apology { color: #8a6fb0; } .st.teacher-absent { color: #a03a2b; }
-        .st.none { color: #a08a5f; font-weight: 700; }
+        .lesson .st .ico svg { width: 22px; height: 22px; display: block; }
+        .lesson .st .lbl { font-size: 10px; font-weight: 500; line-height: 1.15; text-align: center; color: #a08a5f; }
+        .st.done .ico { color: #2f7a4d; } .st.absent .ico { color: #c0392b; }
+        .st.apologized .ico { color: #b4884a; } .st.teacher-apology .ico { color: #8a6fb0; }
+        .st.teacher-absent .ico { color: #a03a2b; }
         .tag { display: inline-block; margin: 0 0 4px; padding: 2px 9px; border-radius: 999px;
                background: #f3e6c8; color: #8e733f; font-size: 11px; font-weight: 800; }
         .pill.bell { position: relative; padding: 8px 11px; }
@@ -233,19 +236,17 @@
             } else {
                 box.innerHTML = rows.map(function (x) {
                     var st = x.trial ? L('Trial', 'تجريبية') : statusWord(x.status);
-                    /* the lesson's mark belongs to the lesson, so the icon and its word ride on the
-                       lesson's own line, in front of it, rather than on a line of their own under
-                       it. The card is then the lesson and the student, and the report badge goes to
-                       the far end of the student's line, so no card grows a third stacked line. */
+                    /* the lesson's text on one side, and at the far edge the mark drawn the way the
+                       administration page draws it: the icon with its word underneath, in a column
+                       of its own, so the mark is never a third stacked line of the lesson. */
                     var chip = '<span class="st ' + (x.trial ? '' : (x.status || 'none')) + '">'
                         + (!x.trial && STATE_ICONS[x.status] ? '<span class="ico">' + STATE_ICONS[x.status] + '</span>' : '')
-                        + esc(st) + '</span>';
+                        + '<span class="lbl">' + esc(st) + '</span></span>';
                     var missing = (x.status === 'done' && !x.has_report);
                     return '<div class="lesson">'
+                        + '<div class="lbody">'
                         + (x.trial ? '<div class="tag">' + L('Trial, not paid', 'تجريبية، لا تُحتسب') + '</div>' : '')
-                        + '<div class="when">' + chip
-                        + '<span class="whentext">' + esc(TT ? TT.dateOf(x) : x.date) + ' · ' + esc(TT ? TT.timeOf(x) : x.time) + ' · ' + esc(String(x.length)) + ' ' + L('min', 'دقيقة') + '</span>'
-                        + '</div>'
+                        + '<div class="when">' + esc(TT ? TT.dateOf(x) : x.date) + ' · ' + esc(TT ? TT.timeOf(x) : x.time) + ' · ' + esc(String(x.length)) + ' ' + L('min', 'دقيقة') + '</div>'
                         + '<div class="who">' + esc(x.student)
                         + (missing ? '<span class="tag missing">' + L('Report missing', 'ناقص تقرير') + '</span>' : '')
                         + '</div>'
@@ -254,6 +255,8 @@
                                 + WASL_ZONES.localTime(x, x.student_zone, window.WASL_LANG && WASL_LANG.get() === 'ar')
                                 + ' (' + WASL_ZONES.label(x.student_zone, window.WASL_LANG && WASL_LANG.get() === 'ar') + ')') + '</div>'
                             : '')
+                        + '</div>'
+                        + chip
                         + '</div>';
                 }).join('');
             }
