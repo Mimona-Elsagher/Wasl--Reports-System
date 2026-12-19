@@ -34,9 +34,15 @@
         .msg.ok { color: #2f7a4d; } .msg.err { color: #c0392b; }
         .lesson { border-top: 1px solid #f2e8d6; padding: 10px 2px; }
         .lesson:first-child { border-top: 0; }
-        .lesson .when { font-size: 12.5px; font-weight: 800; color: #8e733f; }
-        .lesson .who { font-size: 14px; font-weight: 800; margin: 2px 0 3px; }
-        .lesson .st { font-size: 12.5px; font-weight: 800; display: flex; align-items: center; gap: 5px; }
+        /* one line per lesson: the mark, then the day and time, wrapping only if it must */
+        .lesson .when { font-size: 12.5px; font-weight: 800; color: #8e733f;
+            display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+        .lesson .when .whentext { min-width: 0; }
+        .lesson .who { font-size: 14px; font-weight: 800; margin: 2px 0 3px;
+            display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+        /* the report badge sits at the far end of the student's line, in either direction */
+        .lesson .who .tag { margin: 0; margin-inline-start: auto; }
+        .lesson .st { font-size: 12.5px; font-weight: 800; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
         .lesson .st .ico { display: inline-flex; }
         .lesson .st .ico svg { width: 15px; height: 15px; display: block; }
         .st.done { color: #2f7a4d; } .st.apologized { color: #a08a5f; } .st.absent { color: #c0392b; }
@@ -227,16 +233,22 @@
             } else {
                 box.innerHTML = rows.map(function (x) {
                     var st = x.trial ? L('Trial', 'تجريبية') : statusWord(x.status);
+                    /* the lesson's mark belongs to the lesson, so the icon and its word ride on the
+                       lesson's own line, in front of it, rather than on a line of their own under
+                       it. The card is then the lesson and the student, and the report badge goes to
+                       the far end of the student's line, so no card grows a third stacked line. */
+                    var chip = '<span class="st ' + (x.trial ? '' : (x.status || 'none')) + '">'
+                        + (!x.trial && STATE_ICONS[x.status] ? '<span class="ico">' + STATE_ICONS[x.status] + '</span>' : '')
+                        + esc(st) + '</span>';
+                    var missing = (x.status === 'done' && !x.has_report);
                     return '<div class="lesson">'
                         + (x.trial ? '<div class="tag">' + L('Trial, not paid', 'تجريبية، لا تُحتسب') + '</div>' : '')
-                        + '<div class="when">' + esc(TT ? TT.dateOf(x) : x.date) + ' · ' + esc(TT ? TT.timeOf(x) : x.time) + ' · ' + esc(String(x.length)) + ' ' + L('min', 'دقيقة') + '</div>'
-                        + '<div class="who">' + esc(x.student) + '</div>'
-                        + '<div class="st ' + (x.trial ? '' : (x.status || 'none')) + '">'
-                        + (!x.trial && STATE_ICONS[x.status] ? '<span class="ico">' + STATE_ICONS[x.status] + '</span>' : '')
-                        + esc(st) + '</div>'
-                        + ((x.status === 'done' && !x.has_report)
-                            ? '<div class="tag missing">' + L('Report missing', 'ناقص تقرير') + '</div>'
-                            : '')
+                        + '<div class="when">' + chip
+                        + '<span class="whentext">' + esc(TT ? TT.dateOf(x) : x.date) + ' · ' + esc(TT ? TT.timeOf(x) : x.time) + ' · ' + esc(String(x.length)) + ' ' + L('min', 'دقيقة') + '</span>'
+                        + '</div>'
+                        + '<div class="who">' + esc(x.student)
+                        + (missing ? '<span class="tag missing">' + L('Report missing', 'ناقص تقرير') + '</span>' : '')
+                        + '</div>'
                         + ((x.student_zone && window.WASL_ZONES && TT && x.student_zone !== TT.deviceZone() && x.start_utc)
                             ? '<div class="when">' + esc(L('At the student: ', 'عند الطالب: ')
                                 + WASL_ZONES.localTime(x, x.student_zone, window.WASL_LANG && WASL_LANG.get() === 'ar')
