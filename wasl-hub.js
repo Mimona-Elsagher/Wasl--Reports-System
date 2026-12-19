@@ -519,7 +519,11 @@
     function loadToday(attempt) {
         if (!todayBox || isStaffRole) return;
         var t = new Date();
-        var from = dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() - 1));
+        /* a teacher's notifications live a full week, so the window reaches back far enough to hold
+           them: eight days covers today's lessons and the seven days of notifications before it.
+           Everyone else needs yesterday at the earliest. */
+        var back = role.role === 'teacher' ? 8 : 1;
+        var from = dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() - back));
         var to = dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() + (role.role === 'student' ? 60 : 14)));
         post({ action: 'lessonList', from: from, to: to }).then(function (j) {
             if (!j || !j.ok) { failedToday(j, attempt); return; }

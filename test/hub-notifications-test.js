@@ -16,6 +16,7 @@ function ok(name, cond, extra) {
 
 let LANG = 'en';
 let marks = [];        /* the lessonMark calls the page made */
+let seenWindow = null; /* the dates the page asked the bridge for */
 
 const CLOCK = `
 <script>
@@ -113,7 +114,10 @@ const server = http.createServer((req, res) => {
       let body = {};
       try { body = JSON.parse(b || '{}'); } catch (e) {}
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      if (body.action === 'lessonList') return res.end(JSON.stringify({ ok: true, version: 63, lessons: LESSONS }));
+      if (body.action === 'lessonList') {
+        seenWindow = { from: body.from, to: body.to };
+        return res.end(JSON.stringify({ ok: true, version: 63, lessons: LESSONS }));
+      }
       if (body.action === 'lessonMark') {
         marks.push({ lesson_id: body.lesson_id, status: body.status });
         const l = LESSONS.filter(x => x.lesson_id === body.lesson_id)[0];
@@ -190,6 +194,9 @@ function view() {
   ok('today\'s lesson is not a notification', !/Haroun/.test(v.cardText || ''), (v.cardText || '').slice(0, 140));
   ok('the done and reported lesson is not there at all', !/Yara/.test(v.cardText || ''));
   ok('the bell counts what waits', v.bellCount === '5', 'bell=' + v.bellCount);
+  /* a week of notifications needs a week of lessons: the page must ask for them */
+  ok('the page asks for a week back, so the week is there to show',
+     !!seenWindow && seenWindow.from <= '2026-12-11', JSON.stringify(seenWindow));
   ok('tapping an unmarked line opens the marks', v.actsShown === true && v.actButtons === 5,
      JSON.stringify([v.actsShown, v.actButtons]));
   ok('and marking it from there reaches the bridge',
