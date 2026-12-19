@@ -250,9 +250,27 @@
         if (isNaN(days)) return false;
         return days <= NOTIFICATION_DAYS;
     }
-    /* what a lesson of a finished day still asks of him: mark it, or write the report of a lesson
-       that is done. Either stays in the notifications until he has done it, or until its week is
-       up, whichever comes first. */
+    /* When a lesson's own time has gone by it is waiting: unmarked, or done with no report. That is
+       when its notification starts, not at midnight. It also stays in Today's lessons until the day
+       ends, so for a few hours it is in both places on purpose; after midnight it leaves today's
+       list and only the notification remains. */
+    function lessonStartMs(x) {
+        if (x && x.start_utc) {
+            var u = Date.parse(x.start_utc);
+            if (!isNaN(u)) return u;
+        }
+        var d = String((x && x.date) || ''), t = String((x && x.time) || '');
+        if (!d || !t) return 0;
+        var ms = new Date(d + 'T' + (t.length === 5 ? t + ':00' : t)).getTime();
+        return isNaN(ms) ? 0 : ms;
+    }
+    function timeHasPassed(x) {
+        var start = lessonStartMs(x);
+        if (start) return Date.now() >= start;
+        return dayIsOver(x);   /* a lesson with no time at all waits for its day to end */
+    }
+    /* what a lesson asks of him: mark it, or write the report of a lesson that is done. Either
+       stays in the notifications until he has done it, or until its week is up, whichever first. */
     function waitingOnTeacher(x) {
         if (!x) return false;
         if (!x.status) return true;
@@ -268,7 +286,7 @@
         if (old && old.parentNode) old.parentNode.removeChild(old);
         if (!todayBox || !todayBox.parentNode) return;
         if (!todayLessons || role.role !== 'teacher') return;
-        var waiting = todayLessons.filter(function (x) { return dayIsOver(x) && stillInTheWeek(x) && waitingOnTeacher(x); })
+        var waiting = todayLessons.filter(function (x) { return timeHasPassed(x) && stillInTheWeek(x) && waitingOnTeacher(x); })
             .sort(function (a, b) { return String(lessonDay(a) + ' ' + lessonTime(a)).localeCompare(String(lessonDay(b) + ' ' + lessonTime(b))); });
         if (!waiting.length) { paintBellCount(0); return; }
         var box = document.createElement('div');

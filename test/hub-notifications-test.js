@@ -53,6 +53,9 @@ const LESSONS = [
   /* two days ago, not marked: a notification */
   { lesson_id: 'L5', date: '2026-12-17', time: '10:00', length: 30, teacher: 'Menna Nour', student: 'Omar Adel',
     status: '', marked_by: '', marked_role: '', trial: false, has_report: false, tz: 'Africa/Cairo' },
+  /* later today, not marked: its time has not come, so it waits in today's list only */
+  { lesson_id: 'L9', date: '2026-12-19', time: '22:30', length: 30, teacher: 'Menna Nour', student: 'Nour Tarek',
+    status: '', marked_by: '', marked_role: '', trial: false, has_report: false, tz: 'Africa/Cairo' },
   /* six days ago, not marked: still inside the week */
   { lesson_id: 'L6', date: '2026-12-13', time: '10:00', length: 30, teacher: 'Menna Nour', student: 'Dina Hisham',
     status: '', marked_by: '', marked_role: '', trial: false, has_report: false, tz: 'Africa/Cairo' },
@@ -185,15 +188,17 @@ function view() {
   let v = await view();
   ok('today\'s unmarked lesson is in today\'s list', /Salem|Haroun/.test(v.today || '') && /19:00|7:00/.test(v.today || ''), (v.today || '').slice(0, 120));
   ok('the notifications card is there', v.hasCard === true, JSON.stringify(v).slice(0, 120));
-  ok('every unmarked lesson inside the week waits in the notifications', v.unmarked === 4, 'unmarked=' + v.unmarked);
+  ok('every unmarked lesson whose time has passed waits in the notifications', v.unmarked === 5, 'unmarked=' + v.unmarked);
   ok('a lesson whose week is up is gone from the notifications', !/Gamal/.test(v.cardText || ''), (v.cardText || '').slice(0, 200));
   ok('a lesson exactly a week old is still there', /Fady/.test(v.cardText || ''));
   ok('the done lesson with no report waits as a report line', v.reports === 1, 'reports=' + v.reports);
   ok('the report line opens that lesson\'s report',
      (v.reportHrefs || []).some(h => /daily-report\.html\?lesson=L3/.test(h)), JSON.stringify(v.reportHrefs));
-  ok('today\'s lesson is not a notification', !/Haroun/.test(v.cardText || ''), (v.cardText || '').slice(0, 140));
+  ok('a lesson of today whose time has passed is a notification as well as being in today\'s list',
+     /Haroun/.test(v.cardText || '') && /Haroun/.test(v.today || ''), (v.cardText || '').slice(0, 140));
+  ok('a lesson later today is not waiting yet', !/Nour Tarek/.test(v.cardText || '') && /Nour Tarek/.test(v.today || ''));
   ok('the done and reported lesson is not there at all', !/Yara/.test(v.cardText || ''));
-  ok('the bell counts what waits', v.bellCount === '5', 'bell=' + v.bellCount);
+  ok('the bell counts what waits', v.bellCount === '6', 'bell=' + v.bellCount);
   /* a week of notifications needs a week of lessons: the page must ask for them */
   ok('the page asks for a week back, so the week is there to show',
      !!seenWindow && seenWindow.from <= '2026-12-11', JSON.stringify(seenWindow));

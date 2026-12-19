@@ -36,15 +36,17 @@
             justify-content: center;
         }
         html[lang="ar"] body { font-family: 'Tajawal', 'Inter', sans-serif; }
+        /* the page is the page; the adding form and the list are each a white block of their own,
+           the same card the accounting page gives each teacher */
         .app-shell {
             width: 100%;
             max-width: 430px;
-            background: #fff;
-            border-radius: 24px;
-            box-shadow: 0 20px 45px rgba(142, 115, 63, .18);
-            border: 1px solid rgba(180, 151, 90, .25);
             padding: 16px 16px 20px;
             align-self: flex-start;
+        }
+        .add-form, .list-block {
+            background: #fff; border: 1px solid #efe4cf; border-radius: 18px;
+            padding: 14px; margin: 0 0 14px; box-sizing: border-box;
         }
         .top-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
         .pill {
@@ -85,20 +87,31 @@
         /* a teacher's edit panel: every field of the teacher, stacked inside the row */
         .item .edit-box { flex: 1 1 100%; width: 100%; min-width: 0; margin-top: 8px; box-sizing: border-box; }
         .item .edit-box label.fld { display: block; font-size: 11.5px; font-weight: 800; color: #8a7a5c; margin: 8px 0 4px; }
-        .item .edit-box input {
+        .item .edit-box input, .item .edit-box select {
             display: block; width: 100%; box-sizing: border-box; padding: 9px 10px; border-radius: 10px;
             border: 1px solid #e2d6bd; font-family: inherit; font-size: 15px; background: #fff; color: var(--brown);
         }
         .item .edit-box input[type="date"] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; }
+        /* a date field carries its Arabic face under it: the pair fills the panel, so the field
+           is as wide as every other field and the written date sits centred under it */
+        .item .edit-box .ar-face-wrap, .add-form .ar-face-wrap { display: flex; width: 100%; }
         .item .edit-box .pair { display: flex; gap: 6px; }
         .item .edit-box .pair > div { flex: 1 1 0; min-width: 0; }
         .item .edit-box .save-row { display: flex; gap: 6px; margin-top: 10px; }
         .item .edit-box .save-row .mini { flex: 1 1 auto; padding: 10px; font-size: 14px; }
-        html.wasl-dark .item .edit-box input { background: #2a231a; color: #f2e9d8; border-color: #54452f; }
+        html.wasl-dark .item .edit-box input, html.wasl-dark .item .edit-box select { background: #2a231a; color: #f2e9d8; border-color: #54452f; }
         .msg { font-size: 13px; color: var(--dark-gold); text-align: center; padding: 26px 6px; line-height: 1.8; }
         /* the add form: fields stacked, each one a normal horizontal box.
            the name takes the width of the card and the country sits beside it in a small box. */
         .add-form { margin: 0 0 14px; }
+        /* a search under the count: type part of a name and the names in the list narrow to it,
+           with the page's own names offered as you type */
+        #list-search {
+            display: block; width: 100%; box-sizing: border-box; padding: 11px 12px; border-radius: 12px;
+            border: 1px solid #e2d6bd; font-family: inherit; font-size: 15px; background: #fff;
+            color: var(--brown); margin: 0 0 14px;
+        }
+        #list-search::-webkit-search-cancel-button { -webkit-appearance: none; }
         .fld-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 0 0 8px; }
         .fld-row > * { min-width: 0; }
         .fld-grow { flex: 1 1 150px; }
@@ -124,12 +137,10 @@
         .add-msg.err { color: #c0392b; }
         .add-msg.ok { color: #2f7a4d; }
         [hidden] { display: none !important; }
-        .list-block { margin: 4px 0 0; }
         .list-head {
             width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px;
-            padding: 14px 16px; border-radius: 14px; border: 1.5px solid #e2d6bd;
-            background: #fbf8f1; color: var(--brown); font-family: inherit;
-            font-size: 14.5px; font-weight: 800; cursor: pointer; text-align: start;
+            padding: 0 2px 8px; border: 0; background: transparent; color: var(--brown);
+            font-family: inherit; font-size: 15px; font-weight: 800; cursor: pointer; text-align: start;
         }
         .list-head .chev {
             width: 9px; height: 9px; flex: 0 0 auto; border-right: 2px solid currentColor;
@@ -137,7 +148,7 @@
             margin-top: -4px;
         }
         .list-head.open .chev { transform: rotate(225deg); margin-top: 4px; }
-        .list-block #list { margin-top: 10px; }
+        .list-block #list { margin-top: 4px; }
         .back-list {
             width: 100%; margin-top: 14px; padding: 12px; border-radius: 14px; font-size: 13.5px;
             border: 1.5px solid #e2d6bd; background: #f7f2e8; color: var(--brown); font-weight: 800;
@@ -159,6 +170,8 @@
         </div>
         <h1 id="title"></h1>
         <p class="sub" id="sub"></p>
+        <input type="search" id="list-search" list="search-names" autocomplete="off" spellcheck="false">
+        <datalist id="search-names"></datalist>
         <div class="add-form">
             <div class="fld-row">
                 <div class="fld-grow">
@@ -282,6 +295,12 @@
             document.getElementById('sub').textContent = L('From the sheet', 'من الجدول');
             document.getElementById('list-title').textContent = isTeachers
                 ? L('List of all teachers', 'قائمة بكل المعلمين') : L('List of all students', 'قائمة بكل الطلاب');
+            var search = document.getElementById('list-search');
+            if (search) {
+                search.placeholder = isTeachers
+                    ? L('Search for a teacher by name', 'ابحث عن معلم بالاسم')
+                    : L('Search for a student by name', 'ابحث عن طالب بالاسم');
+            }
             document.getElementById('back-list').textContent = L('⬅️ Back to list', '⬅️ رجوع للقائمة');
         }
         paintStatic();
@@ -363,6 +382,11 @@
 
         function render() {
             var box = document.getElementById('list');
+            /* what is typed in the search narrows the list; the whole list is still there when
+               the box is empty, and the count above never changes */
+            var search = document.getElementById('list-search');
+            var q = norm(search ? search.value : '');
+            var shown = q ? names.filter(function (n) { return norm(n).indexOf(q) > -1; }) : names;
             if (!names.length) {
                 box.innerHTML = '<p class="msg">' + L('No names in the sheet yet.', 'لا توجد أسماء في الجدول بعد.') + '</p>';
                 return;
@@ -370,7 +394,12 @@
             document.getElementById('sub').textContent = L(names.length + ' names · from the sheet',
                 names.length + ' اسم · من الجدول');
             var html = '';
+            if (q && !shown.length) {
+                box.innerHTML = '<p class="msg">' + L('No name matches what you typed.', 'لا يوجد اسم مطابق لما كتبته.') + '</p>';
+                return;
+            }
             for (var i = 0; i < names.length; i++) {
+                if (q && norm(names[i]).indexOf(q) === -1) continue;
                 var zid = zones[norm(names[i])] || (window.WASL_ZONES ? WASL_ZONES.DEFAULT : 'Africa/Cairo');
                 var zlab = window.WASL_ZONES ? WASL_ZONES.label(zid, !!(window.WASL_LANG && WASL_LANG.get() === 'ar')) : zid;
                 /* a teacher: the place and both rates on the row, no language and no globe.
@@ -444,6 +473,15 @@
                     + '</div>';
             }
             box.innerHTML = html;
+            var dl = document.getElementById('search-names');
+            if (dl) {
+                dl.innerHTML = '';
+                names.forEach(function (n) {
+                    var o = document.createElement('option');
+                    o.value = n;
+                    dl.appendChild(o);
+                });
+            }
             if (canEdit) wire();
         }
 
@@ -554,7 +592,9 @@
                 b.addEventListener('click', function () {
                     var el = document.getElementById('ed-' + b.getAttribute('data-edit'));
                     if (!el) return;
-                    el.style.display = el.style.display === 'none' ? 'flex' : 'none';
+                    /* block, never flex: the fields stack one under the other, the same panel a
+                       teacher's edit opens, or six fields end up squeezed into one line on a phone */
+                    el.style.display = el.style.display === 'none' ? 'block' : 'none';
                 });
             });
             [].forEach.call(box.querySelectorAll('[data-save]'), function (b) {
@@ -947,6 +987,23 @@
                 box.hidden = !opening;
                 head.setAttribute('aria-expanded', opening ? 'true' : 'false');
                 head.classList.toggle('open', opening);
+            });
+        })();
+
+        /* typing in the search is an explicit ask to see the list, so the list opens and narrows
+           to what is typed; emptying the box leaves the whole list there to close by hand */
+        (function () {
+            var search = document.getElementById('list-search');
+            if (!search) return;
+            search.addEventListener('input', function () {
+                var head = document.getElementById('list-toggle');
+                var box = document.getElementById('list');
+                if (box && box.hidden) {
+                    box.hidden = false;
+                    head.setAttribute('aria-expanded', 'true');
+                    head.classList.add('open');
+                }
+                render();
             });
         })();
 
