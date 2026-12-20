@@ -303,15 +303,17 @@
                 var past = document.createElement('div');
                 past.className = 'notif-read';
                 if (les.status === 'done') {
+                    /* the report itself is not closed to him, so this line claims nothing about who
+                       may write it: it says only what is true, that the day is over and it is missing */
                     past.textContent = L('Report missing for ' + les.student + ' on ' + when
-                        + ' — its day has ended; only administration can write it.',
+                        + ' — its day has ended and the report is still not written.',
                         'ناقص تقرير ' + les.student + ' بتاريخ ' + when
-                        + ' — انتهى يومها، والإدارة وحدها تستطيع كتابته.');
+                        + ' — انتهى يومها والتقرير لم يُكتب بعد.');
                 } else {
                     past.textContent = L('Not recorded: ' + les.student + ' on ' + when
-                        + ' — its day has ended and nobody recorded it; only administration can.',
+                        + ' — its day has ended and nobody recorded it; administration and support can still record it.',
                         'لم تُسجَّل: ' + les.student + ' بتاريخ ' + when
-                        + ' — انتهى يومها ولم يسجّلها أحد، والإدارة وحدها تستطيع تسجيلها.');
+                        + ' — انتهى يومها ولم يسجّلها أحد، والإدارة والدعم يستطيعان تسجيلها.');
                 }
                 box.appendChild(past);
                 return;

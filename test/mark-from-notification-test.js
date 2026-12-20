@@ -156,8 +156,8 @@ function view(lang, mode) {
 
   let v = await view('en', 'ok');
   ok('only today\'s line carries marks to tap', v.tappable === 1, 'tappable=' + v.tappable);
-  ok('yesterday\'s line is there to read, saying only administration can record it',
-     /only administration/i.test(v.readOnly || '') && /Mona Ali/.test(v.readOnly || ''), (v.readOnly || '').slice(0, 120));
+  ok('yesterday\'s line is there to read, saying administration and support can still record it',
+     /administration and support/i.test(v.readOnly || '') && /Mona Ali/.test(v.readOnly || ''), (v.readOnly || '').slice(0, 140));
   ok('the tap sends the lesson\'s own id and the status',
      v.calls.length >= 1 && v.calls[0].lesson_id === 'LES1' && v.calls[0].status === 'done',
      JSON.stringify(v.calls));
