@@ -297,6 +297,25 @@
         box.appendChild(h);
         waiting.forEach(function (les) {
             var when = prettyDate(lessonDay(les));
+            /* Its day has gone: the teacher can neither record it nor write its report, so the line
+               says so plainly and names who still can. Only a lesson of today is his to act on. */
+            if (dayIsOver(les)) {
+                var past = document.createElement('div');
+                past.className = 'notif-read';
+                if (les.status === 'done') {
+                    past.textContent = L('Report missing for ' + les.student + ' on ' + when
+                        + ' — its day has ended; only administration can write it.',
+                        'ناقص تقرير ' + les.student + ' بتاريخ ' + when
+                        + ' — انتهى يومها، والإدارة وحدها تستطيع كتابته.');
+                } else {
+                    past.textContent = L('Not recorded: ' + les.student + ' on ' + when
+                        + ' — its day has ended and nobody recorded it; only administration can.',
+                        'لم تُسجَّل: ' + les.student + ' بتاريخ ' + when
+                        + ' — انتهى يومها ولم يسجّلها أحد، والإدارة وحدها تستطيع تسجيلها.');
+                }
+                box.appendChild(past);
+                return;
+            }
             if (les.status === 'done') {
                 /* the report is the thing to do: the line opens it */
                 var a = document.createElement('a');

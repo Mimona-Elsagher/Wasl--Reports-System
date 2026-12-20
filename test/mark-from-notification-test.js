@@ -34,7 +34,12 @@ const CLOCK = `
 </script>`;
 
 const LESSONS = [
-  { lesson_id: 'LES1', date: '2026-12-19', time: '19:00', length: 30, teacher: 'Menna Nour', student: 'Haroun Alqirsh',
+  /* today, its time gone by: his to record, with the marks in the notification */
+  { lesson_id: 'LES1', date: '2026-12-20', time: '10:00', length: 30, teacher: 'Menna Nour', student: 'Haroun Alqirsh',
+    status: '', marked_by: '', marked_role: '', trial: false, has_report: false, tz: 'Africa/Cairo',
+    start_utc: '2026-12-20T08:00:00Z' },
+  /* yesterday, never recorded: the line is there to read, with nothing to tap */
+  { lesson_id: 'LES2', date: '2026-12-19', time: '19:00', length: 30, teacher: 'Menna Nour', student: 'Mona Ali',
     status: '', marked_by: '', marked_role: '', trial: false, has_report: false, tz: 'Africa/Cairo',
     start_utc: '2026-12-19T17:00:00Z' }
 ];
@@ -57,6 +62,8 @@ const PROBE = `
       var msg = document.getElementById('hub-msg');
       var out = {
         msg: msg ? msg.textContent : '',
+        tappable: card.querySelectorAll('.notif-open').length,
+        readOnly: [].map.call(card.querySelectorAll('.notif-read'), function (r) { return r.textContent; }).join(' | '),
         bellLeft: bell ? Math.round(bell.getBoundingClientRect().left) : -1,
         navRight: nav ? Math.round(nav.getBoundingClientRect().right) : -1,
         /* marking it done without a report turns the line into the report line: the unmarked
@@ -148,6 +155,9 @@ function view(lang, mode) {
   await new Promise(r => server.listen(PORT, r));
 
   let v = await view('en', 'ok');
+  ok('only today\'s line carries marks to tap', v.tappable === 1, 'tappable=' + v.tappable);
+  ok('yesterday\'s line is there to read, saying only administration can record it',
+     /only administration/i.test(v.readOnly || '') && /Mona Ali/.test(v.readOnly || ''), (v.readOnly || '').slice(0, 120));
   ok('the tap sends the lesson\'s own id and the status',
      v.calls.length >= 1 && v.calls[0].lesson_id === 'LES1' && v.calls[0].status === 'done',
      JSON.stringify(v.calls));

@@ -191,6 +191,8 @@
         html.wasl-dark .missing-card .lesson-link { background: #2a1a17; color: #f0c4b8; border-color: #7d4034; }
         .missing-card .notif-open { display: flex; flex-direction: column; align-items: stretch; gap: 2px; text-align: start; }
         .notif-open .notif-hint { font-size: 11px; font-weight: 700; opacity: .8; }
+        /* a line of the past day is read-only: it says what happened and who can still act */
+        .notif-read { font-size: 12.5px; font-weight: 700; color: #7d2b1f; padding: 2px 2px 8px; line-height: 1.7; }
         .lesson-acts { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; align-items: center; }
         .lesson-acts .acts-row { display: flex; gap: 16px; justify-content: center; }
         .lesson-acts .act { display: flex; flex-direction: column; align-items: center; width: 52px; }
@@ -302,7 +304,7 @@
     <script src="wasl-config.js"></script>
     <script src="wasl-time.js?v=1"></script>
     <script src="wasl-zones.js?v=1"></script>
-    <script src="wasl-hub.js?v=16"></script>
+    <script src="wasl-hub.js?v=17"></script>
     <script src="wasl-bell.js?v=7"></script>
 </body>
 </html>

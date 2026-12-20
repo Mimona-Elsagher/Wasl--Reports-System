@@ -77,6 +77,7 @@ const PROBE = `
     if (box && box.innerText.trim() && tries > 3) {
       var opens = card ? card.querySelectorAll('.notif-open') : [];
       var links = card ? card.querySelectorAll('a.lesson-link') : [];
+      var reads = card ? card.querySelectorAll('.notif-read') : [];
       var out = {
         heading: card ? (card.querySelector('h2') || {}).textContent : '',
         hasCard: !!card,
@@ -84,6 +85,8 @@ const PROBE = `
         cardText: card ? card.innerText.replace(/\\s+/g, ' ').trim() : '',
         unmarked: opens.length,
         reports: links.length,
+        readOnly: reads.length,
+        readText: [].map.call(reads, function (r) { return r.textContent; }).join(' | '),
         reportHrefs: [].map.call(links, function (a) { return a.getAttribute('href'); }),
         bellCount: (document.getElementById('teacher-bell-count') || {}).textContent || ''
       };
@@ -188,12 +191,13 @@ function view() {
   let v = await view();
   ok('today\'s unmarked lesson is in today\'s list', /Salem|Haroun/.test(v.today || '') && /19:00|7:00/.test(v.today || ''), (v.today || '').slice(0, 120));
   ok('the notifications card is there', v.hasCard === true, JSON.stringify(v).slice(0, 120));
-  ok('every unmarked lesson whose time has passed waits in the notifications', v.unmarked === 5, 'unmarked=' + v.unmarked);
+  ok('a lesson of today whose time has passed waits, with its marks to tap', v.unmarked === 1, 'tappable=' + v.unmarked);
+  ok('a lesson of a day that has gone waits as a line, with nothing to tap', v.readOnly === 5, 'readOnly=' + v.readOnly);
+  ok('the read-only lines say the day has ended and who can still act',
+     /day has ended/i.test(v.readText || '') && /only administration/i.test(v.readText || ''), (v.readText || '').slice(0, 160));
   ok('a lesson whose week is up is gone from the notifications', !/Gamal/.test(v.cardText || ''), (v.cardText || '').slice(0, 200));
   ok('a lesson exactly a week old is still there', /Fady/.test(v.cardText || ''));
-  ok('the done lesson with no report waits as a report line', v.reports === 1, 'reports=' + v.reports);
-  ok('the report line opens that lesson\'s report',
-     (v.reportHrefs || []).some(h => /daily-report\.html\?lesson=L3/.test(h)), JSON.stringify(v.reportHrefs));
+  ok('no report line is a link any more: its day has gone', v.reports === 0, 'links=' + v.reports);
   ok('a lesson of today whose time has passed is a notification as well as being in today\'s list',
      /Haroun/.test(v.cardText || '') && /Haroun/.test(v.today || ''), (v.cardText || '').slice(0, 140));
   ok('a lesson later today is not waiting yet', !/Nour Tarek/.test(v.cardText || '') && /Nour Tarek/.test(v.today || ''));
@@ -205,14 +209,14 @@ function view() {
   ok('tapping an unmarked line opens the marks', v.actsShown === true && v.actButtons === 5,
      JSON.stringify([v.actsShown, v.actButtons]));
   ok('and marking it from there reaches the bridge',
-     v.marks.length === 1 && v.marks[0].lesson_id === 'L7' && v.marks[0].status === 'done',
+     v.marks.length === 1 && v.marks[0].lesson_id === 'L1' && v.marks[0].status === 'done',
      JSON.stringify(v.marks));
 
   LANG = 'ar';
   v = await view();
   ok('Arabic: the card is called the notifications', /التنبيهات/.test(v.heading || ''), v.heading);
-  ok('Arabic: an unmarked lesson reads as one', /لم يُسجَّل/.test(v.cardText || ''), (v.cardText || '').slice(0, 120));
-  ok('Arabic: the report line is the report', /ناقص تقرير/.test(v.cardText || ''), (v.cardText || '').slice(0, 120));
+  ok('Arabic: a lesson of a past day says its day has ended', /انتهى يومها/.test(v.readText || ''), (v.readText || '').slice(0, 160));
+  ok('Arabic: and says only administration can', /الإدارة وحدها/.test(v.readText || ''), (v.readText || '').slice(0, 160));
 
   server.close();
   console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');

@@ -14,6 +14,21 @@ function ok(name, cond, extra) {
 }
 
 let LANG = 'en';
+/* a fixed clock, so the fixture's day is the page's day whenever this runs */
+const CLOCK = `
+<script>
+(function () {
+  var R = Date, FIXED = new R('2026-12-19T22:00:00').getTime();
+  function F(a, b, c, d, e, f, g) {
+    if (!(this instanceof F)) return new R(FIXED).toString();
+    if (arguments.length === 0) return new R(FIXED);
+    if (arguments.length === 1) return new R(a);
+    return new R(a, b === undefined ? 0 : b, c || 0, d || 0, e || 0, f || 0, g || 0);
+  }
+  F.prototype = R.prototype; F.now = function () { return FIXED; };
+  F.parse = R.parse; F.UTC = R.UTC; window.Date = F;
+})();
+</script>`;
 const LESSONS = [
   { lesson_id: 'L1', date: '2026-12-19', time: '19:00', length: 30, teacher: 'Menna Nour', student: 'Haroun Alqirsh',
     status: 'done', marked_by: 'Menna Nour', marked_role: 'teacher', trial: false, has_report: true },
@@ -87,7 +102,8 @@ const server = http.createServer((req, res) => {
   }
   if (u.pathname === '/teacher-log.html') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    return res.end(fs.readFileSync(path.join(ROOT, 'teacher-log.html'), 'utf8').replace('</body>', PROBE));
+    return res.end(fs.readFileSync(path.join(ROOT, 'teacher-log.html'), 'utf8')
+      .replace('<head>', '<head>' + CLOCK).replace('</body>', PROBE));
   }
   const f = path.join(ROOT, u.pathname === '/' ? 'index.html' : u.pathname);
   if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end('no'); }
