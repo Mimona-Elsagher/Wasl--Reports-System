@@ -42,7 +42,19 @@ const PROBE = `
       blockRadius: cs(block).borderTopLeftRadius,
       blockBorder: cs(block).borderTopWidth,
       apart: Math.round(block.getBoundingClientRect().top - add.getBoundingClientRect().bottom),
-      count: (document.getElementById('sub') || {}).textContent || '',
+      topCount: !!document.getElementById('sub'),
+      /* nothing above the adding form may carry the count: it lives in the block only */
+      pageTop: (function () {
+        var shell = document.querySelector('.app-shell');
+        var add = document.querySelector('.add-form');
+        var out = '';
+        [].forEach.call(shell.children, function (el) {
+          if (el === add) return;
+          if (el.contains(add) || el.tagName === 'DIV') return;
+          out += ' ' + (el.textContent || '');
+        });
+        return out.replace(/\s+/g, ' ').trim();
+      })(),
       placeholder: search.placeholder,
       suggestions: document.getElementById('search-names').children.length,
       closedAtFirst: body.hidden === true,
@@ -68,7 +80,7 @@ const PROBE = `
       open: list.hidden === false,
       items: list.querySelectorAll('.item').length,
       first: (list.querySelector('.item-top') || {}).textContent || '',
-      count: (document.getElementById('sub') || {}).textContent || ''
+      count: (document.getElementById('list-count') || {}).textContent || ''
     };
     search.value = 'zzz';
     search.dispatchEvent(new Event('input', { bubbles: true }));
@@ -161,7 +173,8 @@ function view(lang, kind) {
      v.blockBg === 'rgb(255, 255, 255)' && v.blockRadius === '18px' && v.blockBorder === '1px',
      JSON.stringify([v.blockBg, v.blockRadius, v.blockBorder]));
   ok('the two blocks are apart, not one card', v.apart >= 12, 'gap=' + v.apart);
-  ok('the count is still on the page above them', /3 names/.test(v.count || ''), v.count);
+  ok('no count line is left above the adding form', v.topCount === false && !/names/.test(v.pageTop || ''),
+     JSON.stringify([v.topCount, v.pageTop]));
   ok('the search lives inside the list block', v.searchInsideBlock === true);
   ok('the search is not on screen while the list is closed', v.searchHiddenWhenClosed === true);
   ok('opening the block brings the search out', v.searchShownWhenOpen === true);
@@ -173,7 +186,7 @@ function view(lang, kind) {
   ok('typing opens the list and narrows it',
      v.afterType && v.afterType.open === true && v.afterType.items === 1 && /Mona/.test(v.afterType.first || ''),
      JSON.stringify(v.afterType));
-  ok('the count does not change while searching', /3 names/.test((v.afterType || {}).count || ''), (v.afterType || {}).count);
+  ok('the count in the block does not change while searching', /3 names/.test((v.afterType || {}).count || ''), (v.afterType || {}).count);
   ok('a name that is not there says so', /No name matches/.test(v.noMatch || ''), (v.noMatch || '').slice(0, 60));
   ok('clearing the box brings the whole list back', v.afterClear === 3, 'items=' + v.afterClear);
 

@@ -54,7 +54,6 @@
             color: var(--dark-gold); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
         }
         h1 { font-size: 18px; font-weight: 800; margin: 0 0 2px; }
-        .sub { font-size: 12.5px; color: var(--dark-gold); margin: 0 0 14px; font-weight: 600; }
         .item {
             border: 1px solid #efe4cf; border-radius: 16px; padding: 12px 14px; margin-bottom: 8px; background: #fff;
             display: flex; align-items: center; gap: 10px; flex-wrap: wrap; box-sizing: border-box; max-width: 100%;
@@ -170,7 +169,6 @@
             <button type="button" class="pill" id="lang-btn" data-en="العربية" data-ar="English">العربية</button>
         </div>
         <h1 id="title"></h1>
-        <p class="sub" id="sub"></p>
         <div class="add-form">
             <div class="fld-row">
                 <div class="fld-grow">
@@ -296,7 +294,6 @@
                 document.getElementById('lbl-new-en').textContent = L('Rate per hour · English', 'سعر الساعة · إنجليزي');
                 document.getElementById('lbl-new-from').textContent = L('Takes effect on', 'يبدأ من');
             }
-            document.getElementById('sub').textContent = L('From the sheet', 'من الجدول');
             document.getElementById('list-title').textContent = isTeachers
                 ? L('List of all teachers', 'قائمة بكل المعلمين') : L('List of all students', 'قائمة بكل الطلاب');
             var search = document.getElementById('list-search');
@@ -400,8 +397,6 @@
                 box.innerHTML = '<p class="msg">' + L('No names in the sheet yet.', 'لا توجد أسماء في الجدول بعد.') + '</p>';
                 return;
             }
-            document.getElementById('sub').textContent = L(names.length + ' names · from the sheet',
-                names.length + ' اسم · من الجدول');
             var html = '';
             if (q && !shown.length) {
                 box.innerHTML = '<p class="msg">' + L('No name matches what you typed.', 'لا يوجد اسم مطابق لما كتبته.') + '</p>';
