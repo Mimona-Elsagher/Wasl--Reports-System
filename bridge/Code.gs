@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 63;
+var VERSION = 64;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -1753,7 +1753,13 @@ function markWindow_(l) {
   var zone = String(l.tz || '').trim() || Session.getScriptTimeZone();
   var now = new Date();
   var today = Utilities.formatDate(now, zone, 'yyyy-MM-dd');
-  if (String(l.date) < today) return 'day-passed';
+  if (String(l.date) < today) {
+    /* a past day is still open while its notification is: the teacher can record a lesson from
+       the notifications for as long as the line is there, which is the same week */
+    var cutoff = Utilities.formatDate(new Date(now.getTime() - NOTIFICATION_DAYS * 86400000), zone, 'yyyy-MM-dd');
+    if (String(l.date) < cutoff) return 'day-passed';
+    return 'open';
+  }
   if (String(l.date) > today) return 'too-early';
   var start = null;
   var iso = String(l.start_utc || '');
@@ -2098,6 +2104,10 @@ function rateList(body) {
    midnight; it is not tied to the day boundary the dashboard resets on. */
 var LATE_REPORT_HOURS = 6;
 var LATE_REPORT_DEDUCTION = 0.10;
+/* How long a teacher's notification lives: a lesson whose time has gone by waits in it, tappable,
+   for this many days from its own day. The mark window is the same span, so whatever the page
+   offers him to tap, the bridge will accept. */
+var NOTIFICATION_DAYS = 7;
 
 function lessonStartMs_(l) {
   var iso = String(l.start_utc || '');

@@ -522,16 +522,52 @@
         if (menu && menu.parentNode) menu.parentNode.insertBefore(box, menu.nextSibling);
     }
 
+    /* what the bridge said, in the page's language: a refusal names its cause rather than a shrug */
+    function markReason(j) {
+        var e = String((j && j.error) || '');
+        var who = String((j && j.recorded_by) || '');
+        if (e === 'mark-final') {
+            return L('This lesson is already recorded by ' + who + '.', 'هذه الحصة مسجّلة بالفعل من ' + who + '.');
+        }
+        if (e === 'day-passed') {
+            return L('This lesson is too old to record: its notification has expired.',
+                     'الحصة أقدم من أن تُسجَّل: انتهت مدة تنبيهها.');
+        }
+        if (e === 'too-early') return L('This lesson has not started yet.', 'الحصة لم تبدأ بعد.');
+        if (e === 'not-your-lesson') return L('This lesson is not yours to record.', 'هذه الحصة ليست لك.');
+        if (e === 'only-admin-clears') return L('Only administration can undo a mark.', 'الإدارة وحدها تلغي التسجيل.');
+        if (e === 'locked') {
+            return L('Administration recorded this lesson, so it cannot be changed here.',
+                     'سجّلتها الإدارة، فلا يمكن تغييرها من هنا.');
+        }
+        return '';
+    }
+
     function mark(les, status) {
-        var word = statusWord(status);
         /* no browser dialog: her phone swallows it, and marking is a daily tap. The tap is
            final for a teacher, but administration can still correct it from the lessons panel */
-        post({ action: 'lessonMark', lesson_id: les.lesson_id, status: status }).then(function (j) {
-            if (!j || !j.ok) { hubMsg(L('Could not save, try again.', 'تعذّر الحفظ، حاول مرة أخرى.')); return; }
-            les.status = status;
-            hubMsg('');
-            paintToday();
-        })['catch'](function () { hubMsg(L('Could not save, try again.', 'تعذّر الحفظ، حاول مرة أخرى.')); });
+        var send = function () {
+            return post({ action: 'lessonMark', lesson_id: les.lesson_id, status: status });
+        };
+        /* one silent second try before anything is said: a dropped answer is not a failed save,
+           and the second answer is the one that counts */
+        var attempt = send()['catch'](function () {
+            return new Promise(function (done) {
+                setTimeout(function () { done(send()); }, 1500);
+            })['catch'](function () { return null; });
+        });
+        attempt.then(function (j) {
+            if (j && j.ok) {
+                les.status = status;
+                hubMsg('');
+                paintToday();
+                return;
+            }
+            var why = markReason(j);
+            hubMsg(why || L('Could not save, try again.', 'تعذّر الحفظ، حاول مرة أخرى.'));
+            /* already recorded: show what the sheet really says instead of the stale card */
+            if (j && j.error === 'mark-final') loadToday();
+        });
     }
 
     function loadToday(attempt) {
