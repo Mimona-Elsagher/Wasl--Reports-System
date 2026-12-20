@@ -21,7 +21,7 @@ const PROBE = `
 (function () {
   var tries = 0;
   (function again() {
-    var box = document.getElementById('list');
+    var box = document.getElementById('list-body');
     var head = document.getElementById('list-toggle');
     if (!box || !head || tries++ < 20) { if (tries > 200) { document.body.setAttribute('data-view', '{}'); return; } setTimeout(again, 50); return; }
     var add = document.querySelector('.add-form');

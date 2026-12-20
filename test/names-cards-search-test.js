@@ -23,7 +23,8 @@ const PROBE = `
   (function again() {
     var list = document.getElementById('list');
     var search = document.getElementById('list-search');
-    if (!list || !search || !list.querySelector('.item') || !document.getElementById('search-names').children.length) {
+    var body = document.getElementById('list-body');
+    if (!list || !search || !body || !list.querySelector('.item') || !document.getElementById('search-names').children.length) {
       if (tries++ > 200) { document.body.setAttribute('data-view', '{}'); return; }
       setTimeout(again, 50); return;
     }
@@ -42,11 +43,25 @@ const PROBE = `
       blockBorder: cs(block).borderTopWidth,
       apart: Math.round(block.getBoundingClientRect().top - add.getBoundingClientRect().bottom),
       count: (document.getElementById('sub') || {}).textContent || '',
-      searchAbove: Math.round(search.getBoundingClientRect().top) < Math.round(add.getBoundingClientRect().top),
       placeholder: search.placeholder,
       suggestions: document.getElementById('search-names').children.length,
-      closedAtFirst: list.hidden
+      closedAtFirst: body.hidden === true,
+      searchInsideBlock: !!search.closest('.list-block'),
+      searchHiddenWhenClosed: search.offsetParent === null,
+      countInsideBlock: (function () {
+        var c = document.getElementById('list-count');
+        return c ? { text: c.textContent, inBlock: !!c.closest('.list-block') } : null;
+      })()
     };
+    /* open the block by hand: the search lives inside it now */
+    document.getElementById('list-toggle').click();
+    out.searchShownWhenOpen = search.offsetParent !== null;
+    out.countAboveFirst = (function () {
+      var c = document.getElementById('list-count');
+      var first = list.querySelector('.item');
+      if (!c || !first) return null;
+      return Math.round(c.getBoundingClientRect().top) < Math.round(first.getBoundingClientRect().top);
+    })();
     search.value = 'mon';
     search.dispatchEvent(new Event('input', { bubbles: true }));
     out.afterType = {
@@ -146,10 +161,15 @@ function view(lang, kind) {
      v.blockBg === 'rgb(255, 255, 255)' && v.blockRadius === '18px' && v.blockBorder === '1px',
      JSON.stringify([v.blockBg, v.blockRadius, v.blockBorder]));
   ok('the two blocks are apart, not one card', v.apart >= 12, 'gap=' + v.apart);
-  ok('the count is still above them', /3 names/.test(v.count || ''), v.count);
-  ok('the search sits above the adding form', v.searchAbove === true);
+  ok('the count is still on the page above them', /3 names/.test(v.count || ''), v.count);
+  ok('the search lives inside the list block', v.searchInsideBlock === true);
+  ok('the search is not on screen while the list is closed', v.searchHiddenWhenClosed === true);
+  ok('opening the block brings the search out', v.searchShownWhenOpen === true);
+  ok('the count is inside the block too, above the first name',
+     v.countInsideBlock && v.countInsideBlock.inBlock === true && /3 names/.test(v.countInsideBlock.text || '') && v.countAboveFirst === true,
+     JSON.stringify([v.countInsideBlock, v.countAboveFirst]));
   ok('the page offers its own names as you type', v.suggestions === 3, 'options=' + v.suggestions);
-  ok('the list is still closed before anything is typed', v.closedAtFirst === true);
+  ok('the list is still closed before anything is opened', v.closedAtFirst === true);
   ok('typing opens the list and narrows it',
      v.afterType && v.afterType.open === true && v.afterType.items === 1 && /Mona/.test(v.afterType.first || ''),
      JSON.stringify(v.afterType));

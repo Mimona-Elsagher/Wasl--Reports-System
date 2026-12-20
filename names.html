@@ -109,7 +109,7 @@
         #list-search {
             display: block; width: 100%; box-sizing: border-box; padding: 11px 12px; border-radius: 12px;
             border: 1px solid #e2d6bd; font-family: inherit; font-size: 15px; background: #fff;
-            color: var(--brown); margin: 0 0 14px;
+            color: var(--brown); margin: 2px 0 10px;
         }
         #list-search::-webkit-search-cancel-button { -webkit-appearance: none; }
         .fld-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 0 0 8px; }
@@ -149,6 +149,7 @@
         }
         .list-head.open .chev { transform: rotate(225deg); margin-top: 4px; }
         .list-block #list { margin-top: 4px; }
+        .list-count { margin: 0 0 8px; font-size: 12.5px; font-weight: 700; color: var(--dark-gold); }
         .back-list {
             width: 100%; margin-top: 14px; padding: 12px; border-radius: 14px; font-size: 13.5px;
             border: 1.5px solid #e2d6bd; background: #f7f2e8; color: var(--brown); font-weight: 800;
@@ -170,8 +171,6 @@
         </div>
         <h1 id="title"></h1>
         <p class="sub" id="sub"></p>
-        <input type="search" id="list-search" list="search-names" autocomplete="off" spellcheck="false">
-        <datalist id="search-names"></datalist>
         <div class="add-form">
             <div class="fld-row">
                 <div class="fld-grow">
@@ -225,11 +224,16 @@
         </div>
         <p class="add-msg" id="add-msg"></p>
         <div class="list-block">
-            <button type="button" class="list-head" id="list-toggle" aria-expanded="false" aria-controls="list">
+            <button type="button" class="list-head" id="list-toggle" aria-expanded="false" aria-controls="list-body">
                 <span id="list-title"></span>
                 <span class="chev" aria-hidden="true"></span>
             </button>
-            <div id="list" hidden></div>
+            <div id="list-body" hidden>
+                <input type="search" id="list-search" list="search-names" autocomplete="off" spellcheck="false">
+                <datalist id="search-names"></datalist>
+                <p class="list-count" id="list-count"></p>
+                <div id="list"></div>
+            </div>
         </div>
         <button type="button" class="back-list" id="back-list" data-en="⬅️ Back to list" data-ar="⬅️ رجوع للقائمة">⬅️ Back to list</button>
     </div>
@@ -387,6 +391,11 @@
             var search = document.getElementById('list-search');
             var q = norm(search ? search.value : '');
             var shown = q ? names.filter(function (n) { return norm(n).indexOf(q) > -1; }) : names;
+            var countEl = document.getElementById('list-count');
+            if (countEl) {
+                countEl.textContent = L(names.length + ' names · from the sheet',
+                    names.length + ' اسم · من الجدول');
+            }
             if (!names.length) {
                 box.innerHTML = '<p class="msg">' + L('No names in the sheet yet.', 'لا توجد أسماء في الجدول بعد.') + '</p>';
                 return;
@@ -981,10 +990,10 @@
            Nothing opens it by itself, not even adding a name. */
         (function () {
             var head = document.getElementById('list-toggle');
-            var box = document.getElementById('list');
+            var body = document.getElementById('list-body');
             head.addEventListener('click', function () {
-                var opening = box.hidden;
-                box.hidden = !opening;
+                var opening = body.hidden;
+                body.hidden = !opening;
                 head.setAttribute('aria-expanded', opening ? 'true' : 'false');
                 head.classList.toggle('open', opening);
             });
@@ -997,9 +1006,9 @@
             if (!search) return;
             search.addEventListener('input', function () {
                 var head = document.getElementById('list-toggle');
-                var box = document.getElementById('list');
-                if (box && box.hidden) {
-                    box.hidden = false;
+                var body = document.getElementById('list-body');
+                if (body && body.hidden) {
+                    body.hidden = false;
                     head.setAttribute('aria-expanded', 'true');
                     head.classList.add('open');
                 }
