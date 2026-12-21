@@ -37,6 +37,141 @@
         document.getElementById('who').textContent = String(role.name || '').trim() || roleLabel();
     }
 
+    /* the days a schedule runs on, by the same numbers the schedules page writes */
+    var DAY_NAMES = [
+        { n: 6, en: 'Sat', ar: 'السبت' }, { n: 0, en: 'Sun', ar: 'الأحد' },
+        { n: 1, en: 'Mon', ar: 'الاثنين' }, { n: 2, en: 'Tue', ar: 'الثلاثاء' },
+        { n: 3, en: 'Wed', ar: 'الأربعاء' }, { n: 4, en: 'Thu', ar: 'الخميس' },
+        { n: 5, en: 'Fri', ar: 'الجمعة' }
+    ];
+    function dayName(k) {
+        for (var i = 0; i < DAY_NAMES.length; i++) {
+            if (String(DAY_NAMES[i].n) === String(k)) return L(DAY_NAMES[i].en, DAY_NAMES[i].ar);
+        }
+        return '';
+    }
+    function daysText(csv) {
+        return String(csv || '').split(',').filter(Boolean).map(dayName).join(' · ');
+    }
+
+    /* The student's own schedule, in the shape administration sees it: the teacher, the days it
+       runs on, the time and the length. Under it, two dates, so they can look at any stretch. */
+    function buildSchedulePanel() {
+        var wrap = document.createElement('div');
+        wrap.className = 'today';
+        wrap.id = 'sched-panel';
+        wrap.style.display = 'none';
+
+        /* the button that opens this panel already says its name */
+        var rows = document.createElement('div');
+        rows.id = 'sched-rows';
+        wrap.appendChild(rows);
+
+        var range = document.createElement('div');
+        range.className = 'sched-range';
+        var f1 = document.createElement('div');
+        var l1 = document.createElement('label');
+        l1.className = 'fld';
+        l1.textContent = L('From', 'من');
+        var in1 = document.createElement('input');
+        in1.type = 'date';
+        in1.id = 'sched-from';
+        f1.appendChild(l1);
+        f1.appendChild(in1);
+        var f2 = document.createElement('div');
+        var l2 = document.createElement('label');
+        l2.className = 'fld';
+        l2.textContent = L('To', 'إلى');
+        var in2 = document.createElement('input');
+        in2.type = 'date';
+        in2.id = 'sched-to';
+        f2.appendChild(l2);
+        f2.appendChild(in2);
+        range.appendChild(f1);
+        range.appendChild(f2);
+        wrap.appendChild(range);
+
+        var show = document.createElement('button');
+        show.type = 'button';
+        show.className = 'btn';
+        show.id = 'sched-show';
+        show.textContent = L('Show', 'عرض');
+        wrap.appendChild(show);
+
+        var list = document.createElement('div');
+        list.id = 'sched-list';
+        wrap.appendChild(list);
+
+        show.addEventListener('click', function () { loadScheduleRange(); });
+        return wrap;
+    }
+
+    function paintScheduleRows(schedules) {
+        var rows = document.getElementById('sched-rows');
+        if (!rows) return;
+        rows.innerHTML = '';
+        var live = (schedules || []).filter(function (x) { return x.state !== 'stopped'; });
+        if (!live.length) {
+            var e = document.createElement('div');
+            e.className = 'empty';
+            e.textContent = L('No schedule yet.', 'لا يوجد جدول بعد.');
+            rows.appendChild(e);
+            return;
+        }
+        live.forEach(function (x) {
+            var row = document.createElement('div');
+            row.className = 'lesson-card';
+            var who = document.createElement('div');
+            who.className = 'who2';
+            who.textContent = x.teacher || '';
+            row.appendChild(who);
+            var when = document.createElement('div');
+            when.className = 'when';
+            when.textContent = daysText(x.days) + ' · ' + (x.time || '') + ' · ' + (x.length || '') + ' ' + L('min', 'دقيقة');
+            row.appendChild(when);
+            rows.appendChild(row);
+        });
+    }
+
+    function loadScheduleRange() {
+        var from = document.getElementById('sched-from');
+        var to = document.getElementById('sched-to');
+        var list = document.getElementById('sched-list');
+        if (!list) return;
+        var a = (from && from.value) || '', b = (to && to.value) || '';
+        list.innerHTML = '<div class="empty">' + L('Loading…', 'جارٍ التحميل…') + '</div>';
+        post({ action: 'lessonList', from: a, to: b }).then(function (j) {
+            if (!j || !j.ok) throw new Error('bad');
+            var lessons = (j.lessons || []).filter(function (x) {
+                var d = lessonDay(x);
+                return (!a || d >= a) && (!b || d <= b);
+            }).sort(function (p, q) { return String(lessonDay(p) + ' ' + p.time).localeCompare(String(lessonDay(q) + ' ' + q.time)); });
+            list.innerHTML = '';
+            if (!lessons.length) {
+                var e = document.createElement('div');
+                e.className = 'empty';
+                e.textContent = L('Nothing in that range.', 'لا يوجد شيء في هذه الفترة.');
+                list.appendChild(e);
+                return;
+            }
+            lessons.forEach(function (x) {
+                var row = document.createElement('div');
+                row.className = 'lesson-card';
+                var when = document.createElement('div');
+                when.className = 'when';
+                when.textContent = prettyDate(lessonDay(x)) + ' · ' + lessonTime(x) + ' · ' + (x.length || '') + ' ' + L('min', 'دقيقة');
+                row.appendChild(when);
+                var who = document.createElement('div');
+                who.className = 'who2';
+                who.textContent = x.teacher || '';
+                row.appendChild(who);
+                list.appendChild(row);
+            });
+        })['catch'](function () {
+            list.innerHTML = '<div class="empty">' + L('Could not load, try again.', 'تعذّر التحميل، حاول مرة أخرى.') + '</div>';
+        });
+    }
+
     function renderMenu() {
         var menu = document.getElementById('hub-menu');
         menu.innerHTML = '';
@@ -138,6 +273,42 @@
             set.href = 'settings.html';
             set.textContent = L('Settings', 'الإعدادات');
             menu.appendChild(set);
+        }
+
+        /* a student's own schedule, opened from the menu and closed again from the same button */
+        if (role.role === 'student') {
+            var mine = document.createElement('button');
+            mine.type = 'button';
+            mine.className = 'menu-btn';
+            mine.id = 'hub-schedule';
+            mine.textContent = L('My schedule', 'جدولي');
+            menu.appendChild(mine);
+
+            var panel = buildSchedulePanel();
+            menu.appendChild(panel);
+
+            mine.addEventListener('click', function () {
+                var opening = panel.style.display === 'none';
+                panel.style.display = opening ? '' : 'none';
+                if (!opening) return;
+                var from = document.getElementById('sched-from');
+                var to = document.getElementById('sched-to');
+                var t = new Date();
+                /* the written Arabic date under each field follows a change, so setting the
+                   default by hand tells it, the same as a finger would */
+                var say = function (el) {
+                    try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
+                };
+                if (from && !from.value) { from.value = dayKey(t); say(from); }
+                if (to && !to.value) { to.value = dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() + 30)); say(to); }
+                if (!panel.getAttribute('data-loaded')) {
+                    panel.setAttribute('data-loaded', '1');
+                    post({ action: 'scheduleList' }).then(function (j) {
+                        paintScheduleRows((j && j.schedules) || []);
+                    })['catch'](function () { paintScheduleRows([]); });
+                }
+                loadScheduleRange();
+            });
         }
     }
 
@@ -511,38 +682,6 @@
     }
 
     /* a student's schedule: the lessons ahead of him, with their times, nothing else */
-    function paintSchedule() {
-        if (role.role !== 'student' || !todayBox || !todayLessons) return;
-        var today = T() ? T().todayKey() : dayKey(new Date());
-        var ahead = todayLessons.filter(function (x) { return lessonDay(x) > today; }).slice(0, 20);
-        var box = document.createElement('div');
-        box.className = 'today';
-        var h = document.createElement('h2');
-        h.textContent = L('My schedule', 'جدولي');
-        box.appendChild(h);
-        if (!ahead.length) {
-            var e = document.createElement('div');
-            e.className = 'empty';
-            e.textContent = L('Nothing booked yet.', 'لا يوجد مواعيد بعد.');
-            box.appendChild(e);
-        } else {
-            ahead.forEach(function (x) {
-                var row = document.createElement('div');
-                row.className = 'lesson-card';
-                var when = document.createElement('div');
-                when.className = 'when';
-                when.textContent = lessonWhen(x) + ' · ' + x.length + ' ' + L('min', 'دقيقة');
-                row.appendChild(when);
-                var who2 = document.createElement('div');
-                who2.className = 'who2';
-                who2.textContent = x.teacher;
-                row.appendChild(who2);
-                box.appendChild(row);
-            });
-        }
-        var menu = document.getElementById('hub-menu');
-        if (menu && menu.parentNode) menu.parentNode.insertBefore(box, menu.nextSibling);
-    }
 
     /* what the bridge said, in the page's language: a refusal names its cause rather than a shrug */
     function markReason(j) {
@@ -606,7 +745,6 @@
             todayFailed = false;
             todayLessons = j.lessons || [];
             paintToday();
-            paintSchedule();
         })['catch'](function (e) { failedToday(e, attempt); });
     }
 
@@ -666,9 +804,9 @@
 
     function paintTabs() {
         var bar = document.getElementById('hub-tabs');
-        /* the two options belong to the teacher's page alone. Administration and support keep the
-           home they always had: every item on it, nothing behind a menu */
-        if (role.role !== 'teacher') {
+        /* the split is the teacher's and the student's. Administration and support keep the home
+           they always had: every item on it, nothing behind a menu */
+        if (role.role !== 'teacher' && role.role !== 'student') {
             if (bar) bar.style.display = 'none';
             var m0 = document.getElementById('hub-menu');
             if (m0) m0.style.display = '';

@@ -196,6 +196,15 @@
         .notif-open .notif-hint { font-size: 11px; font-weight: 700; opacity: .8; }
         /* a line of the past day is read-only: it says what happened and who can still act */
         .notif-read { font-size: 12.5px; font-weight: 700; color: #7d2b1f; padding: 2px 2px 8px; line-height: 1.7; }
+        /* the student's own schedule: two dates under it, and a button to show the stretch */
+        .sched-range { display: flex; gap: 8px; margin: 10px 0 8px; }
+        .sched-range > div { flex: 1 1 0; min-width: 0; }
+        .sched-range label.fld { display: block; font-size: 11.5px; font-weight: 800; color: #8a7a5c; margin: 0 0 4px; text-align: start; }
+        .sched-range input { display: block; width: 100%; box-sizing: border-box; padding: 9px 10px; border-radius: 10px;
+            border: 1px solid #e2d6bd; font-family: inherit; font-size: 15px; background: #fff; color: var(--brown); }
+        .today .btn { width: 100%; padding: 11px; border-radius: 12px; border: 0; cursor: pointer;
+            background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%); color: #fff;
+            font-family: inherit; font-size: 14px; font-weight: 800; margin: 0 0 10px; }
         .lesson-acts { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; align-items: center; }
         .lesson-acts .acts-row { display: flex; gap: 16px; justify-content: center; }
         .lesson-acts .act { display: flex; flex-direction: column; align-items: center; width: 52px; }
@@ -301,13 +310,14 @@
     </div>
 
     <script src="wasl-lang.js"></script>
+    <script src="wasl-ar-face.js?v=1"></script>
     <script src="wasl-nav.js?v=7"></script>
     <script src="wasl-session.js?v=2"></script>
     <script src="wasl-token.js?v=2"></script>
     <script src="wasl-config.js"></script>
     <script src="wasl-time.js?v=1"></script>
     <script src="wasl-zones.js?v=1"></script>
-    <script src="wasl-hub.js?v=22"></script>
+    <script src="wasl-hub.js?v=23"></script>
     <script src="wasl-bell.js?v=7"></script>
 </body>
 </html>
