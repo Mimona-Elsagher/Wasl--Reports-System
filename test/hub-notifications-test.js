@@ -81,8 +81,8 @@ const PROBE = `
       var out = {
         heading: card ? (card.querySelector('h2') || {}).textContent : '',
         hasCard: !!card,
-        today: box.innerText.replace(/\\s+/g, ' ').trim(),
-        cardText: card ? card.innerText.replace(/\\s+/g, ' ').trim() : '',
+        today: box.textContent.replace(/\\s+/g, ' ').trim(),
+        cardText: card ? card.textContent.replace(/\\s+/g, ' ').trim() : '',
         unmarked: opens.length,
         reports: links.length,
         readOnly: reads.length,
@@ -90,6 +90,15 @@ const PROBE = `
         reportHrefs: [].map.call(links, function (a) { return a.getAttribute('href'); }),
         bellCount: (document.getElementById('teacher-bell-count') || {}).textContent || ''
       };
+      /* what the page opened on, before anything is tapped */
+      var onTab = document.querySelector('.hub-tab.on');
+      out.startTab = onTab ? onTab.getAttribute('data-tab') : '';
+      out.todayShown = box ? getComputedStyle(box).display !== 'none' : null;
+      /* the card starts closed: the bell opens it, then the first line is tapped */
+      out.closedAtStart = card ? getComputedStyle(card).display === 'none' : null;
+      var bellBtn = document.getElementById('teacher-bell');
+      if (bellBtn) bellBtn.click();
+      out.openAfterBell = card ? getComputedStyle(card).display !== 'none' : null;
       /* open the first unmarked line: the marks must appear under it */
       if (opens.length && !window.__tapped) {
         window.__tapped = 1;
@@ -149,7 +158,9 @@ const server = http.createServer((req, res) => {
   }
   if (u.pathname === '/hub.html') {
     let html = fs.readFileSync(path.join(ROOT, 'hub.html'), 'utf8');
-    html = html.replace('<head>', '<head>' + CLOCK).replace('</body>', PROBE);
+    /* the last visit left the menu open: the page must still open on the dashboard */
+    const PRE = `<script>try{localStorage.setItem('wasl_hub_tab_teacher','menu');}catch(e){}</script>`;
+    html = html.replace('<head>', '<head>' + CLOCK + PRE).replace('</body>', PROBE);
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     return res.end(html);
   }
@@ -190,7 +201,11 @@ function view() {
   LANG = 'en';
   let v = await view();
   ok('today\'s unmarked lesson is in today\'s list', /Salem|Haroun/.test(v.today || '') && /19:00|7:00/.test(v.today || ''), (v.today || '').slice(0, 120));
+  ok('the page opens on the dashboard even when the menu was left open last time',
+     v.startTab === 'dash' && v.todayShown === true, JSON.stringify([v.startTab, v.todayShown]));
   ok('the notifications card is there', v.hasCard === true, JSON.stringify(v).slice(0, 120));
+  ok('but it is closed until the bell is tapped', v.closedAtStart === true && v.openAfterBell === true,
+     JSON.stringify([v.closedAtStart, v.openAfterBell]));
   ok('a lesson of today whose time has passed waits, with its marks to tap', v.unmarked === 1, 'tappable=' + v.unmarked);
   ok('a lesson of a day that has gone waits as a line, with nothing to tap', v.readOnly === 5, 'readOnly=' + v.readOnly);
   /* two words and the lesson: no explanation of the day, no claim about who may act */

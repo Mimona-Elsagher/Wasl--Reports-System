@@ -67,6 +67,7 @@ const PROBE = `
     seen.afterFirstTap = vis();
     bell.click();
     seen.afterSecondTap = vis();
+    bell.click();   /* leave it open for the rest of the test */
     btn.click();
     setTimeout(function () {
       var msg = document.getElementById('hub-msg');
@@ -200,9 +201,9 @@ function view(lang, mode) {
   ok('the bell sits below the navigation pills, not under them', v.bellBelowNav === true);
   ok('the bell and the language button keep the same space from each edge',
      Math.abs((v.gapLeft || 0) - (v.gapRight || 0)) <= 2, JSON.stringify([v.gapLeft, v.gapRight]));
-  ok('the bell opens the notifications', v.toggle && v.toggle.atStart === true);
-  ok('tapping it again closes them', v.toggle && v.toggle.afterFirstTap === false, JSON.stringify(v.toggle));
-  ok('and a third tap opens them again', v.toggle && v.toggle.afterSecondTap === true, JSON.stringify(v.toggle));
+  ok('the notifications start closed', v.toggle && v.toggle.atStart === false, JSON.stringify(v.toggle));
+  ok('the bell opens them', v.toggle && v.toggle.afterFirstTap === true, JSON.stringify(v.toggle));
+  ok('tapping it again closes them', v.toggle && v.toggle.afterSecondTap === false, JSON.stringify(v.toggle));
 
   server.close();
   console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');

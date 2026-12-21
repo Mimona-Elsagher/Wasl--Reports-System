@@ -385,9 +385,9 @@
         return acts;
     }
 
-    /* the bell opens the notifications and closes them again: one control, two states. The card is
-       drawn as usual, and this decides whether it is on screen. */
-    var notifOpen = true;
+    /* The bell opens the notifications and closes them again: one control, two states. The card is
+       drawn as usual and stays closed until it is asked for; the count on the bell is always there. */
+    var notifOpen = false;
     function showNotifications(open) {
         notifOpen = !!open;
         var card = document.getElementById('hub-missing');
@@ -683,10 +683,10 @@
         for (var i = 0; i < tabs.length; i++) {
             tabs[i].addEventListener('click', function () { applyTab(this.getAttribute('data-tab')); });
         }
+        /* the page opens on the dashboard every time: a tab left open last visit is not a
+           reason to open on the menu, and a link may still say which tab it wants */
         var start = 'dash';
-        try { start = localStorage.getItem(TAB_KEY) || 'dash'; } catch (e) {}
         if (location.hash === '#menu') start = 'menu';
-        if (location.hash === '#dash') start = 'dash';
         applyTab(start);
     }
 
