@@ -22,7 +22,11 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black">
     <meta name="apple-mobile-web-app-title" content="Wasl Reports">
     <title>Wasl Academy</title>
-    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <!-- the fonts come after the first paint: the page shows at once in the phone's own
+         letters and the two faces swap in when they land, instead of holding the screen -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&family=Inter:wght@400;600;700;800&display=swap" media="print" onload="this.media='all'">
     <style>
         :root { --gold: #b4975a; --dark-gold: #8e733f; --cream: #fcfaf7; --brown: #3d2c1d; }
         * { box-sizing: border-box; }
@@ -196,15 +200,17 @@
         .notif-open .notif-hint { font-size: 11px; font-weight: 700; opacity: .8; }
         /* a line of the past day is read-only: it says what happened and who can still act */
         .notif-read { font-size: 12.5px; font-weight: 700; color: #7d2b1f; padding: 2px 2px 8px; line-height: 1.7; }
-        /* the student's own schedule: two dates under it, and a button to show the stretch */
-        .sched-range { display: flex; gap: 8px; margin: 10px 0 8px; }
-        .sched-range > div { flex: 1 1 0; min-width: 0; }
-        .sched-range label.fld { display: block; font-size: 11.5px; font-weight: 800; color: #8a7a5c; margin: 0 0 4px; text-align: start; }
-        .sched-range input { display: block; width: 100%; box-sizing: border-box; padding: 9px 10px; border-radius: 10px;
-            border: 1px solid #e2d6bd; font-family: inherit; font-size: 15px; background: #fff; color: var(--brown); }
-        .today .btn { width: 100%; padding: 11px; border-radius: 12px; border: 0; cursor: pointer;
-            background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%); color: #fff;
-            font-family: inherit; font-size: 14px; font-weight: 800; margin: 0 0 10px; }
+        /* the student's card leads with the time: the biggest thing on it, in its own box,
+           with the length under it and the teacher's name below */
+        .time-box { border: 1.5px solid #e6d8b6; background: #fdf8ee; border-radius: 14px;
+            padding: 10px 12px 11px; margin: 0 0 8px; display: flex; flex-direction: column;
+            align-items: center; gap: 2px; }
+        .time-big { font-size: 30px; font-weight: 800; color: #8e733f; line-height: 1.12; letter-spacing: .5px; }
+        .time-dur { font-size: 13px; font-weight: 800; color: #8a7a5c; }
+        .time-tchr { font-size: 15px; font-weight: 800; color: var(--brown); margin-top: 4px; }
+        html.wasl-dark .time-box { background: #241d15; border-color: #4a3d2a; }
+        html.wasl-dark .time-big { color: #e9d9b6; }
+        html.wasl-dark .time-tchr { color: #f1e6cd; }
         .lesson-acts { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; align-items: center; }
         .lesson-acts .acts-row { display: flex; gap: 16px; justify-content: center; }
         .lesson-acts .act { display: flex; flex-direction: column; align-items: center; width: 52px; }
@@ -293,7 +299,7 @@
             </button>
             <button type="button" class="lang-pill" id="lang-btn" data-en="العربية" data-ar="English">العربية</button>
         </div>
-        <div class="logo-wrap"><img src="logo.jpg" alt="Wasl Academy Logo"></div>
+        <div class="logo-wrap"><img src="logo-224.jpg" alt="Wasl Academy Logo" width="112" height="112"></div>
         <h1>Wasl Academy</h1>
         <p class="who" id="who"></p>
 
@@ -317,7 +323,7 @@
     <script src="wasl-config.js"></script>
     <script src="wasl-time.js?v=1"></script>
     <script src="wasl-zones.js?v=1"></script>
-    <script src="wasl-hub.js?v=23"></script>
+    <script src="wasl-hub.js?v=24"></script>
     <script src="wasl-bell.js?v=7"></script>
 </body>
 </html>

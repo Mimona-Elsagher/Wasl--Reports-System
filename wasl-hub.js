@@ -54,124 +54,6 @@
         return String(csv || '').split(',').filter(Boolean).map(dayName).join(' · ');
     }
 
-    /* The student's own schedule, in the shape administration sees it: the teacher, the days it
-       runs on, the time and the length. Under it, two dates, so they can look at any stretch. */
-    function buildSchedulePanel() {
-        var wrap = document.createElement('div');
-        wrap.className = 'today';
-        wrap.id = 'sched-panel';
-        wrap.style.display = 'none';
-
-        /* the button that opens this panel already says its name */
-        var rows = document.createElement('div');
-        rows.id = 'sched-rows';
-        wrap.appendChild(rows);
-
-        var range = document.createElement('div');
-        range.className = 'sched-range';
-        var f1 = document.createElement('div');
-        var l1 = document.createElement('label');
-        l1.className = 'fld';
-        l1.textContent = L('From', 'من');
-        var in1 = document.createElement('input');
-        in1.type = 'date';
-        in1.id = 'sched-from';
-        f1.appendChild(l1);
-        f1.appendChild(in1);
-        var f2 = document.createElement('div');
-        var l2 = document.createElement('label');
-        l2.className = 'fld';
-        l2.textContent = L('To', 'إلى');
-        var in2 = document.createElement('input');
-        in2.type = 'date';
-        in2.id = 'sched-to';
-        f2.appendChild(l2);
-        f2.appendChild(in2);
-        range.appendChild(f1);
-        range.appendChild(f2);
-        wrap.appendChild(range);
-
-        var show = document.createElement('button');
-        show.type = 'button';
-        show.className = 'btn';
-        show.id = 'sched-show';
-        show.textContent = L('Show', 'عرض');
-        wrap.appendChild(show);
-
-        var list = document.createElement('div');
-        list.id = 'sched-list';
-        wrap.appendChild(list);
-
-        show.addEventListener('click', function () { loadScheduleRange(); });
-        return wrap;
-    }
-
-    function paintScheduleRows(schedules) {
-        var rows = document.getElementById('sched-rows');
-        if (!rows) return;
-        rows.innerHTML = '';
-        var live = (schedules || []).filter(function (x) { return x.state !== 'stopped'; });
-        if (!live.length) {
-            var e = document.createElement('div');
-            e.className = 'empty';
-            e.textContent = L('No schedule yet.', 'لا يوجد جدول بعد.');
-            rows.appendChild(e);
-            return;
-        }
-        live.forEach(function (x) {
-            var row = document.createElement('div');
-            row.className = 'lesson-card';
-            var who = document.createElement('div');
-            who.className = 'who2';
-            who.textContent = x.teacher || '';
-            row.appendChild(who);
-            var when = document.createElement('div');
-            when.className = 'when';
-            when.textContent = daysText(x.days) + ' · ' + (x.time || '') + ' · ' + (x.length || '') + ' ' + L('min', 'دقيقة');
-            row.appendChild(when);
-            rows.appendChild(row);
-        });
-    }
-
-    function loadScheduleRange() {
-        var from = document.getElementById('sched-from');
-        var to = document.getElementById('sched-to');
-        var list = document.getElementById('sched-list');
-        if (!list) return;
-        var a = (from && from.value) || '', b = (to && to.value) || '';
-        list.innerHTML = '<div class="empty">' + L('Loading…', 'جارٍ التحميل…') + '</div>';
-        post({ action: 'lessonList', from: a, to: b }).then(function (j) {
-            if (!j || !j.ok) throw new Error('bad');
-            var lessons = (j.lessons || []).filter(function (x) {
-                var d = lessonDay(x);
-                return (!a || d >= a) && (!b || d <= b);
-            }).sort(function (p, q) { return String(lessonDay(p) + ' ' + p.time).localeCompare(String(lessonDay(q) + ' ' + q.time)); });
-            list.innerHTML = '';
-            if (!lessons.length) {
-                var e = document.createElement('div');
-                e.className = 'empty';
-                e.textContent = L('Nothing in that range.', 'لا يوجد شيء في هذه الفترة.');
-                list.appendChild(e);
-                return;
-            }
-            lessons.forEach(function (x) {
-                var row = document.createElement('div');
-                row.className = 'lesson-card';
-                var when = document.createElement('div');
-                when.className = 'when';
-                when.textContent = prettyDate(lessonDay(x)) + ' · ' + lessonTime(x) + ' · ' + (x.length || '') + ' ' + L('min', 'دقيقة');
-                row.appendChild(when);
-                var who = document.createElement('div');
-                who.className = 'who2';
-                who.textContent = x.teacher || '';
-                row.appendChild(who);
-                list.appendChild(row);
-            });
-        })['catch'](function () {
-            list.innerHTML = '<div class="empty">' + L('Could not load, try again.', 'تعذّر التحميل، حاول مرة أخرى.') + '</div>';
-        });
-    }
-
     function renderMenu() {
         var menu = document.getElementById('hub-menu');
         menu.innerHTML = '';
@@ -275,40 +157,14 @@
             menu.appendChild(set);
         }
 
-        /* a student's own schedule, opened from the menu and closed again from the same button */
+        /* a student's own schedule: its own page, the same way the two reports open */
         if (role.role === 'student') {
-            var mine = document.createElement('button');
-            mine.type = 'button';
+            var mine = document.createElement('a');
             mine.className = 'menu-btn';
             mine.id = 'hub-schedule';
+            mine.href = 'student-schedule.html';
             mine.textContent = L('My schedule', 'جدولي');
             menu.appendChild(mine);
-
-            var panel = buildSchedulePanel();
-            menu.appendChild(panel);
-
-            mine.addEventListener('click', function () {
-                var opening = panel.style.display === 'none';
-                panel.style.display = opening ? '' : 'none';
-                if (!opening) return;
-                var from = document.getElementById('sched-from');
-                var to = document.getElementById('sched-to');
-                var t = new Date();
-                /* the written Arabic date under each field follows a change, so setting the
-                   default by hand tells it, the same as a finger would */
-                var say = function (el) {
-                    try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
-                };
-                if (from && !from.value) { from.value = dayKey(t); say(from); }
-                if (to && !to.value) { to.value = dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() + 30)); say(to); }
-                if (!panel.getAttribute('data-loaded')) {
-                    panel.setAttribute('data-loaded', '1');
-                    post({ action: 'scheduleList' }).then(function (j) {
-                        paintScheduleRows((j && j.schedules) || []);
-                    })['catch'](function () { paintScheduleRows([]); });
-                }
-                loadScheduleRange();
-            });
         }
     }
 
@@ -452,10 +308,48 @@
     /* the notifications, on the home page above the lessons. Every line here is something the
        teacher still has to do about a day that has ended, and every line is tappable: an unmarked
        lesson opens its marks, a missing report opens the report. It stays until he has done it. */
+    /* A student's notifications are the reports that have just arrived: a teacher saved one for
+       their lesson, and the note says so for twelve hours and no longer. The report itself stays
+       where it always was, so the note only has to point at it. */
+    var STUDENT_NOTIF_HOURS = 12;
+    function studentNotifs() {
+        if (role.role !== 'student' || !todayLessons) return [];
+        var now = Date.now();
+        return todayLessons.filter(function (x) {
+            var ms = Number(x.report_ms || 0);
+            return ms > 0 && (now - ms) < STUDENT_NOTIF_HOURS * 3600 * 1000;
+        }).sort(function (a, b) { return Number(b.report_ms) - Number(a.report_ms); });
+    }
+
+    function paintStudentNotifs() {
+        var items = studentNotifs();
+        if (!items.length) { paintBellCount(0); return; }
+        var box = document.createElement('div');
+        box.id = 'hub-missing';
+        box.className = 'missing-card';
+        var h = document.createElement('h2');
+        h.textContent = L('Notifications', 'التنبيهات');
+        box.appendChild(h);
+        items.forEach(function (les) {
+            var a = document.createElement('a');
+            a.className = 'lesson-link';
+            a.href = 'daily-report.html?lesson=' + encodeURIComponent(les.lesson_id);
+            a.textContent = L('New report · ' + prettyDate(lessonDay(les)),
+                              'تقرير جديد · ' + prettyDate(lessonDay(les)));
+            box.appendChild(a);
+        });
+        todayBox.parentNode.insertBefore(box, todayBox);
+        paintBellCount(items.length);
+        var tabNow = 'dash';
+        try { tabNow = localStorage.getItem(TAB_KEY) || 'dash'; } catch (e) {}
+        if (tabNow === 'menu' || !notifOpen) box.style.display = 'none';
+    }
+
     function paintMissing() {
         var old = document.getElementById('hub-missing');
         if (old && old.parentNode) old.parentNode.removeChild(old);
         if (!todayBox || !todayBox.parentNode) return;
+        if (role.role === 'student') { paintStudentNotifs(); return; }
         if (!todayLessons || role.role !== 'teacher') return;
         var waiting = todayLessons.filter(function (x) { return timeHasPassed(x) && stillInTheWeek(x) && waitingOnTeacher(x); })
             .sort(function (a, b) { return String(lessonDay(a) + ' ' + lessonTime(a)).localeCompare(String(lessonDay(b) + ' ' + lessonTime(b))); });
@@ -570,7 +464,7 @@
         var btn = document.getElementById('teacher-bell');
         var badge = document.getElementById('teacher-bell-count');
         if (!btn) return;
-        btn.style.display = role.role === 'teacher' ? '' : 'none';
+        btn.style.display = (role.role === 'teacher' || role.role === 'student') ? '' : 'none';
         if (!badge) return;
         badge.textContent = n ? String(n) : '';
         badge.className = 'teacher-bell-count' + (n ? ' on' : '');
@@ -583,7 +477,15 @@
         /* a load that failed twice leaves the cause on the page and nothing else: an empty day
            is a fact, and a page that did not load has not learned it */
         if (todayFailed) return;
-        if (!todayLessons) return;
+        if (!todayLessons) {
+            /* the page is up before the day is: the box says it is on its way rather than
+               showing nothing at all while the bridge answers */
+            var wait = document.createElement('div');
+            wait.className = 'empty';
+            wait.textContent = L('Loading…', 'جارٍ التحميل…');
+            todayBox.appendChild(wait);
+            return;
+        }
         var today = T() ? T().todayKey() : dayKey(new Date());
         /* today's lessons are today's alone: at 00:00 yesterday's leave this list, whatever
            their status or report. The missing reports live on their own card above. */
@@ -617,12 +519,32 @@
             var card = document.createElement('div');
             card.className = 'lesson-card';
 
-            var when = document.createElement('div');
-            when.className = 'when';
-            var itsDay = lessonDay(les);
-            when.textContent = (itsDay === today ? '' : prettyDate(itsDay) + ' · ')
-                + lessonTime(les) + ' · ' + les.length + ' ' + L('min', 'دقيقة');
-            card.appendChild(when);
+            /* A student's card leads with the time: it is the thing they came to see. The time
+               sits in a box of its own, the length under it, then the teacher's name. */
+            if (role.role === 'student') {
+                var box = document.createElement('div');
+                box.className = 'time-box';
+                var big = document.createElement('div');
+                big.className = 'time-big';
+                big.textContent = lessonTime(les);
+                var dur = document.createElement('div');
+                dur.className = 'time-dur';
+                dur.textContent = les.length + ' ' + L('min', 'دقيقة');
+                var tch = document.createElement('div');
+                tch.className = 'time-tchr';
+                tch.textContent = les.teacher || '';
+                box.appendChild(big);
+                box.appendChild(dur);
+                box.appendChild(tch);
+                card.appendChild(box);
+            } else {
+                var when = document.createElement('div');
+                when.className = 'when';
+                var itsDay = lessonDay(les);
+                when.textContent = (itsDay === today ? '' : prettyDate(itsDay) + ' · ')
+                    + lessonTime(les) + ' · ' + les.length + ' ' + L('min', 'دقيقة');
+                card.appendChild(when);
+            }
 
             if (needsReport(les)) {
                 var miss = document.createElement('div');
@@ -638,10 +560,12 @@
                 card.insertBefore(tag, card.firstChild);
             }
 
-            var who2 = document.createElement('div');
-            who2.className = 'who2';
-            who2.textContent = role.role === 'student' ? les.teacher : les.student;
-            card.appendChild(who2);
+            if (role.role !== 'student') {
+                var who2 = document.createElement('div');
+                who2.className = 'who2';
+                who2.textContent = les.student;
+                card.appendChild(who2);
+            }
 
             /* where the student is, when that is not the same clock as this device */
             if (role.role !== 'student' && les.student_zone && window.WASL_ZONES && T()
@@ -721,6 +645,7 @@
             if (j && j.ok) {
                 les.status = status;
                 hubMsg('');
+                writeDayCache(todayLessons);
                 paintToday();
                 return;
             }
@@ -731,8 +656,30 @@
         });
     }
 
+    /* The day that was read the last time this page opened, kept on the device. It paints the
+       dashboard at once, before the bridge has answered, and only on the same day: a list from
+       yesterday is not today's day, so it is never used. The fresh answer replaces it. */
+    var CACHE_KEY = 'wasl_hub_day_' + String(role.role || '') + '_' + String(role.name || '');
+    function readDayCache() {
+        try {
+            var raw = localStorage.getItem(CACHE_KEY);
+            if (!raw) return null;
+            var o = JSON.parse(raw);
+            if (!o || !o.at || !o.lessons) return null;
+            if (dayKey(new Date(Number(o.at))) !== dayKey(new Date())) return null;
+            return o.lessons;
+        } catch (e) { return null; }
+    }
+    function writeDayCache(lessons) {
+        try { localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), lessons: lessons })); } catch (e) {}
+    }
+
     function loadToday(attempt) {
         if (!todayBox || isStaffRole) return;
+        if (!attempt && !todayLessons) {
+            var kept = readDayCache();
+            if (kept) { todayLessons = kept; paintToday(); }
+        }
         var t = new Date();
         /* a teacher's notifications live a full week, so the window reaches back far enough to hold
            them: eight days covers today's lessons and the seven days of notifications before it.
@@ -744,6 +691,7 @@
             if (!j || !j.ok) { failedToday(j, attempt); return; }
             todayFailed = false;
             todayLessons = j.lessons || [];
+            writeDayCache(todayLessons);
             paintToday();
         })['catch'](function (e) { failedToday(e, attempt); });
     }
@@ -831,6 +779,8 @@
     paintWho();
     renderMenu();
     paintTabs();
+    /* the frame of the day is on the screen before the bridge is asked for it */
+    paintToday();
     loadToday();
 
     var bellBtn = document.getElementById('teacher-bell');

@@ -1,7 +1,6 @@
 /* The student's page: the same split the teacher's page has. It opens on the dashboard, which is
-   today's lessons and nothing else; the menu carries the two report doors and «جدولي», which opens
-   the student's own schedule — the teacher, the days, the time, the length — with two dates under
-   it to look at any stretch.
+   today's lessons and nothing else, and the card leads with the time; the menu carries the two
+   report doors and «جدولي», which is a page of its own, the same way the reports open.
    node test/student-split-test.js */
 const fs = require('fs'), path = require('path'), http = require('http');
 const { execFile } = require('child_process');
@@ -32,14 +31,9 @@ const CLOCK = `
 </script>`;
 
 const LESSONS = [
-  { lesson_id: 'L1', date: '2026-12-19', time: '19:00', length: 30, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: 'done', trial: false, has_report: true },
-  { lesson_id: 'L2', date: '2026-12-22', time: '19:00', length: 30, teacher: 'Menna Nour', student: 'Haroun Alqirsh', status: '', trial: false, has_report: false },
-  { lesson_id: 'L3', date: '2026-12-24', time: '19:00', length: 45, teacher: 'Aziza Elnelly', student: 'Haroun Alqirsh', status: '', trial: false, has_report: false }
-];
-
-const SCHEDULES = [
-  { schedule_id: 'S1', student: 'Haroun Alqirsh', teacher: 'Menna Nour', days: '6,1,3', time: '19:00', length: 30,
-    start_date: '2026-12-01', end_date: '2027-03-01', period: 'weekly', state: 'active' }
+  { lesson_id: 'L1', date: '2026-12-19', time: '19:00', length: 30, teacher: 'Menna Nour', student: 'Haroun Alqirsh', trial: false },
+  { lesson_id: 'L2', date: '2026-12-22', time: '19:00', length: 30, teacher: 'Menna Nour', student: 'Haroun Alqirsh', trial: false },
+  { lesson_id: 'L3', date: '2026-12-24', time: '19:00', length: 45, teacher: 'Aziza Elnelly', student: 'Haroun Alqirsh', trial: false }
 ];
 
 const PROBE = `
@@ -49,7 +43,8 @@ const PROBE = `
   (function again() {
     var tabs = document.getElementById('hub-tabs');
     var today = document.getElementById('hub-today');
-    if (!tabs || !today || !today.children.length) {
+    var t = today ? today.innerText.trim() : '';
+    if (!tabs || !today || !t || /Loading|جارٍ التحميل/.test(t)) {
       if (tries++ > 300) { document.body.setAttribute('data-view', '{}'); return; }
       setTimeout(again, 50); return;
     }
@@ -59,36 +54,25 @@ const PROBE = `
     out.startTab = (document.querySelector('.hub-tab.on') || {}).getAttribute
       ? document.querySelector('.hub-tab.on').getAttribute('data-tab') : '';
     out.today = today.textContent.replace(/\\s+/g, ' ').trim();
-    /* the dashboard is today's lessons only: the schedule is not on it */
-    out.scheduleOnDashboard = !!today.querySelector('#sched-panel');
+    /* the time is the loudest thing on the card: it has a box of its own, the length under it
+       and the teacher below that */
+    var box = today.querySelector('.time-box');
+    out.timeBox = !!box;
+    out.big = box && box.querySelector('.time-big') ? box.querySelector('.time-big').textContent.trim() : '';
+    out.bigSize = box && box.querySelector('.time-big') ? parseFloat(getComputedStyle(box.querySelector('.time-big')).fontSize) : 0;
+    out.dur = box && box.querySelector('.time-dur') ? box.querySelector('.time-dur').textContent.trim() : '';
+    out.tchr = box && box.querySelector('.time-tchr') ? box.querySelector('.time-tchr').textContent.trim() : '';
+    /* the box sits above everything else on the card */
+    out.boxFirst = !!(box && box.parentNode && box.parentNode.firstElementChild === box);
 
     document.getElementById('tab-menu').click();
     var menu = document.getElementById('hub-menu');
     out.menuItems = [].map.call(menu.querySelectorAll('.menu-btn'), function (b) { return b.textContent.trim(); });
-
-    document.getElementById('hub-schedule').click();
-    setTimeout(function () {
-      var panel = document.getElementById('sched-panel');
-      out.panelOpen = !!panel && getComputedStyle(panel).display !== 'none';
-      out.rows = panel ? panel.querySelector('#sched-rows').textContent.replace(/\\s+/g, ' ').trim() : '';
-      var from = document.getElementById('sched-from'), to = document.getElementById('sched-to');
-      out.rangeShown = !!(from && to && getComputedStyle(from).display !== 'none');
-      out.defaultFrom = from ? from.value : '';
-      document.getElementById('sched-show').click();
-      setTimeout(function () {
-        var list = document.getElementById('sched-list');
-        out.range = list ? list.textContent.replace(/\\s+/g, ' ').trim() : '';
-        out.rangeRows = list ? list.querySelectorAll('.lesson-card').length : 0;
-        /* narrow the stretch: only the last of the three falls inside it */
-        from.value = '2026-12-23'; to.value = '2026-12-25';
-        document.getElementById('sched-show').click();
-        setTimeout(function () {
-          out.narrowed = list ? list.textContent.replace(/\\s+/g, ' ').trim() : '';
-          out.narrowedRows = list ? list.querySelectorAll('.lesson-card').length : 0;
-          document.body.setAttribute('data-view', JSON.stringify(out));
-        }, 900);
-      }, 900);
-    }, 900);
+    var mine = document.getElementById('hub-schedule');
+    out.mineTag = mine ? mine.tagName : '';
+    out.mineHref = mine ? (mine.getAttribute('href') || '') : '';
+    out.scheduleOnDashboard = !!today.querySelector('#sched-panel, .sched-range');
+    document.body.setAttribute('data-view', JSON.stringify(out));
   })();
 })();
 </script>
@@ -103,9 +87,8 @@ const server = http.createServer((req, res) => {
       let body = {};
       try { body = JSON.parse(b || '{}'); } catch (e) {}
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      if (body.action === 'lessonList') return res.end(JSON.stringify({ ok: true, version: 65, lessons: LESSONS }));
-      if (body.action === 'scheduleList') return res.end(JSON.stringify({ ok: true, version: 65, schedules: SCHEDULES }));
-      return res.end(JSON.stringify({ ok: true, version: 65 }));
+      if (body.action === 'lessonList') return res.end(JSON.stringify({ ok: true, version: 66, lessons: LESSONS }));
+      return res.end(JSON.stringify({ ok: true, version: 66 }));
     });
     return;
   }
@@ -160,24 +143,24 @@ function view(lang) {
   ok('the student page carries the two tabs', v.tabsShown === true, JSON.stringify(v.tabLabels));
   ok('it opens on the dashboard', v.startTab === 'dash', v.startTab);
   ok('the dashboard is today\'s lessons only', /Menna Nour/.test(v.today || '') && /7:00|19:00/.test(v.today || '')
-     && !/22\/12|24\/12/.test(v.today || ''), (v.today || '').slice(0, 120));
-  ok('and the schedule is not on it', v.scheduleOnDashboard === false);
+     && !/22\/12|24\/12/.test(v.today || ''), (v.today || '').slice(0, 140));
+  ok('the time has a box of its own, first on the card', v.timeBox === true && v.boxFirst === true);
+  ok('the time is the loudest thing on the card', v.bigSize >= 24 && /7:00|19:00/.test(v.big || ''),
+     JSON.stringify([v.big, v.bigSize]));
+  ok('the length sits under the time', /30 min/.test(v.dur || ''), v.dur);
+  ok('and the teacher under the length', /Menna Nour/.test(v.tchr || ''), v.tchr);
   ok('the menu carries the two report doors and جدولي',
      (v.menuItems || []).join(' | ') === 'Monthly reports | Daily reports | My schedule', JSON.stringify(v.menuItems));
-  ok('جدولي opens the schedule', v.panelOpen === true);
-  ok('it shows the teacher, the days, the time and the length',
-     /Menna Nour/.test(v.rows || '') && /Sat/.test(v.rows || '') && /19:00/.test(v.rows || '') && /30 min/.test(v.rows || ''),
-     v.rows);
-  ok('two dates sit under it', v.rangeShown === true && v.defaultFrom === '2026-12-19', JSON.stringify([v.rangeShown, v.defaultFrom]));
-  ok('and the stretch lists the lessons in it', v.rangeRows === 3, 'rows=' + v.rangeRows);
-  ok('narrowing the dates narrows the list', v.narrowedRows === 1 && /24\/12\/2026|12\/24\/2026/.test(v.narrowed || ''),
-     JSON.stringify([v.narrowedRows, v.narrowed]));
+  ok('جدولي is a door to its own page, not a panel inside this one',
+     v.mineTag === 'A' && v.mineHref === 'student-schedule.html', JSON.stringify([v.mineTag, v.mineHref]));
+  ok('the schedule is not on the dashboard', v.scheduleOnDashboard === false);
 
   v = await view('ar');
   ok('Arabic: the tabs and the dashboard', v.tabsShown === true && v.startTab === 'dash');
   ok('Arabic: the menu is التقارير الشهرية · التقارير اليومية · جدولي',
      (v.menuItems || []).join(' | ') === 'التقارير الشهرية | التقارير اليومية | جدولي', JSON.stringify(v.menuItems));
-  ok('Arabic: the schedule row is in Arabic', /منة|Menna/.test(v.rows || '') && /السبت/.test(v.rows || '') && /دقيقة/.test(v.rows || ''), v.rows);
+  ok('Arabic: the card still leads with the time, in a box', v.timeBox === true && /٧:٠٠|7:00/.test(v.big || ''), v.big);
+  ok('Arabic: the length under it, in Arabic', /دقيقة/.test(v.dur || ''), v.dur);
 
   server.close();
   console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');

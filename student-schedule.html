@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" id="html-root">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wasl Academy · جدولي</title>
+    <script>
+    /* her phone keeps old copies of these pages: every visit opens a fresh copy once */
+    (function () {
+        try {
+            if (/[?&]t=/.test(location.search)) return;
+            var p = location.pathname.split('/').pop() || 'index.html';
+            var q = (location.search ? location.search + '&t=' : '?t=') + Date.now() + (location.hash || '');
+            location.replace(p + q);
+        } catch (e) {}
+    })();
+    </script>
+    <style>
+        :root { --gold: #b4975a; --dark-gold: #8e733f; --brown: #4a3d2a; --cream: #fbf7ef; }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: var(--cream); font-family: -apple-system, "Segoe UI", Tahoma, sans-serif; color: var(--brown); }
+        .app-shell { max-width: 720px; margin: 0 auto; padding: 18px 16px 40px; }
+        .top-row { display: flex; justify-content: space-between; margin-bottom: 14px; }
+        .pill { padding: 8px 14px; border-radius: 999px; border: 1.5px solid var(--gold); background: #fff;
+                color: var(--dark-gold); font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+        h1 { font-size: 20px; margin: 0 0 14px; }
+        .card { background: #fff; border: 1px solid #efe4cf; border-radius: 18px; padding: 14px; margin-bottom: 14px; }
+        .row { display: flex; gap: 10px; margin-bottom: 10px; }
+        .row > div, .row > * { min-width: 0; max-width: 100%; }
+        input { min-width: 0; max-width: 100%; box-sizing: border-box; }
+        input[type="date"] { -webkit-appearance: none; appearance: none; min-width: 0; width: 100%; max-width: 100%; }
+        .row > div { flex: 1 1 0; }
+        .fld { display: block; font-size: 12.5px; font-weight: 700; color: var(--dark-gold); margin-bottom: 5px; }
+        input { width: 100%; padding: 10px 11px; border: 1.5px solid #e2d6bd; border-radius: 12px;
+                font-family: inherit; font-size: 14px; background: #fff; color: var(--brown); }
+        .btn { flex: 1 1 0; padding: 12px; border-radius: 13px; border: 1.5px solid var(--gold);
+               background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%); color: #fff;
+               font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+        /* the schedule, one fact to a line: the label at the reading edge, the value beside it */
+        .sched-line { display: flex; align-items: baseline; gap: 10px; padding: 7px 2px;
+            border-top: 1px solid #f2e8d6; }
+        .sched-line:first-child { border-top: 0; }
+        .sched-line .k { flex: 0 0 auto; font-size: 12.5px; font-weight: 700; color: var(--dark-gold); }
+        .sched-line .v { flex: 1 1 auto; font-size: 15px; font-weight: 800; text-align: end; }
+        .sched-sep { height: 1px; background: #e6d8b6; margin: 10px 2px; }
+        .lesson { border-top: 1px solid #f2e8d6; padding: 10px 2px; }
+        .lesson:first-child { border-top: 0; }
+        .lesson .when { font-size: 12.5px; font-weight: 800; color: #8e733f; }
+        .lesson .who { font-size: 14px; font-weight: 800; margin-top: 2px; }
+        .msg { font-size: 12.5px; font-weight: 700; margin: 0 0 10px; min-height: 16px; color: #c0392b; }
+        .empty { font-size: 13px; color: #a08a5f; padding: 12px 2px; text-align: center; }
+    </style>
+    <link rel="stylesheet" href="wasl-dark.css?v=8">
+</head>
+<body>
+    <div class="app-shell">
+        <div class="top-row">
+            <button type="button" class="pill" id="back">→ رجوع</button>
+            <button type="button" class="pill" id="lang-btn">English</button>
+        </div>
+        <h1 id="title">جدولي</h1>
+
+        <div class="card" id="sched-card">
+            <div id="sched-lines"></div>
+        </div>
+
+        <div class="card">
+            <div class="row">
+                <div>
+                    <label class="fld" id="lbl-from"></label>
+                    <input type="date" id="f-from">
+                </div>
+                <div>
+                    <label class="fld" id="lbl-to"></label>
+                    <input type="date" id="f-to">
+                </div>
+            </div>
+            <div class="row">
+                <button type="button" class="btn" id="f-show"></button>
+            </div>
+        </div>
+
+        <p class="msg" id="msg"></p>
+
+        <div class="card">
+            <div id="list"></div>
+        </div>
+    </div>
+
+    <script src="wasl-lang.js"></script>
+    <script src="wasl-ar-face.js?v=1"></script>
+    <script src="wasl-nav.js?v=7"></script>
+    <script src="wasl-session.js?v=2"></script>
+    <script src="wasl-token.js?v=2"></script>
+    <script src="wasl-config.js"></script>
+    <script src="wasl-time.js?v=1"></script>
+    <script>
+    (function () {
+        var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
+        if (!role || role.role !== 'student') { location.replace('hub.html'); return; }
+        var CFG = window.WASL_CONFIG || {};
+
+        function isAr() { return !!(window.WASL_LANG && WASL_LANG.get() === 'ar'); }
+        function L(en, ar) { return isAr() ? ar : en; }
+        function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+        function two(n) { return (n < 10 ? '0' : '') + n; }
+        function dayKey(d) { return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
+        function post(body) {
+            return fetch(CFG.SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+                .then(function (r) { return r.json(); });
+        }
+        function setMsg(t) { document.getElementById('msg').textContent = t || ''; }
+
+        var DAY_NAMES = [
+            { n: 6, en: 'Sat', ar: 'السبت' }, { n: 0, en: 'Sun', ar: 'الأحد' },
+            { n: 1, en: 'Mon', ar: 'الاثنين' }, { n: 2, en: 'Tue', ar: 'الثلاثاء' },
+            { n: 3, en: 'Wed', ar: 'الأربعاء' }, { n: 4, en: 'Thu', ar: 'الخميس' },
+            { n: 5, en: 'Fri', ar: 'الجمعة' }
+        ];
+        function dayName(k) {
+            for (var i = 0; i < DAY_NAMES.length; i++) if (String(DAY_NAMES[i].n) === String(k)) return L(DAY_NAMES[i].en, DAY_NAMES[i].ar);
+            return '';
+        }
+        function daysText(csv) {
+            return String(csv || '').split(',').filter(Boolean).map(dayName).filter(Boolean).join(' · ');
+        }
+        function T() { return window.WASL_TIME; }
+        function dayOf(x) { return T() ? T().dayOf(x) : String(x.date || ''); }
+        function timeOf(x) { return T() ? T().pretty(x, isAr()) : String(x.time || ''); }
+        function writtenDay(key) {
+            var p = String(key || '').split('-');
+            if (p.length !== 3) return String(key || '');
+            return p[2] + '/' + p[1] + '/' + p[0];
+        }
+
+        function paintStatic() {
+            document.documentElement.lang = isAr() ? 'ar' : 'en';
+            document.documentElement.dir = isAr() ? 'rtl' : 'ltr';
+            document.getElementById('title').textContent = L('My schedule', 'جدولي');
+            document.getElementById('back').textContent = isAr() ? '→ رجوع' : '← Back';
+            document.getElementById('lang-btn').textContent = isAr() ? 'English' : 'العربية';
+            document.getElementById('lbl-from').textContent = L('From', 'من');
+            document.getElementById('lbl-to').textContent = L('To', 'إلى');
+            document.getElementById('f-show').textContent = L('Show', 'اعرض');
+        }
+
+        /* the schedule itself: the teacher, the days, the time, the length, each on its own line */
+        function paintSchedules(schedules) {
+            var box = document.getElementById('sched-lines');
+            var live = (schedules || []).filter(function (x) { return x.state !== 'stopped'; });
+            if (!live.length) {
+                box.innerHTML = '<div class="empty">' + esc(L('No schedule yet.', 'لا يوجد جدول بعد.')) + '</div>';
+                return;
+            }
+            box.innerHTML = live.map(function (x, i) {
+                var lines = ''
+                    + line(L('Teacher', 'المعلم'), x.teacher || '')
+                    + line(L('Days', 'الأيام'), daysText(x.days))
+                    + line(L('Time', 'الوقت'), x.time || '')
+                    + line(L('Length', 'المدة'), x.length ? x.length + ' ' + L('min', 'دقيقة') : '');
+                return (i ? '<div class="sched-sep"></div>' : '') + lines;
+            }).join('');
+        }
+        function line(k, v) {
+            return '<div class="sched-line"><span class="k">' + esc(k) + '</span><span class="v">' + esc(v || '—') + '</span></div>';
+        }
+
+        function paintLessons(lessons, from, to) {
+            var list = document.getElementById('list');
+            var rows = (lessons || []).filter(function (x) {
+                var d = dayOf(x);
+                return (!from || d >= from) && (!to || d <= to);
+            }).sort(function (a, b) {
+                return String(dayOf(a) + ' ' + String(a.time || '')).localeCompare(String(dayOf(b) + ' ' + String(b.time || '')));
+            });
+            if (!rows.length) {
+                list.innerHTML = '<div class="empty">' + esc(L('Nothing in that range.', 'لا يوجد شيء في هذه الفترة.')) + '</div>';
+                return;
+            }
+            list.innerHTML = rows.map(function (x) {
+                return '<div class="lesson">'
+                    + '<div class="when">' + esc(writtenDay(dayOf(x)) + ' · ' + timeOf(x) + ' · ' + x.length + ' ' + L('min', 'دقيقة')) + '</div>'
+                    + '<div class="who">' + esc(x.teacher || '') + '</div>'
+                    + '</div>';
+            }).join('');
+        }
+
+        /* the two dates, set to today and the month after it when the page opens */
+        function setDefaults() {
+            var t = new Date();
+            var from = document.getElementById('f-from'), to = document.getElementById('f-to');
+            var say = function (el) { try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {} };
+            if (!from.value) { from.value = dayKey(t); say(from); }
+            if (!to.value) { to.value = dayKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() + 30)); say(to); }
+        }
+
+        var cachedLessons = null;
+        var cachedSchedules = null;
+        function loadRange() {
+            var from = document.getElementById('f-from').value;
+            var to = document.getElementById('f-to').value;
+            var list = document.getElementById('list');
+            list.innerHTML = '<div class="empty">' + esc(L('Loading…', 'جارٍ التحميل…')) + '</div>';
+            post({ action: 'lessonList', from: from, to: to })
+                .then(function (j) {
+                    if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                    cachedLessons = j.lessons || [];
+                    paintLessons(cachedLessons, from, to);
+                })
+                .catch(function () {
+                    list.innerHTML = '<div class="empty">' + esc(L('Could not load, try again.', 'تعذّر التحميل، حاول مرة أخرى.')) + '</div>';
+                });
+        }
+
+        function load() {
+            setDefaults();
+            document.getElementById('sched-lines').innerHTML = '<div class="empty">' + esc(L('Loading…', 'جارٍ التحميل…')) + '</div>';
+            post({ action: 'scheduleList' })
+                .then(function (j) {
+                    cachedSchedules = (j && j.schedules) || [];
+                    paintSchedules(cachedSchedules);
+                })
+                .catch(function () {
+                    document.getElementById('sched-lines').innerHTML = '<div class="empty">' + esc(L('Could not load, try again.', 'تعذّر التحميل، حاول مرة أخرى.')) + '</div>';
+                });
+            loadRange();
+        }
+
+        document.getElementById('f-show').addEventListener('click', function () {
+            if (cachedLessons) paintLessons(cachedLessons, document.getElementById('f-from').value, document.getElementById('f-to').value);
+            else loadRange();
+        });
+        document.getElementById('back').addEventListener('click', function () { location.href = 'hub.html'; });
+        document.getElementById('lang-btn').addEventListener('click', function () {
+            if (window.WASL_LANG) WASL_LANG.toggle();
+            paintStatic();
+            if (cachedSchedules) paintSchedules(cachedSchedules);
+            if (cachedLessons) paintLessons(cachedLessons, document.getElementById('f-from').value, document.getElementById('f-to').value);
+            else loadRange();
+        });
+
+        paintStatic();
+        load();
+    })();
+    </script>
+</body>
+</html>

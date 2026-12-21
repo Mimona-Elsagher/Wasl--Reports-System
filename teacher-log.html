@@ -177,6 +177,7 @@
         var all = [];
 
         function paintStatic() {
+            document.getElementById('list').innerHTML = '<div class="empty">' + L('Loading…', 'جارٍ التحميل…') + '</div>';
             document.getElementById('title').textContent = L('Sessions & Schedules', 'الجداول والحصص');
             document.getElementById('sub').textContent = L('Every lesson of mine, and how each one went.', 'كل دروسي، وحالة كل درس.');
             document.getElementById('lbl-from').textContent = L('From', 'من تاريخ');
@@ -341,22 +342,37 @@
             }).join('');
         }
 
+        /* The page shows at once, then fills: the near months first, because that is the stretch
+           that is read, and the whole record after it, which is only a few seconds more and never
+           holds the screen while it comes. */
+        function take(j) {
+            all = j.lessons || [];
+            var keep = document.getElementById('f-student').value;
+            fillStudents();
+            if (keep) document.getElementById('f-student').value = keep;
+            render();
+            paintBell();
+        }
+
         function load() {
             var t = new Date();
             var later = new Date(t.getTime() + 30 * 24 * 3600 * 1000);
             if (!document.getElementById('f-from').value) document.getElementById('f-from').value = dayKey(t);
             if (!document.getElementById('f-to').value) document.getElementById('f-to').value = dayKey(later);
-            post({ action: 'lessonList', from: '2000-01-01', to: '2100-01-01' })
+            var near = dayKey(new Date(t.getTime() - 40 * 24 * 3600 * 1000));
+            var ahead = dayKey(new Date(t.getTime() + 90 * 24 * 3600 * 1000));
+            post({ action: 'lessonList', from: near, to: ahead })
                 .then(function (j) {
                     if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
-                    all = j.lessons || [];
-                    fillStudents();
-                    render();
-                    paintBell();
-                    /* a link straight to the notifications, for a screenshot and for her */ 
+                    take(j);
+                    /* a link straight to the notifications, for a screenshot and for her */
                     if (location.hash === '#bell') document.getElementById('bell-box').style.display = 'block';
+                    return post({ action: 'lessonList', from: '2000-01-01', to: '2100-01-01' });
                 })
-                .catch(function () { setMsg(L('Could not load, try again.', 'تعذّر التحميل، حاول مرة أخرى.'), false); });
+                .then(function (j) { if (j && j.ok) take(j); })
+                .catch(function () {
+                    if (!all.length) setMsg(L('Could not load, try again.', 'تعذّر التحميل، حاول مرة أخرى.'), false);
+                });
         }
 
         document.getElementById('bell').addEventListener('click', function () {

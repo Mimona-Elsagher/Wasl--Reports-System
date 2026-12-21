@@ -35,7 +35,9 @@ const PROBE = `
   (function again() {
     var box = document.getElementById('hub-today');
     var msg = document.getElementById('hub-msg');
-    var done = box && (box.innerText.trim() !== '' || (msg && msg.innerText.trim() !== ''));
+    /* the page says it is on its way before the day is read: that line is not an answer */
+    var t = box ? box.innerText.trim() : '';
+    var done = (t !== '' && !/Loading|جارٍ التحميل/.test(t)) || !!(msg && msg.innerText.trim() !== '');
     if (done || tries > 120) {
       document.body.setAttribute('data-view', JSON.stringify({
         text: document.body.innerText.replace(/\\s+/g, ' ').trim(),

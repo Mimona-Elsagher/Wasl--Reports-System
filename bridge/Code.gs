@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 65;
+var VERSION = 66;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -1683,11 +1683,17 @@ function lessonList(body) {
     if (a.date !== b.date) return a.date < b.date ? -1 : 1;
     return minutesOf_(a.time) - minutesOf_(b.time);
   });
-  /* which of them already have a saved report: a lesson without one is not paid */
+  /* which of them already have a saved report: a lesson without one is not paid.
+     The same pass keeps the moment each report was added, which is what a student's bell
+     counts its twelve hours from. */
   var withReport = {};
+  var addedBy = {};
   try {
     var d = findReports('daily', {});
-    for (var i = 0; i < d.length; i++) if (d[i].lesson_id) withReport[d[i].lesson_id] = 1;
+    for (var i = 0; i < d.length; i++) if (d[i].lesson_id) {
+      withReport[d[i].lesson_id] = 1;
+      if (d[i].added) addedBy[d[i].lesson_id] = d[i].added;
+    }
   } catch (e) {}
   /* a lesson carried over from a pattern that changed no longer matches its schedule:
      it keeps its mark and its report, and the list says so rather than hiding it */
@@ -1712,6 +1718,9 @@ function lessonList(body) {
       delete x.edited_by;
       delete x.has_report;
     }
+    /* a student is told a report arrived, and nothing about how the lesson went:
+       the moment it was added, in the device's own clock */
+    if (role === 'student') x.report_ms = stampMs_(addedBy[x.lesson_id] || '');
     var sch = bySchedule[x.schedule_id];
     if (sch) {
       var fits = false;
@@ -2852,6 +2861,17 @@ function recentAdditions(body) {
   return { ok: true, version: VERSION, total: items.length, items: items.slice(0, limit) };
 }
 
+/* a stamp written in the sheet's own clock, as a moment every device can compare */
+function stampMs_(stamp) {
+  var s = String(stamp || '').trim();
+  if (!s) return 0;
+  try {
+    var d = Utilities.parseDate(s, Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss');
+    var ms = d ? d.getTime() : 0;
+    return isNaN(ms) ? 0 : ms;
+  } catch (e) { return 0; }
+}
+
 function nowStamp() {
   return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss');
 }
@@ -2885,7 +2905,7 @@ function findReports(kind, p) {
       if (exT ? normText(t) !== qt : normText(t).indexOf(qt) < 0) continue;
     }
     if (qd && d.indexOf(qd) !== 0 && qd.indexOf(d) !== 0) continue;
-    out.push({ row: i + 2, date: d, teacher: t, student: s, report: rep, lesson_id: String(r[6] || '') });
+    out.push({ row: i + 2, date: d, teacher: t, student: s, report: rep, lesson_id: String(r[6] || ''), added: stampOf(r[4]) });
   }
   out.sort(function (a, b) {
     if (a.date === b.date) return b.row - a.row;
