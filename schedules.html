@@ -1167,8 +1167,16 @@
             + '<path d="M10.3 10.6v5.6M13.7 10.6v5.6"/></svg>';
 
         /* the status of one session: the icon, and the word under it in small light type */
-        function statusCell(st) {
-            /* nothing recorded is not a state: no icon and no word, the space stays empty */
+        function statusCell(x) {
+            var st = (x && x.status) || '';
+            /* A day that has gone by with nothing recorded on it is not a blank column: it says so,
+               with the clock, in the same place and the same shape as the other states. Today's and
+               the days still to come stay empty until something is recorded. */
+            var past = !!(x && !x.trial && !st && String(x.date) < todayKeyNow());
+            if (past) {
+                return '<span class="sess-state scheduled not-recorded">' + STATUS_ICONS.scheduled
+                    + '<span class="lbl">' + esc(L('Not recorded', 'لم تُسجل')) + '</span></span>';
+            }
             if (!STATUS_WORDS[st]) return '<span class="sess-state none"></span>';
             var k = st;
             return '<span class="sess-state ' + k + '">' + STATUS_ICONS[k]
@@ -1292,7 +1300,7 @@
                         + '<div class="kv"><span class="k">' + esc(L('Date', 'التاريخ')) + '</span><span class="v">' + esc(dayNameOf(x.date)) + ' ' + ltr(x.date) + '</span></div>'
                         + '<div class="kv"><span class="k">' + esc(L('Time', 'الوقت')) + '</span><span class="v">' + ltr(x.time) + ' · ' + esc(String(x.length)) + ' ' + esc(L('min', 'دقيقة')) + '</span></div>'
                         + '</div>'
-                        + statusCell(x.status)
+                        + statusCell(x)
                         + '</div>';
                 }
                 /* the teacher's buttons are visible on every row and untappable outside the
@@ -1338,7 +1346,7 @@
                     + '<div class="kv"><span class="k">' + esc(L('Date', 'التاريخ')) + '</span><span class="v">' + esc(dayNameOf(x.date)) + ' ' + ltr(x.date) + '</span></div>'
                     + '<div class="kv"><span class="k">' + esc(L('Time', 'الوقت')) + '</span><span class="v">' + ltr(x.time) + ' · ' + esc(String(x.length)) + ' ' + esc(L('min', 'دقيقة')) + '</span></div>'
                     + '</div>'
-                    + statusCell(x.status)
+                    + statusCell(x)
                     + '<div class="sess-acts">' + acts + '</div>'
                     + '</div>';
             }).join('');
