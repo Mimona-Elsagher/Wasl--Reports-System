@@ -38,7 +38,9 @@
             display: flex;
             align-items: flex-start;
             justify-content: center;
-            padding: 16px;
+            /* the two navigation pills are fixed at the top-left; this much room above the card
+               keeps the card's own first row clear of them */
+            padding: 58px 16px 16px;
             box-sizing: border-box;
             overflow-y: auto;
             -webkit-overflow-scrolling: touch;
@@ -61,10 +63,9 @@
             width: 100%;
             display: flex;
             direction: ltr; /* bell on the left, language on the right, in both languages */
-            /* the two navigation pills are fixed at the top-left, so the row sits below them and
-               keeps its own shape: the bell at one edge, the language at the other, the same space
-               from each side */
-            margin-top: 46px;
+            /* the card's first row: the bell at one edge, the language at the other, the ordinary
+               card padding around them and nothing above it */
+            margin: 0 0 6px;
             padding: 0;
             box-sizing: border-box;
             align-items: center;
@@ -306,7 +307,7 @@
     <script src="wasl-config.js"></script>
     <script src="wasl-time.js?v=1"></script>
     <script src="wasl-zones.js?v=1"></script>
-    <script src="wasl-hub.js?v=20"></script>
+    <script src="wasl-hub.js?v=21"></script>
     <script src="wasl-bell.js?v=7"></script>
 </body>
 </html>
