@@ -54,6 +54,7 @@
         .st.not-recorded .ico { color: #a08a5f; }
         .tag { display: inline-block; margin: 0 0 4px; padding: 2px 9px; border-radius: 999px;
                background: #f3e6c8; color: #8e733f; font-size: 11px; font-weight: 800; }
+        .top-left { display: flex; align-items: center; gap: 8px; }
         .pill.bell { position: relative; padding: 8px 11px; }
         .bell-count { display: none; position: absolute; top: -6px; inset-inline-end: -6px; min-width: 17px; height: 17px;
             border-radius: 999px; background: #c0392b; color: #fff; font-size: 11px; font-weight: 800;
@@ -70,10 +71,12 @@
 <body>
     <div class="app-shell">
         <div class="top-row">
+            <div class="top-left">
             <button type="button" class="pill" id="back">← رجوع</button>
             <button type="button" class="pill bell" id="bell" aria-label="Notifications">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:17px;height:17px;vertical-align:-3px"><path d="M18 8.6a6 6 0 1 0-12 0c0 5-2 6.4-2 6.4h16s-2-1.4-2-6.4"/><path d="M13.7 18.4a2 2 0 0 1-3.4 0"/></svg><span id="bell-count" class="bell-count"></span>
             </button>
+            </div>
             <button type="button" class="pill" id="lang-btn">English</button>
         </div>
         <h1 id="title"></h1>
@@ -186,7 +189,7 @@
             document.getElementById('back').textContent = L('← Back', '→ رجوع');
             document.getElementById('back-list').textContent = L('⬅️ Back to the hub', '⬅️ رجوع للقائمة');
             document.getElementById('lang-btn').textContent = L('العربية', 'English');
-            document.getElementById('bell-title').textContent = L('Reports still missing', 'تقارير ناقصة');
+            document.getElementById('bell-title').textContent = L('Notifications', 'التنبيهات');
             document.getElementById('bell').title = L('Notifications', 'التنبيهات');
         }
 
@@ -294,28 +297,47 @@
             sel.innerHTML = html;
         }
 
-        /* one item for every lesson marked done whose report is not written yet. Tapping an
-           item opens the report form for that very lesson; saving the report removes it. */
+        /* The notifications, the same ones the bell on the dashboard carries: a lesson whose time
+           has gone by and is still not recorded, and a lesson done with no report. Two words and
+           the lesson, a week back at most, and nothing to tap once its day has gone. */
+        function bellStartMs(x) {
+            var iso = String(x.start_utc || '');
+            if (iso) { var u = Date.parse(iso); if (!isNaN(u)) return u; }
+            var d = String(x.date || ''), t = String(x.time || '');
+            if (!d || !t) return 0;
+            var ms = new Date(d + 'T' + (t.length === 5 ? t + ':00' : t)).getTime();
+            return isNaN(ms) ? 0 : ms;
+        }
         function paintBell() {
             var list = document.getElementById('bell-list');
             var count = document.getElementById('bell-count');
-            var missing = all.filter(function (x) { return x.status === 'done' && !x.has_report; });
-            var sorted = missing.slice().sort(function (a, b) { return String(a.date + a.time).localeCompare(String(b.date + b.time)); });
-            count.textContent = sorted.length ? String(sorted.length) : '';
-            count.className = 'bell-count' + (sorted.length ? ' on' : '');
-            if (!sorted.length) {
-                list.innerHTML = '<div class="empty">' + esc(L('Nothing missing.', 'لا يوجد ناقص.')) + '</div>';
+            var today = dayKey(new Date());
+            var weekAgo = dayKey(new Date(Date.now() - 7 * 24 * 3600 * 1000));
+            var items = all.filter(function (x) {
+                if (x.trial) return false;
+                var start = bellStartMs(x);
+                if (!start || Date.now() < start) return false;      /* its time has not come */
+                if (!x.status) return String(x.date) >= weekAgo;      /* not recorded, inside the week */
+                return x.status === 'done' && !x.has_report && String(x.date) >= weekAgo;
+            }).sort(function (a, b) { return String(a.date + ' ' + a.time).localeCompare(String(b.date + ' ' + b.time)); });
+            count.textContent = items.length ? String(items.length) : '';
+            count.className = 'bell-count' + (items.length ? ' on' : '');
+            if (!items.length) {
+                list.innerHTML = '<div class="empty">' + esc(L('Nothing waiting.', 'لا يوجد ما ينتظر.')) + '</div>';
                 return;
             }
-            list.innerHTML = sorted.map(function (x) {
+            list.innerHTML = items.map(function (x) {
                 var d = String(x.date || '');
                 var shown = d.length === 10 ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : d;
-                var word = L('Report missing for ' + x.student + ' on ' + shown,
-                             'ناقص تقرير ' + x.student + ' بتاريخ ' + shown);
-                return '<a class="lesson" href="daily-report.html?lesson=' + encodeURIComponent(x.lesson_id) + '" style="display:block;text-decoration:none;color:inherit">'
-                    + '<div class="who">' + esc(word) + '</div>'
-                    + '<div class="when">' + esc(L('Tap to write it', 'اضغط لتكتبه')) + '</div>'
-                    + '</a>';
+                var word = !x.status
+                    ? L('Not recorded: ' + x.student + ' · ' + shown, 'لم تُسجَّل: ' + x.student + ' · ' + shown)
+                    : L('Report missing: ' + x.student + ' · ' + shown, 'ناقص تقرير: ' + x.student + ' · ' + shown);
+                /* today's missing report opens the report; a day that has gone is only a note */
+                if (x.status === 'done' && d >= today) {
+                    return '<a class="lesson" href="daily-report.html?lesson=' + encodeURIComponent(x.lesson_id) + '" style="display:block;text-decoration:none;color:inherit">'
+                        + '<div class="who">' + esc(word) + '</div></a>';
+                }
+                return '<div class="lesson"><div class="who">' + esc(word) + '</div></div>';
             }).join('');
         }
 
