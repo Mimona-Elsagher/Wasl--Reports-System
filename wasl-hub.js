@@ -297,24 +297,16 @@
         box.appendChild(h);
         waiting.forEach(function (les) {
             var when = prettyDate(lessonDay(les));
-            /* Its day has gone: the teacher can neither record it nor write its report, so the line
-               says so plainly and names who still can. Only a lesson of today is his to act on. */
+            /* Its day has gone, so the line is a note and nothing more: what it is and which
+               lesson, in two words. No explanation, no instruction, nothing to tap. */
             if (dayIsOver(les)) {
                 var past = document.createElement('div');
                 past.className = 'notif-read';
-                if (les.status === 'done') {
-                    /* the report itself is not closed to him, so this line claims nothing about who
-                       may write it: it says only what is true, that the day is over and it is missing */
-                    past.textContent = L('Report missing for ' + les.student + ' on ' + when
-                        + ' — its day has ended and the report is still not written.',
-                        'ناقص تقرير ' + les.student + ' بتاريخ ' + when
-                        + ' — انتهى يومها والتقرير لم يُكتب بعد.');
-                } else {
-                    past.textContent = L('Not recorded: ' + les.student + ' on ' + when
-                        + ' — its day has ended and nobody recorded it; administration and support can still record it.',
-                        'لم تُسجَّل: ' + les.student + ' بتاريخ ' + when
-                        + ' — انتهى يومها ولم يسجّلها أحد، والإدارة والدعم يستطيعان تسجيلها.');
-                }
+                past.textContent = les.status === 'done'
+                    ? L('Report missing: ' + les.student + ' · ' + when,
+                        'ناقص تقرير: ' + les.student + ' · ' + when)
+                    : L('Not recorded: ' + les.student + ' · ' + when,
+                        'لم تُسجَّل: ' + les.student + ' · ' + when);
                 box.appendChild(past);
                 return;
             }
@@ -323,8 +315,8 @@
                 var a = document.createElement('a');
                 a.className = 'lesson-link';
                 a.href = 'daily-report.html?lesson=' + encodeURIComponent(les.lesson_id);
-                a.textContent = L('Report missing for ' + les.student + ' on ' + when,
-                                  'ناقص تقرير ' + les.student + ' بتاريخ ' + when);
+                a.textContent = L('Report missing: ' + les.student + ' · ' + when,
+                                  'ناقص تقرير: ' + les.student + ' · ' + when);
                 box.appendChild(a);
                 return;
             }
@@ -335,8 +327,8 @@
             b.type = 'button';
             b.className = 'lesson-link notif-open';
             var line1 = document.createElement('span');
-            line1.textContent = L('Not marked: ' + les.student + ' · ' + when,
-                                   'لم يُسجَّل: ' + les.student + ' · ' + when);
+            line1.textContent = L('Not recorded: ' + les.student + ' · ' + when,
+                                   'لم تُسجَّل: ' + les.student + ' · ' + when);
             var line2 = document.createElement('span');
             line2.className = 'notif-hint';
             line2.textContent = L('tap to mark it', 'اضغط للتسجيل');
@@ -355,7 +347,7 @@
         paintBellCount(waiting.length);
         var tabNow = 'dash';
         try { tabNow = localStorage.getItem(TAB_KEY) || 'dash'; } catch (e) {}
-        if (tabNow === 'menu') box.style.display = 'none';
+        if (tabNow === 'menu' || !notifOpen) box.style.display = 'none';
     }
 
     /* the marks of one lesson: the three the student's side decides, then the two the teacher's
@@ -391,6 +383,15 @@
             acts.appendChild(line);
         });
         return acts;
+    }
+
+    /* the bell opens the notifications and closes them again: one control, two states. The card is
+       drawn as usual, and this decides whether it is on screen. */
+    var notifOpen = true;
+    function showNotifications(open) {
+        notifOpen = !!open;
+        var card = document.getElementById('hub-missing');
+        if (card) card.style.display = notifOpen ? '' : 'none';
     }
 
     /* the bell on the teacher's dashboard is a shortcut to that same card, with its count */
@@ -698,8 +699,9 @@
     if (bellBtn) {
         bellBtn.addEventListener('click', function () {
             applyTab('dash');
+            showNotifications(!notifOpen);
             var card = document.getElementById('hub-missing');
-            if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            if (notifOpen && card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
     }
 

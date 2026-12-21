@@ -61,9 +61,11 @@
             width: 100%;
             display: flex;
             direction: ltr; /* bell on the left, language on the right, in both languages */
-            /* the two navigation pills are fixed at the top-left, so the row starts clear of them:
-               the bell is a control of this page, not something hiding under them */
-            padding-left: 100px;
+            /* the two navigation pills are fixed at the top-left, so the row sits below them and
+               keeps its own shape: the bell at one edge, the language at the other, the same space
+               from each side */
+            margin-top: 46px;
+            padding: 0;
             box-sizing: border-box;
             align-items: center;
             justify-content: space-between;
@@ -304,7 +306,7 @@
     <script src="wasl-config.js"></script>
     <script src="wasl-time.js?v=1"></script>
     <script src="wasl-zones.js?v=1"></script>
-    <script src="wasl-hub.js?v=18"></script>
+    <script src="wasl-hub.js?v=20"></script>
     <script src="wasl-bell.js?v=7"></script>
 </body>
 </html>

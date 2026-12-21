@@ -193,8 +193,11 @@ function view() {
   ok('the notifications card is there', v.hasCard === true, JSON.stringify(v).slice(0, 120));
   ok('a lesson of today whose time has passed waits, with its marks to tap', v.unmarked === 1, 'tappable=' + v.unmarked);
   ok('a lesson of a day that has gone waits as a line, with nothing to tap', v.readOnly === 5, 'readOnly=' + v.readOnly);
-  ok('the read-only lines say the day has ended, and that administration and support can still record it',
-     /day has ended/i.test(v.readText || '') && /administration and support/i.test(v.readText || ''), (v.readText || '').slice(0, 160));
+  /* two words and the lesson: no explanation of the day, no claim about who may act */
+  ok('the read-only lines are just the label and the lesson',
+     /^Not recorded: [^|]+ · \d\d\/\d\d\/\d{4}/.test(v.readText || '')
+     && /Report missing: [^|]+ · \d\d\/\d\d\/\d{4}/.test(v.readText || '')
+     && !/day has ended|administration|support/i.test(v.readText || ''), (v.readText || '').slice(0, 200));
   ok('a lesson whose week is up is gone from the notifications', !/Gamal/.test(v.cardText || ''), (v.cardText || '').slice(0, 200));
   ok('a lesson exactly a week old is still there', /Fady/.test(v.cardText || ''));
   ok('no report line is a link any more: its day has gone', v.reports === 0, 'links=' + v.reports);
@@ -215,8 +218,9 @@ function view() {
   LANG = 'ar';
   v = await view();
   ok('Arabic: the card is called the notifications', /التنبيهات/.test(v.heading || ''), v.heading);
-  ok('Arabic: a lesson of a past day says its day has ended', /انتهى يومها/.test(v.readText || ''), (v.readText || '').slice(0, 160));
-  ok('Arabic: and names administration and support', /الإدارة والدعم/.test(v.readText || ''), (v.readText || '').slice(0, 160));
+  ok('Arabic: the read-only lines are the label and the lesson, nothing more',
+     /^لم تُسجَّل: /.test(v.readText || '') && /ناقص تقرير: /.test(v.readText || '')
+     && !/انتهى يومها|الإدارة/.test(v.readText || ''), (v.readText || '').slice(0, 200));
 
   server.close();
   console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');

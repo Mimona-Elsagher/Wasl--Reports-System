@@ -55,15 +55,29 @@ const PROBE = `
       if (tries++ > 200) { document.body.setAttribute('data-view', '{}'); return; }
       setTimeout(again, 50); return;
     }
+    var bell = document.getElementById('teacher-bell');
+    var nav = document.getElementById('wasl-nav');
+    var shell = document.querySelector('.app-shell');
+    var lang = document.getElementById('lang-btn');
+    var br = bell.getBoundingClientRect(), nr = nav.getBoundingClientRect();
+    var sr = shell.getBoundingClientRect(), lr = lang.getBoundingClientRect();
+    var vis = function () { return getComputedStyle(card).display !== 'none' && card.offsetParent !== null; };
+    var seen = { atStart: vis() };
+    bell.click();
+    seen.afterFirstTap = vis();
+    bell.click();
+    seen.afterSecondTap = vis();
     btn.click();
     setTimeout(function () {
-      var bell = document.getElementById('teacher-bell');
-      var nav = document.getElementById('wasl-nav');
       var msg = document.getElementById('hub-msg');
       var out = {
         msg: msg ? msg.textContent : '',
         tappable: card.querySelectorAll('.notif-open').length,
         readOnly: [].map.call(card.querySelectorAll('.notif-read'), function (r) { return r.textContent; }).join(' | '),
+        toggle: seen,
+        bellBelowNav: Math.round(br.top) >= Math.round(nr.bottom),
+        gapLeft: Math.round(br.left - sr.left),
+        gapRight: Math.round(sr.right - lr.right),
         bellLeft: bell ? Math.round(bell.getBoundingClientRect().left) : -1,
         navRight: nav ? Math.round(nav.getBoundingClientRect().right) : -1,
         /* marking it done without a report turns the line into the report line: the unmarked
@@ -156,8 +170,8 @@ function view(lang, mode) {
 
   let v = await view('en', 'ok');
   ok('only today\'s line carries marks to tap', v.tappable === 1, 'tappable=' + v.tappable);
-  ok('yesterday\'s line is there to read, saying administration and support can still record it',
-     /administration and support/i.test(v.readOnly || '') && /Mona Ali/.test(v.readOnly || ''), (v.readOnly || '').slice(0, 140));
+  ok('yesterday\'s line is there to read, in two words and the lesson',
+     /^Not recorded: Mona Ali · \d\d\/\d\d\/\d{4}$/.test((v.readOnly || '').trim()), (v.readOnly || '').slice(0, 140));
   ok('the tap sends the lesson\'s own id and the status',
      v.calls.length >= 1 && v.calls[0].lesson_id === 'LES1' && v.calls[0].status === 'done',
      JSON.stringify(v.calls));
@@ -183,8 +197,12 @@ function view(lang, mode) {
   ok('and the second answer is the one that counts', v.unmarkedGone === true,
      JSON.stringify([v.unmarkedGone, v.reportLine]));
 
-  ok('the bell is clear of the navigation pills', v.bellLeft >= v.navRight && v.navRight > 0,
-     JSON.stringify([v.bellLeft, v.navRight]));
+  ok('the bell sits below the navigation pills, not under them', v.bellBelowNav === true);
+  ok('the bell and the language button keep the same space from each edge',
+     Math.abs((v.gapLeft || 0) - (v.gapRight || 0)) <= 2, JSON.stringify([v.gapLeft, v.gapRight]));
+  ok('the bell opens the notifications', v.toggle && v.toggle.atStart === true);
+  ok('tapping it again closes them', v.toggle && v.toggle.afterFirstTap === false, JSON.stringify(v.toggle));
+  ok('and a third tap opens them again', v.toggle && v.toggle.afterSecondTap === true, JSON.stringify(v.toggle));
 
   server.close();
   console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');
