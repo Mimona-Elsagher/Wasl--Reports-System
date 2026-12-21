@@ -24,6 +24,15 @@
     }
     var isStaffRole = role.role === 'admin' || role.role === 'support' || role.role === 'supervision';
 
+    /* An earlier build kept the day on the device. Those leftovers are cleared wherever this page
+       opens, so no phone still holds a lesson list from before, whoever used it last. */
+    try {
+        for (var lk = localStorage.length - 1; lk >= 0; lk--) {
+            var key = localStorage.key(lk);
+            if (key && key.indexOf('wasl_hub_day_') === 0) localStorage.removeItem(key);
+        }
+    } catch (e) {}
+
     function lang() {
         return window.WASL_LANG ? WASL_LANG.get() : 'en';
     }
@@ -645,7 +654,6 @@
             if (j && j.ok) {
                 les.status = status;
                 hubMsg('');
-                writeDayCache(todayLessons);
                 paintToday();
                 return;
             }
@@ -656,30 +664,11 @@
         });
     }
 
-    /* The day that was read the last time this page opened, kept on the device. It paints the
-       dashboard at once, before the bridge has answered, and only on the same day: a list from
-       yesterday is not today's day, so it is never used. The fresh answer replaces it. */
-    var CACHE_KEY = 'wasl_hub_day_' + String(role.role || '') + '_' + String(role.name || '');
-    function readDayCache() {
-        try {
-            var raw = localStorage.getItem(CACHE_KEY);
-            if (!raw) return null;
-            var o = JSON.parse(raw);
-            if (!o || !o.at || !o.lessons) return null;
-            if (dayKey(new Date(Number(o.at))) !== dayKey(new Date())) return null;
-            return o.lessons;
-        } catch (e) { return null; }
-    }
-    function writeDayCache(lessons) {
-        try { localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), lessons: lessons })); } catch (e) {}
-    }
-
+    /* Nothing about the day is kept on the device. The lessons belong to the person signed in, and
+       a phone can be handed to somebody else: the screen only ever shows what this session's own
+       answer brought back. The frame and the loading line are what makes the page feel quick. */
     function loadToday(attempt) {
         if (!todayBox || isStaffRole) return;
-        if (!attempt && !todayLessons) {
-            var kept = readDayCache();
-            if (kept) { todayLessons = kept; paintToday(); }
-        }
         var t = new Date();
         /* a teacher's notifications live a full week, so the window reaches back far enough to hold
            them: eight days covers today's lessons and the seven days of notifications before it.
@@ -691,7 +680,6 @@
             if (!j || !j.ok) { failedToday(j, attempt); return; }
             todayFailed = false;
             todayLessons = j.lessons || [];
-            writeDayCache(todayLessons);
             paintToday();
         })['catch'](function (e) { failedToday(e, attempt); });
     }

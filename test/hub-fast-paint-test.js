@@ -1,6 +1,6 @@
-/* The page shows before the day is read: the frame and a line saying it is on its way, and — when
-   this device already read the day earlier today — the day itself, at once, while the bridge is
-   still being asked. The fresh answer replaces it when it lands.
+/* The page shows before the day is read — the frame and a line saying it is on its way — and it
+   keeps nothing about the day on the device. The lessons belong to the person signed in, and a
+   phone gets handed on: no earlier session's lessons may ever be painted for the next one.
    node test/hub-fast-paint-test.js */
 const fs = require('fs'), path = require('path'), http = require('http');
 const { execFile } = require('child_process');
@@ -14,10 +14,7 @@ function ok(name, cond, extra) {
 }
 
 const FIXED = new Date('2026-12-19T10:00:00').getTime();
-/* the bridge either answers at once or never answers at all: a bridge that never answers is the
-   one honest way to see what the page has on the screen before any answer exists */
-let MODE = 'slow';      /* slow: the bridge takes a moment | fast: it answers at once */
-const DELAY = 1500;
+const DELAY = 1500;      /* the bridge takes a moment to answer */
 
 const CLOCK = `
 <script>
@@ -34,18 +31,19 @@ const CLOCK = `
 })();
 </script>`;
 
-/* what the device read earlier today: one lesson, the same one the bridge is about to send */
-const CACHED = [
-  { lesson_id: 'L1', date: '2026-12-19', time: '19:00', length: 30, teacher: 'Cached Teacher', student: 'Haroun Alqirsh', trial: false }
-];
-const FRESH = [
-  { lesson_id: 'L1', date: '2026-12-19', time: '19:00', length: 30, teacher: 'Fresh Teacher', student: 'Haroun Alqirsh', trial: false }
-];
+/* what an earlier session on this same phone left behind, in the shape the old build wrote it */
+const LEFTOVER = { at: FIXED - 3 * 3600 * 1000, lessons: [
+  { lesson_id: 'X1', date: '2026-12-19', time: '16:00', length: 30, teacher: 'Earlier Teacher', student: 'Earlier Student', trial: false }
+] };
+const SEED = `<script>try{
+  localStorage.setItem('wasl_hub_day_student_Haroun Alqirsh', JSON.stringify(${JSON.stringify(LEFTOVER)}));
+  localStorage.setItem('wasl_hub_day_teacher_Menna Nour', JSON.stringify(${JSON.stringify(LEFTOVER)}));
+}catch(e){}</script>`;
 
-function seedScript(seed) {
-  if (!seed) return '';
-  return `<script>try{localStorage.setItem('wasl_hub_day_student_Haroun Alqirsh', JSON.stringify(${JSON.stringify({ at: FIXED - 3 * 3600 * 1000, lessons: CACHED })}));}catch(e){}</script>`;
-}
+/* what this session's own answer brings back */
+const MINE = [
+  { lesson_id: 'L1', date: '2026-12-19', time: '19:00', length: 30, teacher: 'Own Teacher', student: 'Haroun Alqirsh', trial: false }
+];
 
 const EARLY = `
 <script>
@@ -66,14 +64,24 @@ const PROBE = `
   setTimeout(function () {
     var b = document.getElementById('hub-today');
     var shots = window.__waslShots || {};
-    shots.late = { text: b ? b.innerText.replace(/\\s+/g, ' ').trim() : '' };
+    var store = '';
+    try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); store += k + '=' + localStorage.getItem(k) + ' '; } } catch (e) {}
+    shots.late = { text: b ? b.innerText.replace(/\\s+/g, ' ').trim() : '', store: store };
+    /* the way out clears the session before it leaves the page; the page itself is not left
+       here, because leaving it would take the reading with it */
+    shots.afterSwitch = (function () {
+      try { window.WASL_SESSION.clear(); return localStorage.getItem('wasl_role_v1'); } catch (e) { return 'n/a'; }
+    })();
     document.body.setAttribute('data-view', JSON.stringify(shots));
   }, ${DELAY + 1500});
 })();
 </script>
 </body>`;
 
-let SEED = false;
+let SEED_ON = false;
+let MODE = 'ok';          /* ok | unauth */
+let ROLE = 'student';
+let NAME = 'Haroun Alqirsh';
 
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://127.0.0.1');
@@ -83,13 +91,14 @@ const server = http.createServer((req, res) => {
     req.on('end', () => {
       let body = {};
       try { body = JSON.parse(b || '{}'); } catch (e) {}
-      const send = () => {
+      setTimeout(() => {
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        if (body.action === 'lessonList') return res.end(JSON.stringify({ ok: true, version: 66, lessons: FRESH }));
+        if (body.action === 'lessonList') {
+          if (MODE === 'unauth') return res.end(JSON.stringify({ ok: false, error: 'unauthorized', version: 66 }));
+          return res.end(JSON.stringify({ ok: true, version: 66, lessons: MINE }));
+        }
         res.end(JSON.stringify({ ok: true, version: 66 }));
-      };
-      if (MODE === 'fast') return send();
-      setTimeout(send, DELAY);
+      }, DELAY);
     });
     return;
   }
@@ -99,7 +108,9 @@ const server = http.createServer((req, res) => {
   }
   if (u.pathname === '/wasl-session.js') {
     res.writeHead(200, { 'Content-Type': 'application/javascript' });
-    return res.end('window.WASL_SESSION={read:function(){return {role:"student",name:"Haroun Alqirsh",token:"t",tokenExp:Date.now()+86400000};},clear:function(){}};');
+    return res.end('window.WASL_SESSION={read:function(){try{var v=localStorage.getItem("wasl_role_v1");if(v)return JSON.parse(v);}catch(e){}'
+      + 'return {role:"' + ROLE + '",name:"' + NAME + '",token:"t",tokenExp:Date.now()+86400000};},'
+      + 'clear:function(){try{localStorage.removeItem("wasl_role_v1");}catch(e){}}};');
   }
   if (u.pathname === '/wasl-lang.js') {
     res.writeHead(200, { 'Content-Type': 'application/javascript' });
@@ -107,7 +118,7 @@ const server = http.createServer((req, res) => {
   }
   if (u.pathname === '/hub.html') {
     let html = fs.readFileSync(path.join(ROOT, 'hub.html'), 'utf8');
-    html = html.replace('<head>', '<head>' + CLOCK + seedScript(SEED))
+    html = html.replace('<head>', '<head>' + CLOCK + (SEED_ON ? SEED : ''))
                .replace(/<script src="wasl-hub\.js\?v=\d+"><\/script>/, function (m) { return m + EARLY; })
                .replace('</body>', PROBE);
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -120,9 +131,11 @@ const server = http.createServer((req, res) => {
   res.end(fs.readFileSync(f));
 });
 
-function view(seed, mode) {
-  SEED = !!seed;
-  MODE = mode || 'slow';
+function view(seed, role, name, mode) {
+  SEED_ON = !!seed;
+  MODE = mode || 'ok';
+  ROLE = role || 'student';
+  NAME = name || 'Haroun Alqirsh';
   return new Promise(resolve => {
     const args = ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars',
       '--window-size=390,1400', '--virtual-time-budget=25000', '--dump-dom',
@@ -142,21 +155,44 @@ function view(seed, mode) {
 (async () => {
   await new Promise(r => server.listen(PORT, r));
 
-  let v = await view(false, 'slow');
-  const early = (v.early || {});
+  let v = await view(false);
+  const early = (v.early || {}), late = (v.late || {});
   ok('the frame is on the screen at once', early.tabs === true);
   ok('and the day says it is on its way rather than standing blank',
      /Loading|جارٍ التحميل/.test(early.text || ''), early.text);
+  ok('the answer fills the day', /Own Teacher/.test(late.text || ''), late.text);
+  ok('the day is not kept on the device', !/wasl_hub_day/.test(late.store || ''),
+     (late.store || '').slice(0, 160));
+  ok('and no lesson of it is in the storage', !/Own Teacher|Earlier Teacher/.test(late.store || ''),
+     (late.store || '').slice(0, 160));
+  ok('signing out clears the session', v.afterSwitch === null, String(v.afterSwitch));
+  ok('and the way out is the one that clears it',
+     /getElementById\('switch-name'\)[\s\S]{0,400}WASL_SESSION\.clear\(\)/.test(
+       fs.readFileSync(path.join(ROOT, 'wasl-hub.js'), 'utf8')));
 
-  v = await view(true, 'slow');
-  const early2 = (v.early || {});
-  ok('a day already read today shows at once, before the answer lands',
-     /Cached Teacher/.test(early2.text || ''), early2.text);
-  ok('and it is not the loading line', !/Loading|جارٍ التحميل/.test(early2.text || ''), early2.text);
+  /* the same phone, a session that came after somebody else used it */
+  v = await view(true, 'student', 'Haroun Alqirsh');
+  const early2 = (v.early || {}), late2 = (v.late || {});
+  ok('an earlier session\'s stored day is never painted, not even for a moment',
+     !/Earlier Teacher/.test(early2.text || ''), early2.text);
+  ok('and the fresh answer is what the screen shows', /Own Teacher/.test(late2.text || ''), late2.text);
+  ok('the leftover is cleared away, not kept', !/wasl_hub_day/.test(late2.store || ''),
+     (late2.store || '').slice(0, 120));
 
-  v = await view(true, 'fast');
-  const late = (v.late || {});
-  ok('the fresh answer takes its place when it lands', /Fresh Teacher/.test(late.text || ''), late.text);
+  /* a teacher's phone after a student used it: nothing of the student's day appears */
+  v = await view(true, 'teacher', 'Menna Nour');
+  const early3 = (v.early || {});
+  ok('a different account never sees the previous one\'s lessons',
+     !/Earlier Teacher|Earlier Student/.test(early3.text || ''), early3.text);
+
+  /* nothing anywhere in the app writes a lesson to the device */
+  const pages = ['wasl-hub.js', 'student-schedule.html', 'teacher-log.html', 'wasl-session.js'];
+  const dirty = pages.filter(function (f) {
+    const src = fs.readFileSync(path.join(ROOT, f), 'utf8');
+    /* reading a key is not keeping one: only a write of lesson or report data counts */
+    return /localStorage\.setItem\([^)]*(lesson|report|wasl_hub_day)/i.test(src);
+  });
+  ok('no page keeps a lesson or a report on the device', dirty.length === 0, JSON.stringify(dirty));
 
   server.close();
   console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');
