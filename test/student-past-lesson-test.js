@@ -102,6 +102,10 @@ function ok(name, cond, extra) {
      JSON.stringify([(v.tones || [])[2], (v.opacity || [])[2]]));
   ok('attended is tinted green', /ended ok/.test((v.tones || [])[0] || ''), (v.tones || [])[0]);
   ok('absent is tinted red', /ended no/.test((v.tones || [])[1] || ''), (v.tones || [])[1]);
+  ok('a recorded past lesson is faded as a whole, not only tinted',
+     (v.opacity || []).slice(0, 3).every(o => parseFloat(o) < 1), JSON.stringify(v.opacity));
+  ok('the unrecorded one sits back furthest', parseFloat((v.opacity || [])[2] || 1) < parseFloat((v.opacity || [])[0] || 1),
+     JSON.stringify(v.opacity));
   ok('the tint is faint, not a fill', (v.bg || []).every(c => /^rgb\(2[0-9]{2}, 2[0-9]{2}, 2[0-9]{2}\)$/.test(c || '')), JSON.stringify(v.bg));
   ok('a lesson still ahead keeps the plain card', /^lesson-card$/.test(((v.tones || [])[3] || '').trim()), (v.tones || [])[3]);
   ok('a lesson marked before its time takes no colour either', /^lesson-card$/.test(((v.tones || [])[4] || '').trim()), (v.tones || [])[4]);

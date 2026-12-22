@@ -210,9 +210,15 @@
         .time-zone { font-size: 11.5px; font-weight: 700; color: #a08a5f; }
         /* a lesson that has ended: a faint tint and one short word, the details still readable */
         /* nothing recorded yet: no colour, just dimmed against the other cards */
-        .lesson-card.ended.faded { opacity: .58; background: #fffdf8; border-style: dashed; }
-        .lesson-card.ended.ok { background: #f1f8f2; border-color: #cfe6d6; }
-        .lesson-card.ended.no { background: #fdf2f0; border-color: #eccfc8; }
+        /* A past lesson is a record, not something to act on: the whole card sits back from the
+           ones still to come - its ground, its words and its tint together - while the tint still
+           says how it went. The unrecorded one sits back furthest of all. */
+        .lesson-card.ended { opacity: .8; box-shadow: none; }
+        .lesson-card.ended .time-big, .lesson-card.ended .who2, .lesson-card.ended .when { color: #6f6249; }
+        .lesson-card.ended .time-zone, .lesson-card.ended .time-dur, .lesson-card.ended .time-tchr { color: #9a8a68; }
+        .lesson-card.ended.faded { opacity: .52; background: #fbf9f4; border-style: dashed; border-color: #e4dac4; }
+        .lesson-card.ended.ok { background: #eaf5ec; border-color: #c2ddca; }
+        .lesson-card.ended.no { background: #fbeae6; border-color: #e6c2b8; }
         html.wasl-dark .lesson-card.ended.ok { background: #1f2b23; border-color: #35503f; }
         html.wasl-dark .lesson-card.ended.no { background: #2e2020; border-color: #5a3630; }
         /* a lesson whose room is open: the block and a small round button side by side */
