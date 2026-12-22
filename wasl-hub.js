@@ -321,10 +321,13 @@
         if (!start) return false;
         return Date.now() > (start + Number(les.length || 0) * 60000);
     }
-    /* How a finished lesson reads: colour only, no words. «تمّت» is green; anything else is red,
-       including a lesson nobody recorded. */
+    /* How a finished lesson reads: colour only, no words. «تمّت» is green; any other record is
+       red; a lesson nobody has recorded yet is faded and colourless until it is recorded. */
     function endedTone(les) {
-        return String(les.status || '') === 'done' ? 'ok' : 'no';
+        var st = String(les.status || '');
+        if (st === 'done') return 'ok';
+        if (st) return 'no';
+        return 'faded';
     }
 
     /* A lesson's room opens five minutes before it starts and stays open until it ends. Each

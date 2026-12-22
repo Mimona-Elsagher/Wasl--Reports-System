@@ -27,6 +27,7 @@ const PROBE = `<script>setTimeout(function(){
     tones: cards.map(function (c) { return c.className; }),
     joins: cards.map(function (c) { return !!c.querySelector('.join-side'); }),
     bg: cards.map(function (c) { return getComputedStyle(c).backgroundColor; }),
+    opacity: cards.map(function (c) { return getComputedStyle(c).opacity; }),
     text: document.getElementById('hub-today').innerText.replace(/\\s+/g, ' ').trim()
   }));
 }, 2200);</script></body>`;
@@ -95,7 +96,9 @@ function ok(name, cond, extra) {
   await new Promise(r => server.listen(PORT, r));
   let v = await view('en');
   ok('a past lesson carries no word at all', (v.words || []).every(w => w === ''), JSON.stringify(v.words));
-  ok('a past lesson nobody recorded is red too', /ended no/.test((v.tones || [])[2] || ''), (v.tones || [])[2]);
+  ok('a past lesson nobody recorded is faded, not red',
+     /ended faded/.test((v.tones || [])[2] || '') && parseFloat((v.opacity || [])[2]) < 1,
+     JSON.stringify([(v.tones || [])[2], (v.opacity || [])[2]]));
   ok('attended is tinted green', /ended ok/.test((v.tones || [])[0] || ''), (v.tones || [])[0]);
   ok('absent is tinted red', /ended no/.test((v.tones || [])[1] || ''), (v.tones || [])[1]);
   ok('the tint is faint, not a fill', (v.bg || []).every(c => /^rgb\(2[0-9]{2}, 2[0-9]{2}, 2[0-9]{2}\)$/.test(c || '')), JSON.stringify(v.bg));
