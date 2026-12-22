@@ -107,8 +107,11 @@ const PROBE = `
         out.actsShown = row.querySelector('.lesson-acts') ? row.querySelector('.lesson-acts').style.display !== 'none' : false;
         out.actButtons = row.querySelectorAll('.lesson-acts button').length;
         /* and mark it done from there */
-        var done = row.querySelector('.lesson-acts button.done');
-        if (done) done.click();
+        /* the marks are there to be tapped; «تم» moves to the report page (done-opens-report-test),
+           so this one taps absent and stays here */
+        out.doneButton = !!row.querySelector('.lesson-acts button.done');
+        var absent = row.querySelector('.lesson-acts button.absent');
+        if (absent) absent.click();
       }
       document.body.setAttribute('data-view', JSON.stringify(out));
       return;
@@ -227,7 +230,7 @@ function view() {
   ok('tapping an unmarked line opens the marks', v.actsShown === true && v.actButtons === 5,
      JSON.stringify([v.actsShown, v.actButtons]));
   ok('and marking it from there reaches the bridge',
-     v.marks.length === 1 && v.marks[0].lesson_id === 'L1' && v.marks[0].status === 'done',
+     v.marks.length === 1 && v.marks[0].lesson_id === 'L1' && v.marks[0].status === 'absent',
      JSON.stringify(v.marks));
 
   LANG = 'ar';

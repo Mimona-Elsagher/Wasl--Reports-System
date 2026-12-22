@@ -686,6 +686,12 @@
                 les.status = status;
                 hubMsg('');
                 paintToday();
+                /* «تم» is a lesson that happened, and its report is the next thing to write:
+                   the teacher goes straight there. The page opens the report that already exists
+                   if there is one, so a second visit is an edit, never a blank sheet. */
+                if (status === 'done' && role.role === 'teacher') {
+                    location.href = 'daily-report.html?lesson=' + encodeURIComponent(les.lesson_id);
+                }
                 return;
             }
             var why = markReason(j);
