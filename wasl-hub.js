@@ -183,12 +183,15 @@
             push.className = 'menu-btn';
             push.id = 'hub-push';
             push.textContent = L('Lesson reminders', '\u062a\u0646\u0628\u064a\u0647\u0627\u062a \u0627\u0644\u062f\u0631\u0648\u0633');
+            /* the label never says "on" until a confirmed subscription belongs to this person */
+            var say = function (st) {
+                push.textContent = st === 'on'
+                    ? L('Reminders on', '\u0627\u0644\u062a\u0646\u0628\u064a\u0647\u0627\u062a \u0645\u0641\u0639\u0651\u0644\u0629')
+                    : L('Lesson reminders', '\u062a\u0646\u0628\u064a\u0647\u0627\u062a \u0627\u0644\u062f\u0631\u0648\u0633');
+            };
+            say(WASL_PUSH.state());
             push.addEventListener('click', function () {
-                WASL_PUSH.optIn().then(function (st) {
-                    push.textContent = st === 'on'
-                        ? L('Reminders on', '\u0627\u0644\u062a\u0646\u0628\u064a\u0647\u0627\u062a \u0645\u0641\u0639\u0651\u0644\u0629')
-                        : L('Lesson reminders', '\u062a\u0646\u0628\u064a\u0647\u0627\u062a \u0627\u0644\u062f\u0631\u0648\u0633');
-                });
+                WASL_PUSH.bind().then(say);
             });
             menu.appendChild(push);
         }
@@ -928,6 +931,7 @@
     out.setAttribute('data-ar', isStaffRole ? 'تسجيل الخروج' : 'تغيير الاسم');
     if (window.WASL_LANG) WASL_LANG.apply(WASL_LANG.get());
     out.addEventListener('click', function () {
+        try { if (window.WASL_PUSH && WASL_PUSH.forget) WASL_PUSH.forget(); } catch (e) {}
         if (window.WASL_SESSION) WASL_SESSION.clear();
         else { try { sessionStorage.removeItem(KEY); } catch (e) {} }
         location.href = 'index.html';

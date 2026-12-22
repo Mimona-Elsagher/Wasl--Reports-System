@@ -1,12 +1,115 @@
 /* Wasl reminders: a browser push through OneSignal, six hours before a lesson, to the student and
-   to the teacher. This file is the phone's half: it asks for permission and registers the phone.
-   The sending half lives in the sheet's script, which knows the lessons.
+   to the teacher. This file is the phone's half - it asks for permission, registers the phone and
+   binds it to the person signed in. The sending half lives in the sheet's script, which knows the
+   lessons.
 
-   With no app id nothing here runs: no script, no prompt, no button that does nothing. */
+   Two gates, and both must be open before anything here runs:
+   - the OneSignal app id, which exists once the account does;
+   - verified: true, which says sign-in proves who the person is. Wasl signs people in by typing
+     a name off the roster today, so this stays false and nothing is bound to anybody.
+
+   With either gate shut nothing loads, nothing is asked, no button appears, and no reminder is
+   ever claimed. */
 (function () {
     var CFG = window.WASL_PUSH_CONFIG || {};
     var APP_ID = String(CFG.appId || '').trim();
-    if (!APP_ID) { window.WASL_PUSH = { ready: false, state: function () { return 'off'; }, optIn: function () { return Promise.resolve('off'); } }; return; }
+    var VERIFIED = CFG.verified === true;
+    var OWNER_KEY = 'wasl_push_owner_v1';
+
+    function quiet() {
+        return {
+            ready: false,
+            state: function () { return 'off'; },
+            bind: function () { return Promise.resolve('off'); },
+            forget: function () { return Promise.resolve(); }
+        };
+    }
+    if (!APP_ID || !VERIFIED) { window.WASL_PUSH = quiet(); return; }
+
+    var api = null;
+
+    function session() {
+        try {
+            var s = window.WASL_SESSION && WASL_SESSION.read ? WASL_SESSION.read() : null;
+            if (!s || !s.name) return null;
+            return { name: String(s.name), token: String(s.token || '') };
+        } catch (e) { return null; }
+    }
+    function readOwner() {
+        try { return JSON.parse(localStorage.getItem(OWNER_KEY) || 'null'); } catch (e) { return null; }
+    }
+    function writeOwner(o) {
+        try {
+            if (o) localStorage.setItem(OWNER_KEY, JSON.stringify(o));
+            else localStorage.removeItem(OWNER_KEY);
+        } catch (e) {}
+    }
+    function subId() {
+        try { return String((api.User && api.User.PushSubscription && api.User.PushSubscription.id) || ''); } catch (e) { return ''; }
+    }
+    function optedIn() {
+        try { return !!(api.User && api.User.PushSubscription && api.User.PushSubscription.optedIn); } catch (e) { return false; }
+    }
+
+    /* "on" means one thing only: this phone holds a live subscription, confirmed by the push
+       service, and that subscription belongs to the person signed in right now. Permission from
+       the browser is not enough, and neither is a subscription that was bound to someone else. */
+    function state() {
+        if (!api) return 'waiting';
+        var me = session();
+        if (!me) return 'off';
+        var o = readOwner();
+        var id = subId();
+        if (!id || !optedIn()) return 'off';
+        if (!o || o.name !== me.name || o.token !== me.token || o.subId !== id) return 'off';
+        return 'on';
+    }
+
+    /* a phone that belonged to someone else is detached: its subscription is opted out and the
+       push service is told to forget this device's identity, so nothing of theirs keeps arriving */
+    function detach() {
+        writeOwner(null);
+        if (!api) return Promise.resolve();
+        var out = Promise.resolve();
+        try { out = Promise.resolve(api.logout()); } catch (e) {}
+        return out['catch'](function () {}).then(function () {
+            try { return api.User.PushSubscription.optOut(); } catch (e) {}
+        })['catch'](function () {});
+    }
+
+    function forget() { return detach(); }
+
+    function waitForSub(tries) {
+        tries = tries || 0;
+        return new Promise(function (resolve) {
+            if (subId() && optedIn()) return resolve(subId());
+            if (tries > 20) return resolve('');
+            setTimeout(function () { resolve(waitForSub(tries + 1)); }, 250);
+        });
+    }
+
+    function bind() {
+        var me = session();
+        if (!api || !me) return Promise.resolve('off');
+        var o = readOwner();
+        /* another person was on this phone: detach them before this one is bound */
+        var first = (o && (o.name !== me.name || o.token !== me.token)) ? detach() : Promise.resolve();
+        return first.then(function () {
+            var ask = (api.Notifications && api.Notifications.requestPermission)
+                ? api.Notifications.requestPermission()
+                : Promise.resolve(false);
+            return Promise.resolve(ask)['catch'](function () {});
+        }).then(function () {
+            try { api.login(me.name); } catch (e) {}
+            try { return api.User.PushSubscription.optIn(); } catch (e) {}
+        }).then(function () {
+            return waitForSub();
+        }).then(function (id) {
+            if (!id) return 'off';
+            writeOwner({ name: me.name, token: me.token, subId: id });
+            return state();
+        })['catch'](function () { return 'off'; });
+    }
 
     window.OneSignalDeferred = window.OneSignalDeferred || [];
     var s = document.createElement('script');
@@ -14,37 +117,22 @@
     s.defer = true;
     document.head.appendChild(s);
 
-    var api = null;
     OneSignalDeferred.push(function (OneSignal) {
         api = OneSignal;
         return OneSignal.init({
             appId: APP_ID,
             serviceWorkerPath: 'OneSignalSDKWorker.js',
-            allowLocalhostAsSecureOrigin: false,
             notifyButton: { enable: false },
             promptOptions: { slidedown: { enabled: false } }
-        });
+        }).then(function () {
+            /* opening the app is the moment a stale binding is noticed: if the person signed in
+               is not the one this phone was registered to, the old one is detached at once */
+            var me = session();
+            var o = readOwner();
+            if (o && me && (o.name !== me.name || o.token !== me.token)) return detach();
+            if (!me) return detach();
+        })['catch'](function () {});
     });
 
-    function state() {
-        if (!api) return 'waiting';
-        try { if (api.Notifications && api.Notifications.permission) return 'on'; } catch (e) {}
-        try { return api.User && api.User.PushSubscription && api.User.PushSubscription.optedIn ? 'on' : 'off'; } catch (e) {}
-        return 'off';
-    }
-
-    function optIn() {
-        if (!api) return Promise.resolve('waiting');
-        var go = api.Notifications && api.Notifications.requestPermission
-            ? api.Notifications.requestPermission()
-            : Promise.resolve(false);
-        return go.then(function () {
-            try {
-                if (api.User && api.User.PushSubscription) return api.User.PushSubscription.optIn().then(state);
-            } catch (e) {}
-            return state();
-        })['catch'](function () { return state(); });
-    }
-
-    window.WASL_PUSH = { ready: true, state: state, optIn: optIn };
+    window.WASL_PUSH = { ready: true, state: state, bind: bind, forget: forget };
 })();

@@ -15,6 +15,7 @@
         return /index\.html$/.test(location.pathname) || /\/$/.test(location.pathname);
     }
     function kick() {
+        try { if (window.WASL_PUSH && WASL_PUSH.forget) WASL_PUSH.forget(); } catch (e) {}
         try { if (window.WASL_SESSION) WASL_SESSION.clear(); } catch (e) {}
         if (!onIndex()) location.href = 'index.html';
     }
