@@ -44,15 +44,23 @@
         .pick-btn .car { font-size: 11px; color: var(--dark-gold); flex: 0 0 auto; }
         .pick-panel {
             position: absolute; z-index: 40; inset-inline: 0; top: calc(100% + 6px);
-            max-height: 210px; overflow: auto; background: #fff; border: 1px solid #e2d6bd;
+            max-height: 190px; overflow: auto; background: #fff; border: 1px solid #e2d6bd;
             border-radius: 12px; box-shadow: 0 12px 26px rgba(61,44,29,.16); padding: 6px; display: none;
         }
         .pick-panel.open { display: block; }
+        .pick-search { width: 100%; box-sizing: border-box; margin: 2px 0 6px; padding: 9px 10px;
+            border: 1.5px solid #e2d6bd; border-radius: 10px; font-family: inherit; font-size: 13.5px; }
+        .pick-list { max-height: 150px; overflow: auto; }
         .pick-item { display: flex; align-items: center; gap: 9px; padding: 9px 8px; border-radius: 9px;
             font-size: 13.5px; font-weight: 600; cursor: pointer; }
         .pick-item:active { background: #f7f2e8; }
-        .pick-item .tick { width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid #d9c9a3; flex: 0 0 16px; }
+        /* a chosen row carries a tick you can read at a glance, not a square you have to compare */
+        .pick-item .tick { position: relative; width: 18px; height: 18px; border-radius: 5px;
+            border: 1.5px solid #cbb98f; background: #fff; flex: 0 0 18px; }
+        .pick-item.on { background: #f7efdc; }
         .pick-item.on .tick { background: #8e733f; border-color: #8e733f; }
+        .pick-item.on .tick::after { content: '\2713'; position: absolute; inset: 0; display: flex;
+            align-items: center; justify-content: center; color: #fff; font-size: 13px; font-weight: 800; line-height: 1; }
         .lesson { border-top: 1px solid #f2e8d6; padding: 9px 2px; font-size: 13.5px; }
         .lesson:first-child { border-top: 0; }
         .lesson b { font-weight: 800; }
@@ -137,7 +145,6 @@
 
         var all = [];
         var teachers = [];
-        var picked = {};
         var students = [];
         var studentSel = [];
         var teacherPick = null;
@@ -162,8 +169,8 @@
             paintPicks();
         }
 
-        /* One compact dropdown, used twice: the teachers pick several, the student picks one.
-           Same look and same tap on both, and the panel is the same panel. */
+        /* One compact dropdown, used twice: several names can be ticked in either of them, a
+           search box finds a name without scrolling, and nothing ticked means everyone. */
         function makePick(host, opts) {
             var btn = document.createElement('button');
             btn.type = 'button';
@@ -177,92 +184,91 @@
             btn.appendChild(car);
             var panel = document.createElement('div');
             panel.className = 'pick-panel';
+            var search = document.createElement('input');
+            search.type = 'search';
+            search.className = 'pick-search';
+            search.setAttribute('autocomplete', 'off');
+            var list = document.createElement('div');
+            list.className = 'pick-list';
+            panel.appendChild(search);
+            panel.appendChild(list);
             host.appendChild(btn);
             host.appendChild(panel);
             var items = [];
             var sel = [];
 
-            function words() {
-                return opts.multi
-                    ? { all: L('All teachers', 'كل المعلمون'), none: L('No teacher', 'لا يوجد معلم') }
-                    : { all: L('All students', 'كل الطلاب'), none: '' };
-            }
             function summary() {
-                var w = words();
-                if (!opts.multi) return sel[0] || w.all;
-                if (!items.length || sel.length === items.length) return w.all;
-                if (!sel.length) return w.none;
+                if (!sel.length || sel.length === items.length) return opts.allLabel();
                 return sel.join(' \u00b7 ');
             }
             function paintBtn() { val.textContent = summary(); }
             function paintPanel() {
-                panel.innerHTML = '';
-                if (!opts.multi) {
-                    var a = document.createElement('div');
-                    a.className = 'pick-item' + (sel[0] ? '' : ' on');
-                    a.textContent = words().all;
-                    a.addEventListener('click', function () { sel = []; paintBtn(); close(); opts.onChange(); });
-                    panel.appendChild(a);
+                var q = String(search.value || '').trim().toLowerCase();
+                list.innerHTML = '';
+                var shown = items.filter(function (n) { return !q || String(n).toLowerCase().indexOf(q) > -1; });
+                if (!shown.length) {
+                    list.innerHTML = '<div class="pick-none">' + L('Nothing matches', '\u0644\u0627 \u062a\u0648\u062c\u062f \u0646\u062a\u0627\u0626\u062c') + '</div>';
                 }
-                items.forEach(function (n) {
+                shown.forEach(function (n) {
                     var row = document.createElement('div');
                     row.className = 'pick-item' + (sel.indexOf(n) > -1 ? ' on' : '');
-                    if (opts.multi) {
-                        var tick = document.createElement('span');
-                        tick.className = 'tick';
-                        row.appendChild(tick);
-                    }
+                    row.setAttribute('data-name', n);
+                    var tick = document.createElement('span');
+                    tick.className = 'tick';
+                    row.appendChild(tick);
                     row.appendChild(document.createTextNode(n));
                     row.addEventListener('click', function () {
-                        if (opts.multi) {
-                            var i = sel.indexOf(n);
-                            if (i > -1) sel.splice(i, 1); else sel.push(n);
-                            paintPanel(); paintBtn(); opts.onChange();
-                        } else {
-                            sel = [n]; paintBtn(); close(); opts.onChange();
-                        }
+                        var i = sel.indexOf(n);
+                        if (i > -1) sel.splice(i, 1); else sel.push(n);
+                        paintPanel();
+                        paintBtn();
+                        opts.onChange();
                     });
-                    panel.appendChild(row);
+                    list.appendChild(row);
                 });
             }
-            /* a tap inside the list is the list's own: it never reaches the page's close handler */
-            panel.addEventListener('click', function (e) { e.stopPropagation(); });
             function open() { paintPanel(); panel.classList.add('open'); }
-            function close() { panel.classList.remove('open'); }
+            function close() { panel.classList.remove('open'); search.value = ''; }
             btn.addEventListener('click', function (e) {
                 e.stopPropagation();
                 if (panel.classList.contains('open')) close(); else open();
             });
+            panel.addEventListener('click', function (e) { e.stopPropagation(); });
+            search.addEventListener('input', paintPanel);
             document.addEventListener('click', function (e) { if (!host.contains(e.target)) close(); });
             return {
-                set: function (list, chosen) {
-                    items = list || [];
-                    sel = (chosen || []).slice();
+                set: function (names) {
+                    items = (names || []).slice();
+                    sel = sel.filter(function (n) { return items.indexOf(n) > -1; });
                     paintBtn();
                     if (panel.classList.contains('open')) paintPanel();
                 },
                 get: function () { return sel.slice(); },
-                refresh: function () { paintBtn(); if (panel.classList.contains('open')) paintPanel(); }
+                refresh: function () {
+                    search.placeholder = L('Search', '\u0628\u062d\u062b');
+                    paintBtn();
+                    if (panel.classList.contains('open')) paintPanel();
+                }
             };
         }
 
         function paintPicks() {
-            if (teacherPick) teacherPick.set(teachers, Object.keys(picked).filter(function (k) { return picked[k]; }));
-            if (studentPick) studentPick.set(students, studentSel);
+            if (teacherPick) { teacherPick.set(teachers); teacherPick.refresh(); }
+            if (studentPick) { studentPick.set(students); studentPick.refresh(); }
         }
 
         function render() {
             var box = document.getElementById('list');
             var from = document.getElementById('f-from').value;
             var to = document.getElementById('f-to').value;
-            var student = studentPick ? (studentPick.get()[0] || '') : '';
+            var pickedStudents = studentPick ? studentPick.get() : [];
             var chosen = teacherPick ? teacherPick.get() : [];
             var TT = window.WASL_TIME;
             var rows = all.filter(function (x) {
                 var day = TT ? TT.dayOf(x) : x.date;
                 if (from && day < from) return false;
                 if (to && day > to) return false;
-                if (student && x.student !== student) return false;
+                if (pickedStudents.length && pickedStudents.indexOf(x.student) < 0) return false;
                 if (chosen.length && chosen.indexOf(x.teacher) < 0) return false;
                 return true;
             });
@@ -299,14 +305,19 @@
         document.getElementById('back-list').addEventListener('click', function () { location.href = 'hub.html'; });
         document.getElementById('lang-btn').addEventListener('click', function () { if (window.WASL_LANG) WASL_LANG.toggle(); paintStatic(); render(); });
 
-        teacherPick = makePick(document.getElementById('f-teachers'), { multi: true, onChange: render });
-        studentPick = makePick(document.getElementById('f-student'), { multi: false, onChange: render });
+        teacherPick = makePick(document.getElementById('f-teachers'), {
+            allLabel: function () { return L('All teachers', '\u0643\u0644 \u0627\u0644\u0645\u0639\u0644\u0645\u064a\u0646'); },
+            onChange: render
+        });
+        studentPick = makePick(document.getElementById('f-student'), {
+            allLabel: function () { return L('All students', '\u0643\u0644 \u0627\u0644\u0637\u0644\u0627\u0628'); },
+            onChange: render
+        });
 
         paintStatic();
         post({ action: 'teacherPeople' })
             .then(function (j) {
                 teachers = ((j && j.people) || []).map(function (p) { return p.name; });
-                teachers.forEach(function (t) { picked[t] = true; });
             })
             .catch(function () { teachers = []; })
             .then(function () { paintPicks(); });

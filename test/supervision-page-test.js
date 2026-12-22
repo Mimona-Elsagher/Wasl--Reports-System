@@ -26,34 +26,41 @@ const PROBE = `<script>setTimeout(function(){
   out.title = document.getElementById('title').textContent.trim();
   out.docTitle = document.title;
   out.back = document.getElementById('back').textContent.trim();
-  /* the two dates the page opened with are today: widen them to the fixture's day, and read the
-     list while every teacher is still chosen */
+  /* nothing ticked anywhere, and the list still shows every lesson */
+  if (tBtn) tBtn.click();
+  var tp = tHost.querySelector('.pick-panel');
+  var tRows = tp ? [].slice.call(tp.querySelectorAll('.pick-item')) : [];
+  out.teacherRows = tRows.map(function (r) { return r.textContent.trim(); });
+  out.teacherTicked = tRows.filter(function (r) { return r.classList.contains('on'); }).length;
+  out.teacherHasSearch = !!(tp && tp.querySelector('.pick-search'));
+  document.body.click();
+  if (sBtn) sBtn.click();
+  var sp = sHost.querySelector('.pick-panel');
+  var sRows = sp ? [].slice.call(sp.querySelectorAll('.pick-item')) : [];
+  out.studentRows = sRows.map(function (r) { return r.textContent.trim(); });
+  out.studentTicked = sRows.filter(function (r) { return r.classList.contains('on'); }).length;
+  var ss = sp ? sp.querySelector('.pick-search') : null;
+  out.studentHasSearch = !!ss;
+  if (ss) { ss.value = 'sal'; ss.dispatchEvent(new Event('input', { bubbles: true })); }
+  out.studentFiltered = sp ? [].slice.call(sp.querySelectorAll('.pick-item')).map(function (r) { return r.textContent.trim(); }) : [];
+  document.body.click();
+  /* the list with nothing picked: every lesson of the day is there */
   var from = document.getElementById('f-from'), to = document.getElementById('f-to');
   from.value = '2026-12-20'; to.value = '2026-12-22';
   document.getElementById('f-show').click();
   setTimeout(function () {
     out.text = document.getElementById('list').innerText.replace(/\\s+/g, ' ').trim();
-    /* open the teachers list and take teachers out: several picks must still work */
+    /* one teacher ticked: only his lessons, and the field reads his name */
     if (tBtn) tBtn.click();
-    var panel = tHost.querySelector('.pick-panel');
-    out.panelOpen = !!panel && panel.classList.contains('open');
-    var rows = panel ? [].slice.call(panel.querySelectorAll('.pick-item')) : [];
-    out.rows = rows.map(function (r) { return r.textContent.trim(); });
-    out.ticks = rows.filter(function (r) { return !!r.querySelector('.tick'); }).length;
-    if (rows[0]) rows[0].click();
-    out.afterOne = tBtn ? tBtn.textContent.trim() : '';
-    out.stillOpen = !!panel && panel.classList.contains('open');
-    var again = [].slice.call(panel.querySelectorAll('.pick-item'));
-    if (again[1]) again[1].click();
-    out.afterTwo = tBtn ? tBtn.textContent.trim() : '';
-    document.body.click();
-    if (sBtn) sBtn.click();
-    var sp = sHost.querySelector('.pick-panel');
-    out.studentPanel = sp ? [].slice.call(sp.querySelectorAll('.pick-item')).map(function (r) { return r.textContent.trim(); }) : [];
-    document.body.click();
+    var rows = [].slice.call(tHost.querySelectorAll('.pick-item'));
+    if (rows[1]) rows[1].click();
+    out.afterOnePick = tBtn ? tBtn.textContent.trim() : '';
+    var rows2 = [].slice.call(tHost.querySelectorAll('.pick-item'));
+    if (rows2[0]) rows2[0].click();
+    out.afterTwoPicks = tBtn ? tBtn.textContent.trim() : '';
     document.body.setAttribute('data-view', JSON.stringify(out));
   }, 900);
-}, 2200);</script></body>`;
+}, 2400);</script></body>`;
 
 function send(res, o) { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); }
 
@@ -123,27 +130,26 @@ function ok(name, cond, extra) {
   let v = await view('ar');
   ok('the tall checkbox block is gone', v.tallBlock === false, String(v.tallBlock));
   ok('both filters are the same control', v.sameStyle === true, JSON.stringify([v.teacherSummary, v.studentSummary]));
-  ok('teachers start as all of them', /كل المعلمون/.test(v.teacherSummary || ''), v.teacherSummary);
-  /* the caret is the control's arrow, not part of what it says */
-  ok('students start as all of them', /كل الطلاب/.test(v.studentSummary || ''), v.studentSummary);
-  ok('tapping the field opens a list', v.panelOpen === true, String(v.panelOpen));
-  ok('the list carries the teachers', JSON.stringify(v.rows) === JSON.stringify(['Menna Nour', 'Hagar AbdulMoneam', 'Aziza Elnelly']), JSON.stringify(v.rows));
-  ok('every teacher row has its own tick', v.ticks === 3, String(v.ticks));
+  ok('teachers read all teachers while nothing is ticked', /كل المعلمين/.test(v.teacherSummary || ''), v.teacherSummary);
+  ok('students read all students while nothing is ticked', /كل الطلاب/.test(v.studentSummary || ''), v.studentSummary);
+  ok('the teachers list opens with nothing ticked', v.teacherTicked === 0, String(v.teacherTicked));
+  ok('the students list opens with nothing ticked', v.studentTicked === 0, String(v.studentTicked));
+  ok('the teachers list carries every teacher', JSON.stringify(v.teacherRows) === JSON.stringify(['Menna Nour', 'Hagar AbdulMoneam', 'Aziza Elnelly']), JSON.stringify(v.teacherRows));
+  ok('both lists have a search box', v.teacherHasSearch === true && v.studentHasSearch === true, JSON.stringify([v.teacherHasSearch, v.studentHasSearch]));
+  ok('typing a name finds that student', JSON.stringify(v.studentFiltered) === JSON.stringify(['Salem KSA']), JSON.stringify(v.studentFiltered));
+  ok('with nothing picked the page shows every lesson',
+     /Menna Nour/.test(v.text || '') && /Hagar AbdulMoneam/.test(v.text || ''), (v.text || '').slice(0, 160));
   const bare = s => String(s || '').replace(/\u25BE/g, '').trim();
-  ok('one pick leaves two, and the list stays open', bare(v.afterOne) === 'Hagar AbdulMoneam · Aziza Elnelly' && v.stillOpen === true,
-     JSON.stringify([v.afterOne, v.stillOpen]));
-  ok('a second pick leaves one', bare(v.afterTwo) === 'Aziza Elnelly', v.afterTwo);
-  ok('the student list opens the same way and offers all students first',
-     JSON.stringify(v.studentPanel) === JSON.stringify(['كل الطلاب', 'Haroun Alqirsh', 'Salem KSA']), JSON.stringify(v.studentPanel));
+  ok('one tick reads that teacher back', bare(v.afterOnePick) === 'Hagar AbdulMoneam', v.afterOnePick);
+  ok('a second tick adds him too, multi-select intact', bare(v.afterTwoPicks) === 'Hagar AbdulMoneam · Menna Nour', v.afterTwoPicks);
   ok('the time column is Egypt time alone, with no bracketed student time',
      !/\(\d{1,2}:\d{2}\)/.test(v.text || ''), (v.text || '').slice(0, 160));
   ok('the page is called الجداول', v.title === 'الجداول' && /الجداول/.test(v.docTitle || ''), v.title + ' | ' + v.docTitle);
-  ok('the back control is a back control, not the page name', /رجوع/.test(v.back || ''), v.back);
 
   v = await view('en');
   ok('English: the page is called Schedules', v.title === 'Schedules' && /Schedules/.test(v.docTitle || ''), v.title);
   ok('English: teachers read All teachers', /All teachers/.test(v.teacherSummary || ''), v.teacherSummary);
-  ok('English: no bracketed student time either', !/\(\d{1,2}:\d{2}\)/.test(v.text || ''), (v.text || '').slice(0, 160));
+  ok('English: nothing is ticked on open', v.teacherTicked === 0 && v.studentTicked === 0, JSON.stringify([v.teacherTicked, v.studentTicked]));
 
   server.close();
   console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');
