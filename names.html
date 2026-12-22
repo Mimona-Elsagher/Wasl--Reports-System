@@ -258,7 +258,7 @@
     <script src="wasl-token.js?v=2"></script>
     <script src="wasl-config.js"></script>
     <script src="wasl-zones.js?v=1"></script>
-    <script src="wasl-places.js?v=2"></script>
+    <script src="wasl-places.js?v=3"></script>
     <script>
     (function () {
         var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
@@ -389,8 +389,22 @@
                 /* the pick she already has sits first, so the field shows what is chosen */
                 var cur = list.filter(function (p) { return p.ar === q || p.en === q; });
                 var out = cur.concat(rows).filter(function (p, i, all) {
-                    return all.findIndex(function (x) { return x.z === p.z; }) === i;
-                }).slice(0, 40);
+                    return all.findIndex(function (x) { return x.z === p.z && x.ar === p.ar; }) === i;
+                });
+                /* the row whose name is what she typed comes first, then the ones that begin
+                   with it, then anything that merely carries the word somewhere */
+                var rankOf = function (name) {
+                    var a = String(name || '').toLowerCase();
+                    if (!low) return 0;
+                    if (a === low) return 0;
+                    if (a.indexOf(low) === 0) return 1;
+                    if (a.indexOf(low) > -1) return 2;
+                    return 3;
+                };
+                /* both languages count, so a Latin search lands on the Arabic row too */
+                var rank = function (p) { return Math.min(rankOf(p.ar), rankOf(p.en)); };
+                out.sort(function (x, y) { return rank(x) - rank(y); });
+                out = out.slice(0, 40);
                 panel.innerHTML = '';
                 if (!out.length) {
                     panel.innerHTML = '<div class="pick-none">' + L('Nothing matches', 'لا توجد نتائج') + '</div>';

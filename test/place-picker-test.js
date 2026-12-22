@@ -118,7 +118,7 @@ function ok(name, cond, extra) {
   ok('picking writes the picked label into the field', v.valueAfter === 'أمريكا - نيويورك', v.valueAfter);
   ok('and the list closes on the pick', v.closedAfterPick === true, String(v.closedAfterPick));
   ok('the new-person field uses the same list', v.newFieldHasList === true);
-  ok('its search works too', JSON.stringify(v.newRows) === JSON.stringify(['أستراليا - سيدني']), JSON.stringify(v.newRows));
+  ok('its search works too', (v.newRows || []).indexOf('أستراليا - نيو ساوث ويلز') > -1, JSON.stringify(v.newRows));
 
   server.close();
   console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');
