@@ -531,6 +531,9 @@
 
     function paintToday() {
         if (!todayBox) return;
+        /* administration, support and supervision have no day of their own here: their screen is
+           the menu, and nothing on it is waiting for lessons that were never asked for */
+        if (isStaffRole) { todayBox.innerHTML = ''; return; }
         paintMissing();
         todayBox.innerHTML = '';
         /* a load that failed twice leaves the cause on the page and nothing else: an empty day
