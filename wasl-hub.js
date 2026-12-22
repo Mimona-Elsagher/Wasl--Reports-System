@@ -314,6 +314,22 @@
         return false;
     }
 
+    /* A lesson that has run its course: its end is behind us. The student's card then says how it
+       went in one word, on a faint tint, instead of offering the room. */
+    function lessonEnded(les) {
+        var start = lessonStartMs(les);
+        if (!start) return false;
+        return Date.now() > (start + Number(les.length || 0) * 60000);
+    }
+    /* How a finished lesson reads: colour only, no words. Attended is green; every other way a
+       lesson can end is red. A lesson nothing was recorded on keeps the plain card. */
+    function endedTone(les) {
+        var st = String(les.status || '');
+        if (st === 'done') return 'ok';
+        if (st === 'absent' || st === 'apologized' || st === 'teacher-absent' || st === 'teacher-apology') return 'no';
+        return '';
+    }
+
     /* A lesson's room opens five minutes before it starts and stays open until it ends. Each
        card opens the link stored for its own person: a teacher's card the teacher's, a
        student's card the student's. No link, no button. */
@@ -625,9 +641,14 @@
                 a.textContent = L('Write the report', 'اكتب التقرير');
                 body.appendChild(a);
             }
+            /* a student's finished lesson: the block is tinted, and that is the whole change */
+            var ended = role.role === 'student' && lessonEnded(les);
+            var tone = ended ? endedTone(les) : '';
+            if (tone) card.className = 'lesson-card ended ' + tone;
+
             /* the room, while it is open and this person has one: a small round button at the
                side of the block, in line with it. It sits on the right in both languages. */
-            var room = roomOf(les);
+            var room = ended ? '' : roomOf(les);
             if (room && roomOpen(les)) {
                 var join = document.createElement('a');
                 join.className = 'join-side';

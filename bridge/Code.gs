@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 68;
+var VERSION = 69;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -1729,13 +1729,15 @@ function lessonList(body) {
     /* supervision and a student see the lesson, never how it went:
        the status and the report are not sent to them at all */
     if (role === 'supervision' || role === 'student') {
-      delete x.status;
       delete x.marked_at;
       delete x.marked_by;
       delete x.edited_at;
       delete x.edited_by;
       delete x.has_report;
     }
+    /* a student reads how their own past lesson went — attended, absent, an apology from either
+       side — and nothing more: who recorded it and when stays with the staff side */
+    if (role === 'supervision') delete x.status;
     /* a student is told a report arrived, and nothing about how the lesson went:
        the moment it was added, in the device's own clock */
     if (role === 'student') x.report_ms = stampMs_(addedBy[x.lesson_id] || '');
