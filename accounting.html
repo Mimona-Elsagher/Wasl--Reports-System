@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" id="html-root">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <script>
+    /* her phone keeps old copies of these pages: every visit opens a fresh copy once */
+    (function () {
+        try {
+            if (/[?&]t=/.test(location.search)) return;
+            var p = location.pathname.split('/').pop() || 'index.html';
+            var q = (location.search ? location.search + '&t=' : '?t=') + Date.now() + (location.hash || '');
+            location.replace(p + q);
+        } catch (e) {}
+    })();
+    </script>
+    <script src="wasl-theme.js?v=1"></script>
+
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="apple-mobile-web-app-title" content="Wasl Reports">
+    <title>Wasl Academy</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&family=Inter:wght@400;600;700;800&display=swap" media="print" onload="this.media='all'">
+    <style>
+        :root { --gold: #b4975a; --dark-gold: #8e733f; --cream: #fcfaf7; --brown: #3d2c1d; }
+        * { box-sizing: border-box; }
+        html { height: 100%; }
+        body {
+            font-family: 'Inter', 'Tajawal', sans-serif;
+            background: linear-gradient(160deg, #fcfaf7 0%, #f3ead9 100%);
+            color: var(--brown);
+            margin: 0;
+            min-height: 100dvh;
+            display: flex;
+            align-items: flex-start;
+            justify-content: center;
+            padding: 58px 16px 16px;
+            box-sizing: border-box;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        html[lang="ar"] body { font-family: 'Tajawal', 'Inter', sans-serif; }
+        .app-shell {
+            width: 100%;
+            max-width: 430px;
+            background: #fff;
+            border-radius: 28px;
+            box-shadow: 0 20px 45px rgba(142, 115, 63, .18);
+            border: 1px solid rgba(180, 151, 90, .25);
+            padding: 18px 22px 24px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+        }
+        .top-row {
+            width: 100%;
+            display: flex;
+            direction: ltr;
+            margin: 0 0 6px;
+            padding: 0;
+            box-sizing: border-box;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .lang-pill {
+            padding: 6px 14px;
+            border-radius: 999px;
+            border: 1.5px solid var(--gold);
+            background: #fff;
+            color: var(--dark-gold);
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        h1 { font-size: 20px; font-weight: 800; margin: 18px 0 4px; }
+        .who { font-size: 13.5px; color: var(--dark-gold); margin: 0 0 20px; font-weight: 700; }
+        .menu { width: 100%; display: flex; flex-direction: column; gap: 12px; }
+        .menu-btn {
+            display: block;
+            width: 100%;
+            padding: 17px 18px;
+            border-radius: 16px;
+            border: 1.5px solid var(--gold);
+            background: #fff;
+            color: var(--dark-gold);
+            font-family: inherit;
+            font-size: 16px;
+            font-weight: 800;
+            text-decoration: none;
+            cursor: pointer;
+            text-align: center;
+        }
+        .menu-btn:first-child {
+            background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%);
+            color: #fff;
+            border-color: #8e733f;
+            box-shadow: 0 10px 20px rgba(142,115,63,.3);
+        }
+        @media (min-width: 1024px) {
+            .app-shell { max-width: 760px; }
+        }
+    </style>
+    <link rel="stylesheet" href="wasl-dark.css?v=8">
+</head>
+<body>
+    <div class="app-shell">
+        <div class="top-row">
+            <span></span>
+            <button type="button" class="lang-pill" id="lang-btn">العربية</button>
+        </div>
+        <h1 id="title"></h1>
+        <p class="who" id="who"></p>
+        <div class="menu" id="menu"></div>
+    </div>
+
+    <script src="wasl-lang.js"></script>
+    <script src="wasl-ar-face.js?v=1"></script>
+    <script src="wasl-nav.js?v=7"></script>
+    <script src="wasl-session.js?v=2"></script>
+    <script src="wasl-token.js?v=2"></script>
+    <script>
+    (function () {
+        var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
+        if (!role || !role.role) { location.replace('index.html'); return; }
+        /* a teacher's own pay page is one tap away, exactly as before */
+        if (role.role === 'teacher') { location.replace('money.html'); return; }
+        if (role.role !== 'admin' && role.role !== 'support') { location.replace('hub.html'); return; }
+
+        function isAr() { return !!(window.WASL_LANG && WASL_LANG.get() === 'ar'); }
+        function L(en, ar) { return isAr() ? ar : en; }
+
+        function paint() {
+            document.documentElement.lang = isAr() ? 'ar' : 'en';
+            document.documentElement.dir = isAr() ? 'rtl' : 'ltr';
+            document.title = 'Wasl Academy \u00b7 ' + L('Accounting', '\u0642\u0633\u0645 \u0627\u0644\u0645\u062d\u0627\u0633\u0628\u0629');
+            document.getElementById('title').textContent = L('Accounting', '\u0642\u0633\u0645 \u0627\u0644\u0645\u062d\u0627\u0633\u0628\u0629');
+            document.getElementById('who').textContent = String(role.name || '').trim();
+            document.getElementById('lang-btn').textContent = isAr() ? 'English' : '\u0627\u0644\u0639\u0631\u0628\u064a\u0629';
+            var menu = document.getElementById('menu');
+            menu.innerHTML = '';
+            /* the page that exists today, untouched */
+            var teach = document.createElement('a');
+            teach.className = 'menu-btn';
+            teach.id = 'acc-teachers';
+            teach.href = 'money.html';
+            teach.textContent = L('Teachers', '\u0627\u0644\u0645\u0639\u0644\u0645\u064a\u0646');
+            menu.appendChild(teach);
+            /* students is the door she asked to see and nothing behind it yet: no link,
+               no handler, no screen */
+            var stud = document.createElement('button');
+            stud.type = 'button';
+            stud.className = 'menu-btn';
+            stud.id = 'acc-students';
+            stud.textContent = L('Students', '\u0627\u0644\u0637\u0644\u0627\u0628');
+            menu.appendChild(stud);
+        }
+
+        document.getElementById('lang-btn').addEventListener('click', function () {
+            if (window.WASL_LANG) WASL_LANG.toggle();
+            paint();
+        });
+        paint();
+    })();
+    </script>
+</body>
+</html>

@@ -138,15 +138,14 @@
             les.textContent = L('Schedules', 'الجداول');
             menu.appendChild(les);
         }
-        /* Accounting is two doors for the office now: the teachers' page that exists today, and
-           students beside it. A teacher's own pay page stays one tap away. */
+        /* Accounting opens its own page for the office, with the teachers' page and students
+           side by side. A teacher's own pay page stays one tap away. */
         if (role.role === 'admin' || role.role === 'support') {
-            var cash = document.createElement('button');
-            cash.type = 'button';
+            var cash = document.createElement('a');
             cash.className = 'menu-btn';
             cash.id = 'hub-cash';
+            cash.href = 'accounting.html';
             cash.textContent = L('Accounting', 'قسم المحاسبة');
-            cash.addEventListener('click', openPick);
             menu.appendChild(cash);
         } else if (role.role === 'teacher') {
             var pay = document.createElement('a');
@@ -185,57 +184,6 @@
             mine.textContent = L('My schedule', 'جدولي');
             menu.appendChild(mine);
         }
-    }
-
-    /* ---------- the accounting chooser ---------- */
-    /* Administration and support pick who the money is about. Teachers opens the page that exists
-       today, untouched. Students is the door she asked to see and nothing behind it yet: it has no
-       link, no handler and no screen, so it opens nothing until she says what it opens. */
-    var pickWrap = null;
-    function buildPick() {
-        var wrap = document.createElement('div');
-        wrap.className = 'bell-wrap';
-        wrap.id = 'hub-pick';
-        wrap.hidden = true;
-        wrap.innerHTML =
-            '<div class="bell-card pick-card" role="dialog" aria-modal="true">' +
-            '  <div class="bell-head"><h3 id="pick-title"></h3>' +
-            '    <button type="button" class="bell-close" id="pick-close" aria-label="close">\u2715</button></div>' +
-            '  <div class="pick-opts" id="pick-opts"></div>' +
-            '</div>';
-        document.body.appendChild(wrap);
-        wrap.querySelector('#pick-close').addEventListener('click', function () { closePick(); });
-        wrap.addEventListener('click', function (e) { if (e.target === wrap) closePick(); });
-        return wrap;
-    }
-    function paintPick() {
-        if (!pickWrap) return;
-        pickWrap.querySelector('#pick-title').textContent = L('Accounting', 'قسم المحاسبة');
-        var opts = pickWrap.querySelector('#pick-opts');
-        opts.innerHTML = '';
-        var teach = document.createElement('a');
-        teach.className = 'pick-opt';
-        teach.id = 'pick-teachers';
-        teach.href = 'money.html';
-        teach.textContent = L('Teachers', 'المعلمين');
-        opts.appendChild(teach);
-        var stud = document.createElement('button');
-        stud.type = 'button';
-        stud.className = 'pick-opt';
-        stud.id = 'pick-students';
-        stud.textContent = L('Students', 'الطلاب');
-        opts.appendChild(stud);
-    }
-    function openPick() {
-        if (!pickWrap) pickWrap = buildPick();
-        paintPick();
-        pickWrap.hidden = false;
-        document.body.classList.add('pick-open');
-    }
-    function closePick() {
-        if (!pickWrap) return;
-        pickWrap.hidden = true;
-        document.body.classList.remove('pick-open');
     }
 
     /* ---------- today's lessons, on top of the menu, for a teacher or a student ---------- */
