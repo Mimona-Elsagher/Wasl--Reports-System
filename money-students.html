@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" id="html-root">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wasl Academy · قسم المحاسبة</title>
+    <script>
+    /* her phone keeps old copies of these pages: every visit opens a fresh copy once */
+    (function () {
+        try {
+            if (/[?&]t=/.test(location.search)) return;
+            var p = location.pathname.split('/').pop() || 'index.html';
+            var q = (location.search ? location.search + '&t=' : '?t=') + Date.now() + (location.hash || '');
+            location.replace(p + q);
+        } catch (e) {}
+    })();
+    </script>
+    <style>
+        :root { --gold: #b4975a; --dark-gold: #8e733f; --brown: #4a3d2a; --cream: #fbf7ef; }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: var(--cream); font-family: -apple-system, "Segoe UI", Tahoma, sans-serif; color: var(--brown); }
+        .app-shell { max-width: 720px; margin: 0 auto; padding: 18px 16px 40px; }
+        .top-row { display: flex; justify-content: space-between; margin-bottom: 14px; }
+        .pill { padding: 8px 14px; border-radius: 999px; border: 1.5px solid var(--gold); background: #fff;
+                color: var(--dark-gold); font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+        h1 { font-size: 20px; margin: 0 0 4px; }
+        .sub { font-size: 13px; color: var(--dark-gold); margin: 0 0 16px; }
+        .card { background: #fff; border: 1px solid #efe4cf; border-radius: 18px; padding: 14px; margin-bottom: 14px; }
+        .row { display: flex; gap: 10px; margin-bottom: 10px; }
+        .row > div, .row > * { min-width: 0; max-width: 100%; }
+        input, select, textarea { min-width: 0; max-width: 100%; box-sizing: border-box; }
+        input[type="date"], input[type="time"], input[type="month"], input[type="datetime-local"] {
+            -webkit-appearance: none; appearance: none; min-width: 0; width: 100%; max-width: 100%;
+        }
+        .row > div { flex: 1 1 0; }
+        .fld { display: block; font-size: 12.5px; font-weight: 700; color: var(--dark-gold); margin-bottom: 5px; }
+        input, select { width: 100%; padding: 10px 11px; border: 1.5px solid #e2d6bd; border-radius: 12px;
+                        font-family: inherit; font-size: 14px; background: #fff; color: var(--brown); }
+        .btn { flex: 1 1 0; padding: 12px; border-radius: 13px; border: 1.5px solid var(--gold);
+               background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%); color: #fff;
+               font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+        .msg { font-size: 12.5px; font-weight: 700; margin: 0 0 10px; min-height: 16px; }
+        .msg.ok { color: #2f7a4d; } .msg.err { color: #c0392b; }
+        /* the headline figure: its own block, set apart and in green, as the teachers' page has it */
+        .total-card { background: #f2f8f3; border: 1.5px solid #bfe0c8; border-radius: 16px;
+            padding: 12px 14px; margin: 0 0 14px; }
+        .total-card h3 { margin: 0 0 4px; font-size: 15px; }
+        .total { display: flex; align-items: baseline; justify-content: space-between; padding: 2px 0; }
+        .total b { font-size: 26px; color: #2f7a4d; }
+        .total span { font-size: 12.5px; color: #4a7a58; font-weight: 700; }
+        /* each student is a block of their own, not a row in one long list */
+        .scard { background: #fffdf8; border: 1.5px solid #ece0c8; border-radius: 14px;
+            padding: 11px 12px; margin: 0 0 10px; }
+        .scard:last-child { margin-bottom: 0; }
+        .srow { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+        .srow .who { font-weight: 800; font-size: 14.5px; }
+        .srow .num { font-weight: 800; font-size: 18px; color: var(--dark-gold); white-space: nowrap; }
+        .small { font-size: 11.5px; color: #a08a5f; font-weight: 600; margin-top: 3px; }
+        .empty { font-size: 13px; color: #a08a5f; padding: 12px 2px; text-align: center; }
+    </style>
+    <link rel="stylesheet" href="wasl-dark.css?v=8">
+</head>
+<body>
+    <div class="app-shell">
+        <div class="top-row">
+            <button type="button" class="pill" id="back">← رجوع</button>
+            <button type="button" class="pill" id="lang-btn">English</button>
+        </div>
+        <h1 id="title"></h1>
+        <p class="sub" id="sub"></p>
+
+        <div class="card">
+            <div class="row">
+                <div>
+                    <label class="fld" id="lbl-from"></label>
+                    <input type="date" id="f-from">
+                </div>
+                <div>
+                    <label class="fld" id="lbl-to"></label>
+                    <input type="date" id="f-to">
+                </div>
+            </div>
+            <div class="row">
+                <div>
+                    <label class="fld" id="lbl-student"></label>
+                    <select id="f-student"></select>
+                </div>
+            </div>
+            <div class="row" style="margin-top:12px">
+                <button type="button" class="btn" id="f-show"></button>
+            </div>
+        </div>
+
+        <p class="msg" id="msg"></p>
+
+        <div class="total-card">
+            <h3 id="total-title"></h3>
+            <div class="total"><b id="total-count">0</b><span id="total-sub"></span></div>
+        </div>
+
+        <div class="card">
+            <div id="lines"></div>
+        </div>
+
+        <button type="button" class="pill" id="back-list" style="width:100%;padding:12px">⬅️ رجوع للقائمة</button>
+    </div>
+
+    <script src="wasl-lang.js"></script>
+    <script src="wasl-ar-face.js?v=1"></script>
+    <script src="wasl-nav.js?v=7"></script>
+    <script src="wasl-session.js?v=2"></script>
+    <script src="wasl-token.js?v=3"></script>
+    <script src="wasl-config.js"></script>
+    <script src="wasl-time.js?v=3"></script>
+    <script>
+    (function () {
+        var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
+        var OK = { admin: 1, support: 1 };
+        if (!role || !OK[role.role]) { location.replace('hub.html'); return; }
+        var CFG = window.WASL_CONFIG || {};
+
+        function isAr() { return !!(window.WASL_LANG && WASL_LANG.get() === 'ar'); }
+        function L(en, ar) { return isAr() ? ar : en; }
+        function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+        function two(n) { return (n < 10 ? '0' : '') + n; }
+        function dayKey(d) { return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
+        function post(body) {
+            return fetch(CFG.SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+                .then(function (r) { return r.json(); });
+        }
+        function setMsg(t, ok) {
+            var el = document.getElementById('msg');
+            el.textContent = t || '';
+            el.className = 'msg' + (t ? (ok ? ' ok' : ' err') : '');
+        }
+
+        var all = [];      /* every lesson of the range, as the bridge sent them */
+
+        function paintStatic() {
+            document.documentElement.lang = isAr() ? 'ar' : 'en';
+            document.documentElement.dir = isAr() ? 'rtl' : 'ltr';
+            document.title = 'Wasl Academy · ' + L('Accounting', 'قسم المحاسبة');
+            document.getElementById('title').textContent = L('Accounting', 'قسم المحاسبة');
+            document.getElementById('sub').textContent = L('How many lessons each student had in a period.',
+                                                           'كم حصة أخذ كل طالب في فترة.');
+            document.getElementById('lbl-from').textContent = L('From', 'من');
+            document.getElementById('lbl-to').textContent = L('To', 'إلى');
+            document.getElementById('lbl-student').textContent = L('Student', 'الطالب');
+            fillStudents();
+            document.getElementById('f-show').textContent = L('Show', 'اعرض');
+            document.getElementById('total-title').textContent = L('The total', 'الإجمالي');
+            document.getElementById('total-sub').textContent = L('lessons', 'حصة');
+            document.getElementById('back').textContent = L('← Back', '→ رجوع');
+            document.getElementById('back-list').textContent = L('⬅️ Back to the hub', '⬅️ رجوع للقائمة');
+            document.getElementById('lang-btn').textContent = L('العربية', 'English');
+        }
+
+        /* the same control the teachers' page has: one list, "all" first, and the list follows it */
+        function fillStudents() {
+            var el = document.getElementById('f-student');
+            if (!el) return;
+            var keep = el.value;
+            var names = {};
+            all.forEach(function (x) { var n = String(x.student || '').trim(); if (n) names[n] = 1; });
+            var list = Object.keys(names).sort(function (a, b) { return a.localeCompare(b, 'ar'); });
+            el.innerHTML = '';
+            var first = document.createElement('option');
+            first.value = '';
+            first.textContent = L('All students', 'كل الطلاب');
+            el.appendChild(first);
+            list.forEach(function (n) {
+                var o = document.createElement('option');
+                o.value = n;
+                o.textContent = n;
+                if (n === keep) o.selected = true;
+                el.appendChild(o);
+            });
+        }
+
+        /* one block per student: the lessons he had in the range, and under it how many of them
+           were recorded «تمّت». No money anywhere on this page. */
+        function render() {
+            var box = document.getElementById('lines');
+            var q = String(document.getElementById('f-student').value || '').trim().toLowerCase();
+            var by = {};
+            all.forEach(function (x) {
+                var n = String(x.student || '').trim();
+                if (!n) return;
+                if (q && n.toLowerCase().indexOf(q) < 0) return;
+                if (!by[n]) by[n] = { name: n, lessons: 0, done: 0, other: 0 };
+                by[n].lessons++;
+                if (String(x.status || '') === 'done') by[n].done++;
+                else if (String(x.status || '')) by[n].other++;
+            });
+            var names = Object.keys(by).sort(function (a, b) { return by[b].lessons - by[a].lessons || a.localeCompare(b, 'ar'); });
+            if (!names.length) {
+                box.innerHTML = '<div class="empty">' + esc(L('No lesson in that range.', 'لا يوجد دروس في هذه الفترة.')) + '</div>';
+                document.getElementById('total-count').textContent = '0';
+                return;
+            }
+            var total = 0;
+            box.innerHTML = names.map(function (n) {
+                var s = by[n];
+                total += s.lessons;
+                var bits = [];
+                if (s.done) bits.push(L('Done ', 'تمّت ') + s.done);
+                if (s.other) bits.push(L('Other ', 'غيرها ') + s.other);
+                return '<div class="scard">'
+                    + '<div class="srow"><span class="who">' + esc(s.name) + '</span><span class="num">' + s.lessons + '</span></div>'
+                    + (bits.length ? '<div class="small">' + esc(bits.join(' · ')) + '</div>' : '')
+                    + '</div>';
+            }).join('');
+            document.getElementById('total-count').textContent = String(total);
+        }
+
+        function load(attempt) {
+            var from = document.getElementById('f-from').value;
+            var to = document.getElementById('f-to').value;
+            if (!from || !to) { setMsg(L('Pick the two dates.', 'اختاري التاريخين.'), false); return; }
+            setMsg(L('Loading…', 'جارٍ التحميل…'));
+            post({ action: 'lessonList', from: from, to: to })
+                .then(function (j) {
+                    if (!j || !j.ok) {
+                        var e = new Error((j && j.error) || 'failed');
+                        e.code = (j && j.error) || 'failed';
+                        throw e;
+                    }
+                    all = j.lessons || [];
+                    fillStudents();
+                    render();
+                    setMsg(L(all.length + (all.length === 1 ? ' lesson' : ' lessons'), all.length + ' درس'), true);
+                })
+                .catch(function (e) {
+                    if (!attempt) { setTimeout(function () { load(1); }, 1500); return; }
+                    setMsg(L('Could not load, try again.', 'تعذّر التحميل، حاول مرة أخرى.'), false);
+                });
+        }
+
+        document.getElementById('f-show').addEventListener('click', function () { load(0); });
+        document.getElementById('f-student').addEventListener('change', render);
+        document.getElementById('back').addEventListener('click', function () { if (history.length > 1) history.back(); else location.href = 'accounting.html'; });
+        document.getElementById('back-list').addEventListener('click', function () { location.href = 'accounting.html'; });
+        document.getElementById('lang-btn').addEventListener('click', function () {
+            if (window.WASL_LANG) WASL_LANG.toggle();
+            paintStatic();
+            render();
+        });
+
+        paintStatic();
+        var t = new Date();
+        document.getElementById('f-from').value = dayKey(new Date(t.getFullYear(), t.getMonth(), 1));
+        document.getElementById('f-to').value = dayKey(new Date(t.getFullYear(), t.getMonth() + 1, 0));
+        load(0);
+    })();
+    </script>
+</body>
+</html>

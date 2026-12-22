@@ -159,12 +159,11 @@
             teach.href = 'money.html';
             teach.textContent = L('Teachers', '\u0627\u0644\u0645\u0639\u0644\u0645\u064a\u0646');
             menu.appendChild(teach);
-            /* students is the door she asked to see and nothing behind it yet: no link,
-               no handler, no screen */
-            var stud = document.createElement('button');
-            stud.type = 'button';
+            /* students: how many lessons each student had in a period. No money on that page. */
+            var stud = document.createElement('a');
             stud.className = 'menu-btn';
             stud.id = 'acc-students';
+            stud.href = 'money-students.html';
             stud.textContent = L('Students', '\u0627\u0644\u0637\u0644\u0627\u0628');
             menu.appendChild(stud);
         }

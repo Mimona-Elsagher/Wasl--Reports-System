@@ -34,13 +34,7 @@ const ACC_PROBE = `<script>setTimeout(function(){
   out.teacherHref = t ? t.getAttribute('href') : null;
   out.studentTag = s ? s.tagName : '';
   out.studentHref = s ? s.getAttribute('href') : null;
-  var before = location.href;
-  if (s) s.click();
-  setTimeout(function () {
-    out.navigated = location.href !== before;
-    out.stillHere = !!document.getElementById('acc-students');
-    document.body.setAttribute('data-view', JSON.stringify(out));
-  }, 500);
+  document.body.setAttribute('data-view', JSON.stringify(out));
 }, 1800);</script></body>`;
 
 function send(res, o) { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); }
@@ -110,9 +104,8 @@ function ok(name, cond, extra) {
     ok(role + ': the page carries two options', JSON.stringify(v.options) === JSON.stringify(['Teachers', 'Students']), JSON.stringify(v.options));
     ok(role + ': Teachers opens the accounting page that exists today',
        v.teacherTag === 'A' && /^money\.html/.test(v.teacherHref || ''), v.teacherTag + ' ' + v.teacherHref);
-    ok(role + ': Students has no destination', v.studentTag === 'BUTTON' && v.studentHref === null, v.studentTag + ' ' + String(v.studentHref));
-    ok(role + ': tapping Students goes nowhere and opens nothing', v.navigated === false && v.stillHere === true,
-       JSON.stringify([v.navigated, v.stillHere]));
+    ok(role + ': Students opens the students\' accounting page',
+       v.studentTag === 'A' && /^money-students\.html/.test(v.studentHref || ''), v.studentTag + ' ' + String(v.studentHref));
   }
 
   let v = await view('accounting.html', 'admin', 'ar');
