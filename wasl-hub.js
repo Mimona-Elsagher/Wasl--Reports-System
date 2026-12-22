@@ -536,6 +536,9 @@
                 var big = document.createElement('div');
                 big.className = 'time-big';
                 big.textContent = lessonTime(les);
+                var zl = document.createElement('div');
+                zl.className = 'time-zone';
+                zl.textContent = zoneName();
                 var dur = document.createElement('div');
                 dur.className = 'time-dur';
                 dur.textContent = les.length + ' ' + L('min', 'دقيقة');
@@ -543,6 +546,7 @@
                 tch.className = 'time-tchr';
                 tch.textContent = les.teacher || '';
                 box.appendChild(big);
+                if (zl.textContent) box.appendChild(zl);
                 box.appendChild(dur);
                 box.appendChild(tch);
                 card.appendChild(box);
@@ -575,17 +579,6 @@
                 who2.className = 'who2';
                 who2.textContent = les.student;
                 card.appendChild(who2);
-            }
-
-            /* where the student is, when that is not the same clock as this device */
-            if (role.role !== 'student' && les.student_zone && window.WASL_ZONES && T()
-                && les.student_zone !== T().deviceZone() && les.start_utc) {
-                var at = document.createElement('div');
-                at.className = 'state';
-                var zt = WASL_ZONES.localTime(les, les.student_zone, lang() === 'ar');
-                at.textContent = L('At the student: ' + zt + ' (' + WASL_ZONES.label(les.student_zone, false) + ')',
-                                   'عند الطالب: ' + zt + ' (' + WASL_ZONES.label(les.student_zone, true) + ')');
-                card.appendChild(at);
             }
 
             /* a student sees the lesson, never how it went */
@@ -668,6 +661,32 @@
     /* Nothing about the day is kept on the device. The lessons belong to the person signed in, and
        a phone can be handed to somebody else: the screen only ever shows what this session's own
        answer brought back. The frame and the loading line are what makes the page feel quick. */
+    /* The student's own place is the clock on their screens: the phone's zone does not move it.
+       Administration sets that place; the student never does. */
+    function applyStudentZone(lessons) {
+        if (role.role !== 'student' || !window.WASL_TIME) return;
+        for (var i = 0; i < (lessons || []).length; i++) {
+            if (lessons[i] && lessons[i].student_zone) { WASL_TIME.setZone(lessons[i].student_zone); return; }
+        }
+    }
+    /* a student with nothing in the window still needs their place: one small ask says it */
+    function loadStudentZone() {
+        if (role.role !== 'student' || !window.WASL_TIME) return;
+        post({ action: 'zoneList' }).then(function (j) {
+            var me = j && j.me;
+            if (!me || WASL_TIME.zone() === me) return;
+            WASL_TIME.setZone(me);
+            paintToday();
+        })['catch'](function () {});
+    }
+    /* which clock the time on the card is on */
+    function zoneName() {
+        var z = window.WASL_TIME ? WASL_TIME.zone() : '';
+        if (!z) return '';
+        var name = window.WASL_ZONES ? WASL_ZONES.label(z, lang() === 'ar') : z;
+        return lang() === 'ar' ? ('بتوقيت ' + name) : (name + ' time');
+    }
+
     function loadToday(attempt) {
         if (!todayBox || isStaffRole) return;
         var t = new Date();
@@ -681,6 +700,7 @@
             if (!j || !j.ok) { failedToday(j, attempt); return; }
             todayFailed = false;
             todayLessons = j.lessons || [];
+            applyStudentZone(todayLessons);
             paintToday();
         })['catch'](function (e) { failedToday(e, attempt); });
     }
@@ -771,6 +791,7 @@
     /* the frame of the day is on the screen before the bridge is asked for it */
     paintToday();
     loadToday();
+    loadStudentZone();
 
     var bellBtn = document.getElementById('teacher-bell');
     if (bellBtn) {

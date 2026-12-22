@@ -42,6 +42,7 @@
         .sched-line:first-child { border-top: 0; }
         .sched-line .k { flex: 0 0 auto; font-size: 12.5px; font-weight: 700; color: var(--dark-gold); }
         .sched-line .v { flex: 1 1 auto; font-size: 15px; font-weight: 800; text-align: end; }
+        .sched-line .v .z { font-size: 11.5px; font-weight: 700; color: #a08a5f; margin-inline-start: 6px; }
         .sched-sep { height: 1px; background: #e6d8b6; margin: 10px 2px; }
         .lesson { border-top: 1px solid #f2e8d6; padding: 10px 2px; }
         .lesson:first-child { border-top: 0; }
@@ -93,7 +94,8 @@
     <script src="wasl-session.js?v=2"></script>
     <script src="wasl-token.js?v=2"></script>
     <script src="wasl-config.js"></script>
-    <script src="wasl-time.js?v=1"></script>
+    <script src="wasl-time.js?v=2"></script>
+    <script src="wasl-zones.js?v=1"></script>
     <script>
     (function () {
         var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
@@ -125,6 +127,24 @@
             return String(csv || '').split(',').filter(Boolean).map(dayName).filter(Boolean).join(' · ');
         }
         function T() { return window.WASL_TIME; }
+        /* the schedule's own clock is the teacher's: read it in the student's place */
+        function scheduleClock(x) {
+            var TT = window.WASL_TIME;
+            if (!TT || !x.time) return x.time || '';
+            var tz = x.tz || TT.STAFF_ZONE;
+            var now = TT.partsIn(new Date(), tz);
+            if (!now) return x.time;
+            var day = now.y + '-' + two(now.m) + '-' + two(now.d);
+            var d = TT.at(day, x.time, tz);
+            if (!d) return x.time;
+            return TT.clockIn(d, TT.zone(), isAr());
+        }
+        function zoneName() {
+            var TT = window.WASL_TIME;
+            if (!TT) return '';
+            var z = TT.zone();
+            return window.WASL_ZONES ? WASL_ZONES.label(z, isAr()) : z;
+        }
         function dayOf(x) { return T() ? T().dayOf(x) : String(x.date || ''); }
         function timeOf(x) { return T() ? T().pretty(x, isAr()) : String(x.time || ''); }
         function writtenDay(key) {
@@ -156,13 +176,14 @@
                 var lines = ''
                     + line(L('Teacher', 'المعلم'), x.teacher || '')
                     + line(L('Days', 'الأيام'), daysText(x.days))
-                    + line(L('Time', 'الوقت'), x.time || '')
+                    + line(L('Time', 'الوقت'), scheduleClock(x), zoneName())
                     + line(L('Length', 'المدة'), x.length ? x.length + ' ' + L('min', 'دقيقة') : '');
                 return (i ? '<div class="sched-sep"></div>' : '') + lines;
             }).join('');
         }
-        function line(k, v) {
-            return '<div class="sched-line"><span class="k">' + esc(k) + '</span><span class="v">' + esc(v || '—') + '</span></div>';
+        function line(k, v, suffix) {
+            return '<div class="sched-line"><span class="k">' + esc(k) + '</span><span class="v">' + esc(v || '—')
+                + (suffix ? '<span class="z">' + esc(suffix) + '</span>' : '') + '</span></div>';
         }
 
         function paintLessons(lessons, from, to) {
@@ -215,15 +236,24 @@
         function load() {
             setDefaults();
             document.getElementById('sched-lines').innerHTML = '<div class="empty">' + esc(L('Loading…', 'جارٍ التحميل…')) + '</div>';
-            post({ action: 'scheduleList' })
+            /* the place administration stored for this student is the clock of this page */
+            post({ action: 'zoneList' })
+                .then(function (z) {
+                    var me = z && z.me;
+                    if (me && window.WASL_TIME) WASL_TIME.setZone(me);
+                })
+                .catch(function () {})
+                .then(function () {
+                    return post({ action: 'scheduleList' });
+                })
                 .then(function (j) {
                     cachedSchedules = (j && j.schedules) || [];
                     paintSchedules(cachedSchedules);
+                    loadRange();
                 })
                 .catch(function () {
                     document.getElementById('sched-lines').innerHTML = '<div class="empty">' + esc(L('Could not load, try again.', 'تعذّر التحميل، حاول مرة أخرى.')) + '</div>';
                 });
-            loadRange();
         }
 
         document.getElementById('f-show').addEventListener('click', function () {

@@ -458,7 +458,7 @@
     <script src="wasl-session.js?v=2"></script>
     <script src="wasl-token.js?v=2"></script>
     <script src="wasl-config.js"></script>
-    <script src="wasl-time.js?v=1"></script>
+    <script src="wasl-time.js?v=2"></script>
     <script>
     (function () {
         var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
@@ -1832,7 +1832,7 @@
                 lengths: JSON.stringify(lengths),
                 start_date: document.getElementById('f-start').value,
                 end_date: document.getElementById('f-end').value,
-                tz: window.WASL_TIME ? WASL_TIME.deviceZone() : ''
+                tz: window.WASL_TIME ? WASL_TIME.zone() : ''
             };
             if (!body.student) { setMsg(L('Pick the student.', 'اختر الطالب.'), false); return; }
             if (!body.teacher) { setMsg(L('Pick the teacher.', 'اختر المعلم.'), false); return; }
@@ -2183,7 +2183,7 @@
                 time: document.getElementById('o-time').value,
                 length: Number(document.getElementById('o-length').value),
                 trial: trialMode,
-                tz: window.WASL_TIME ? WASL_TIME.deviceZone() : ''
+                tz: window.WASL_TIME ? WASL_TIME.zone() : ''
             };
             if (!body.student) { setMsg(L('Pick the student.', 'اختر الطالب.'), false); return; }
             if (!body.teacher) { setMsg(L('Pick the teacher.', 'اختر المعلم.'), false); return; }

@@ -87,6 +87,8 @@ const server = http.createServer((req, res) => {
       try { body = JSON.parse(b || '{}'); } catch (e) {}
       res.writeHead(200, { 'Content-Type': 'application/json' });
       if (body.action === 'scheduleList') return res.end(JSON.stringify({ ok: true, version: 66, schedules: SCHEDULES }));
+      /* the student's own place: Egypt here, so the schedule's clock reads as written */
+      if (body.action === 'zoneList') return res.end(JSON.stringify({ ok: true, version: 66, zones: [], me: 'Africa/Cairo' }));
       if (body.action === 'lessonList') return res.end(JSON.stringify({ ok: true, version: 66, lessons: LESSONS }));
       return res.end(JSON.stringify({ ok: true, version: 66 }));
     });
@@ -144,7 +146,8 @@ function view(lang) {
   ok('every fact is on a line of its own', v.lineCount === 4, JSON.stringify(v.lines));
   ok('the teacher leads', /Teacher\|Menna Nour/.test((v.lines || [])[0] || ''), (v.lines || [])[0]);
   ok('then the days', /Days\|Sat · Mon · Wed/.test((v.lines || [])[1] || ''), (v.lines || [])[1]);
-  ok('then the time', /Time\|19:00/.test((v.lines || [])[2] || ''), (v.lines || [])[2]);
+  ok('then the time, read on the student\'s own clock and named',
+     /Time\|7:00 pm/.test((v.lines || [])[2] || '') && /Egypt/.test((v.lines || [])[2] || ''), (v.lines || [])[2]);
   ok('then the length', /Length\|30 min/.test((v.lines || [])[3] || ''), (v.lines || [])[3]);
   ok('the two dates sit under it, today and the month after', v.defaultFrom === '2026-12-19' && v.defaultTo === '2027-01-18',
      JSON.stringify([v.defaultFrom, v.defaultTo]));
@@ -156,7 +159,7 @@ function view(lang) {
   ok('Arabic: the page is جدولي', v.title === 'جدولي', v.title);
   ok('Arabic: the four lines, in Arabic',
      /المعلم\|منة|المعلم\|Menna/.test((v.lines || [])[0] || '') && /الأيام\|السبت/.test((v.lines || [])[1] || '')
-     && /الوقت\|19:00/.test((v.lines || [])[2] || '') && /المدة\|30 دقيقة/.test((v.lines || [])[3] || ''),
+     && /الوقت\|7:00 م/.test((v.lines || [])[2] || '') && /مصر/.test((v.lines || [])[2] || '') && /المدة\|30 دقيقة/.test((v.lines || [])[3] || ''),
      JSON.stringify(v.lines));
   ok('Arabic: the dates are written out under the fields', (v.written || []).join(' ').indexOf('٢٠٢٦') > -1,
      JSON.stringify(v.written));

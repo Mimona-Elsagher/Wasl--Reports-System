@@ -131,7 +131,7 @@
     <script src="wasl-session.js?v=2"></script>
     <script src="wasl-token.js?v=2"></script>
     <script src="wasl-config.js"></script>
-    <script src="wasl-time.js?v=1"></script>
+    <script src="wasl-time.js?v=2"></script>
     <script src="wasl-zones.js?v=1"></script>
     <script>
     (function () {
@@ -263,11 +263,6 @@
                         + '<div class="who">' + esc(x.student)
                         + (missing ? '<span class="tag missing">' + L('Report missing', 'ناقص تقرير') + '</span>' : '')
                         + '</div>'
-                        + ((x.student_zone && window.WASL_ZONES && TT && x.student_zone !== TT.deviceZone() && x.start_utc)
-                            ? '<div class="when">' + esc(L('At the student: ', 'عند الطالب: ')
-                                + WASL_ZONES.localTime(x, x.student_zone, window.WASL_LANG && WASL_LANG.get() === 'ar')
-                                + ' (' + WASL_ZONES.label(x.student_zone, window.WASL_LANG && WASL_LANG.get() === 'ar') + ')') + '</div>'
-                            : '')
                         + '</div>'
                         + chip
                         + '</div>';

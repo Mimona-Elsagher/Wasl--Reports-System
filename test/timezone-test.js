@@ -1,5 +1,7 @@
-/* The same lessons rendered on a device in Cairo, in New York and in Riyadh, and across
-   Egypt's daylight-saving change. Everything is read from the rendered page.
+/* Whose clock a lesson is read on.
+   Staff — teacher, technical support, administration, supervision — read Egypt time always,
+   whatever zone the phone is set to. A student reads the place administration stored for them.
+   A lesson with no stored instant keeps the day and time the schedule wrote.
    node test/timezone-test.js */
 const fs = require('fs'), path = require('path'), http = require('http');
 const { execFile } = require('child_process');
@@ -14,6 +16,32 @@ const LESSONS = [
   { lesson_id: 'D1', schedule_id: 'S1', date: '2027-04-29', time: '16:00', start_utc: '2027-04-29T14:00:00Z', tz: 'Africa/Cairo', length: 60, teacher: 'Menna Nour', student: 'Malak Ibrahim' },
   { lesson_id: 'D2', schedule_id: 'S1', date: '2027-04-30', time: '16:00', start_utc: '2027-04-30T13:00:00Z', tz: 'Africa/Cairo', length: 60, teacher: 'Menna Nour', student: 'Malak Ibrahim' }
 ];
+
+/* a student's day, fixed so the reading does not depend on when the test runs:
+   17:00 UTC is 19:00 Cairo and 12:00 in New York */
+const FIXED = Date.parse('2026-12-19T12:00:00Z');
+const CLOCK = `
+<script>
+(function () {
+  var R = Date, FIXED = ${FIXED};
+  function F(a, b, c, d, e, f, g) {
+    if (!(this instanceof F)) return new R(FIXED).toString();
+    if (arguments.length === 0) return new R(FIXED);
+    if (arguments.length === 1) return new R(a);
+    return new R(a, b === undefined ? 0 : b, c || 0, d || 0, e || 0, f || 0, g || 0);
+  }
+  F.prototype = R.prototype; F.now = function () { return FIXED; };
+  F.parse = R.parse; F.UTC = R.UTC; window.Date = F;
+})();
+</script>`;
+
+const STUDENT_LESSON = [
+  { lesson_id: 'T1', date: '2026-12-19', time: '19:00', start_utc: '2026-12-19T17:00:00Z', tz: 'Africa/Cairo',
+    length: 30, teacher: 'Menna Nour', student: 'Haroun Alqirsh', trial: false, report_ms: 0 }
+];
+
+let STUDENT_ZONE = 'America/New_York';
+let MODE = 'staff';          /* which page this run is serving: the hub is the student's */
 
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://127.0.0.1');
@@ -30,10 +58,16 @@ const server = http.createServer((req, res) => {
       let body = {};
       try { body = JSON.parse(b || '{}'); } catch (e) {}
       const action = body.action || u.searchParams.get('action') || '';
-      if (action === 'lessonList') return send({ ok: true, version: 33, lessons: LESSONS });
-      if (action === 'teacherPeople') return send({ ok: true, version: 33, people: [{ name: 'Menna Nour' }] });
-      if (action === 'list') return send({ ok: true, version: 33, names: ['Haroun Alqirsh', 'Malak Ibrahim'] });
-      return send({ ok: true, version: 33, lessons: LESSONS });
+      if (action === 'lessonList') {
+        if (MODE === 'student') {
+          return send({ ok: true, version: 66, lessons: STUDENT_LESSON.map(l => Object.assign({}, l, { student_zone: STUDENT_ZONE })) });
+        }
+        return send({ ok: true, version: 66, lessons: LESSONS });
+      }
+      if (action === 'zoneList') return send({ ok: true, version: 66, zones: [], me: STUDENT_ZONE });
+      if (action === 'teacherPeople') return send({ ok: true, version: 66, people: [{ name: 'Menna Nour' }] });
+      if (action === 'list') return send({ ok: true, version: 66, names: ['Haroun Alqirsh', 'Malak Ibrahim'] });
+      return send({ ok: true, version: 66, lessons: LESSONS });
     });
     return;
   }
@@ -41,28 +75,44 @@ const server = http.createServer((req, res) => {
   if (!file.startsWith(ROOT) || !fs.existsSync(file)) { res.writeHead(404); res.end('no'); return; }
   let body = fs.readFileSync(file, 'utf8');
   const who = u.searchParams.get('who') || 'supervision';
+  if (/\.html$/.test(u.pathname)) MODE = u.pathname === '/hub.html' ? 'student' : 'staff';
   const sess = {
     supervision: { role: 'supervision', name: 'Vis1' },
     teacher: { role: 'teacher', name: 'Menna Nour' },
-    admin: { role: 'admin', name: 'Mimona Elsagher' }
+    admin: { role: 'admin', name: 'Mimona Elsagher' },
+    student: { role: 'student', name: 'Haroun Alqirsh' }
   }[who] || { role: 'supervision', name: 'Vis1' };
   const full = Object.assign({ pass: 'p', token: 'tok', exp: Date.now() + 3600000, tokenExp: Date.now() + 3600000 }, sess);
   let head = '<script>try{localStorage.setItem("wasl_role_v1",' + JSON.stringify(JSON.stringify(full)) + ');localStorage.setItem("wasl_lang_v1","en");}catch(e){}</script>\n';
-  /* ask for a wide range so every fixture lesson is listed, then write what the page shows */
-  head += `<script>setTimeout(function(){
-    var f = document.getElementById('f-from'), t = document.getElementById('f-to');
-    if (f && t) { f.value = '2027-01-01'; t.value = '2027-12-31'; }
-    var b = document.getElementById('f-show'); if (b) b.click();
-    setTimeout(function () {
-      var rows = [].slice.call(document.querySelectorAll('#list .lesson')).map(function (e) {
-        return [].slice.call(e.querySelectorAll('span')).map(function (s) { return s.textContent.trim(); });
-      });
+  if (u.pathname === '/supervision.html') {
+    /* ask for a wide range so every fixture lesson is listed, then write what the page shows */
+    head += `<script>setTimeout(function(){
+      var f = document.getElementById('f-from'), t = document.getElementById('f-to');
+      if (f && t) { f.value = '2027-01-01'; t.value = '2027-12-31'; }
+      var b = document.getElementById('f-show'); if (b) b.click();
+      setTimeout(function () {
+        var rows = [].slice.call(document.querySelectorAll('#list .lesson')).map(function (e) {
+          return [].slice.call(e.querySelectorAll('span')).map(function (s) { return s.textContent.trim(); });
+        });
+        var d = document.createElement('div');
+        d.id = 'probe';
+        d.textContent = JSON.stringify({ zone: (Intl.DateTimeFormat().resolvedOptions().timeZone || ''), rows: rows });
+        document.body.appendChild(d);
+      }, 900);
+    }, 1200);</script>\n`;
+  } else {
+    head += CLOCK + `<script>setTimeout(function(){
+      var b = document.getElementById('hub-today');
       var d = document.createElement('div');
       d.id = 'probe';
-      d.textContent = JSON.stringify({ zone: (Intl.DateTimeFormat().resolvedOptions().timeZone || ''), rows: rows });
+      d.textContent = JSON.stringify({
+        zone: (Intl.DateTimeFormat().resolvedOptions().timeZone || ''),
+        view: (window.WASL_TIME ? WASL_TIME.zone() : ''),
+        card: b ? b.innerText.replace(/\\s+/g, ' ').trim() : ''
+      });
       document.body.appendChild(d);
-    }, 900);
-  }, 1200);</script>\n`;
+    }, 2500);</script>\n`;
+  }
   body = body.replace('<head>', '<head>' + head);
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
   res.end(body);
@@ -71,7 +121,7 @@ const server = http.createServer((req, res) => {
 function dump(url, tz) {
   return new Promise(resolve => {
     const args = ['--headless=new', '--no-sandbox', '--disable-gpu', '--dump-dom',
-      '--virtual-time-budget=9000', 'http://127.0.0.1:' + PORT + url];
+      '--virtual-time-budget=12000', 'http://127.0.0.1:' + PORT + url];
     execFile('/usr/bin/google-chrome', args, { timeout: 60000, maxBuffer: 40 * 1024 * 1024, env: Object.assign({}, process.env, { TZ: tz }) }, (err, so) => {
       const m = String(so || '').match(/<div id="probe">([\s\S]*?)<\/div>/);
       let parsed = null;
@@ -87,43 +137,46 @@ function ok(label, cond, extra) {
   if (!cond) fails++;
 }
 
-const timeOf = (probe, lessonIndex) => {
-  const rows = (probe && probe.rows) || [];
-  /* the page lists newest first, so match by the student+date pair instead of position */
-  return rows;
-};
-
 (async () => {
   await new Promise(r => server.listen(PORT, '127.0.0.1', r));
 
-  const cairo = await dump('/supervision.html?who=supervision', 'Africa/Cairo');
-  console.log('cairo rows: ' + JSON.stringify(cairo && cairo.rows));
-  const ny = await dump('/supervision.html?who=supervision', 'America/New_York');
-  console.log('new york rows: ' + JSON.stringify(ny && ny.rows));
-  const riyadh = await dump('/supervision.html?who=supervision', 'Asia/Riyadh');
-  console.log('riyadh rows: ' + JSON.stringify(riyadh && riyadh.rows));
-
   const pick = (probe, day) => ((probe && probe.rows) || []).filter(r => r[3] === day)[0] || [];
 
-  ok('a Cairo device reads 16:00 for the winter lesson', pick(cairo, '2027-01-15')[4] === '16:00', JSON.stringify(pick(cairo, '2027-01-15')));
-  ok('a Cairo device reads 16:00 for the summer lesson', pick(cairo, '2027-07-15')[4] === '16:00', JSON.stringify(pick(cairo, '2027-07-15')));
-  ok('the day either side of the change is still 16:00 in Cairo',
-     pick(cairo, '2027-04-29')[4] === '16:00' && pick(cairo, '2027-04-30')[4] === '16:00',
-     JSON.stringify([pick(cairo, '2027-04-29'), pick(cairo, '2027-04-30')]));
+  /* ---------- the staff side reads Egypt time, on any phone ---------- */
+  const cairo = await dump('/supervision.html?who=supervision', 'Africa/Cairo');
+  const ny = await dump('/supervision.html?who=supervision', 'America/New_York');
+  const riyadh = await dump('/supervision.html?who=supervision', 'Asia/Riyadh');
 
-  ok('a New York device reads 09:00 for the same winter lesson', pick(ny, '2027-01-15')[4] === '09:00', JSON.stringify(pick(ny, '2027-01-15')));
-  ok('a New York device reads 09:00 for the summer lesson too', pick(ny, '2027-07-15')[4] === '09:00', JSON.stringify(pick(ny, '2027-07-15')));
-  ok('New York follows its own daylight saving', pick(ny, '2027-04-29')[4] === '10:00' || pick(ny, '2027-04-29')[4] === '09:00',
+  ok('a Cairo device reads 16:00', pick(cairo, '2027-01-15')[4] === '16:00', JSON.stringify(pick(cairo, '2027-01-15')));
+  ok('a New York device reads 16:00 too, not 09:00', pick(ny, '2027-01-15')[4] === '16:00', JSON.stringify(pick(ny, '2027-01-15')));
+  ok('a Riyadh device reads 16:00 too, not 17:00', pick(riyadh, '2027-01-15')[4] === '16:00', JSON.stringify(pick(riyadh, '2027-01-15')));
+  ok('the summer lesson is 16:00 on all three', pick(cairo, '2027-07-15')[4] === '16:00'
+     && pick(ny, '2027-07-15')[4] === '16:00' && pick(riyadh, '2027-07-15')[4] === '16:00',
+     JSON.stringify([pick(cairo, '2027-07-15'), pick(ny, '2027-07-15'), pick(riyadh, '2027-07-15')]));
+  ok('and the days either side of the change are 16:00 everywhere',
+     ['2027-04-29', '2027-04-30'].every(d => [cairo, ny, riyadh].every(p => pick(p, d)[4] === '16:00')),
      JSON.stringify([pick(ny, '2027-04-29'), pick(ny, '2027-04-30')]));
+  ok('so three phones in three zones agree on the clock', pick(cairo, '2027-01-15')[4] === pick(ny, '2027-01-15')[4]
+     && pick(cairo, '2027-01-15')[4] === pick(riyadh, '2027-01-15')[4]);
 
-  /* Riyadh has no daylight saving, so the same two instants land on two different clocks there */
-  ok('a Riyadh device reads 17:00 in winter and 16:00 in summer',
-     pick(riyadh, '2027-01-15')[4] === '17:00' && pick(riyadh, '2027-07-15')[4] === '16:00',
-     JSON.stringify([pick(riyadh, '2027-01-15'), pick(riyadh, '2027-07-15')]));
+  /* ---------- a student reads the place stored for them ---------- */
+  STUDENT_ZONE = 'America/New_York';
+  const sNy = await dump('/hub.html?who=student', 'Africa/Cairo');
+  ok('a student placed in New York reads New York time on a Cairo phone', /12:00 pm/.test(sNy && sNy.card || ''),
+     (sNy && sNy.card || '').slice(0, 160));
+  ok('and the card names the clock it is on', /New York time/.test(sNy && sNy.card || ''), (sNy && sNy.card || '').slice(0, 160));
+  ok('the student view follows the place, not the phone', (sNy && sNy.view) === 'America/New_York', sNy && sNy.view);
 
-  /* the same lesson is a different number on each device, and the same instant underneath */
-  ok('the three devices disagree on the clock and agree on the lesson',
-     pick(cairo, '2027-01-15')[4] !== pick(ny, '2027-01-15')[4] && pick(cairo, '2027-01-15')[4] !== pick(riyadh, '2027-01-15')[4]);
+  STUDENT_ZONE = 'Asia/Riyadh';
+  const sRiyadh = await dump('/hub.html?who=student', 'America/New_York');
+  ok('a student placed in Riyadh reads Riyadh time on a New York phone', /8:00 pm/.test(sRiyadh && sRiyadh.card || ''),
+     (sRiyadh && sRiyadh.card || '').slice(0, 160));
+  ok('and names Riyadh', /Saudi Arabia/.test(sRiyadh && sRiyadh.card || ''), (sRiyadh && sRiyadh.card || '').slice(0, 160));
+
+  STUDENT_ZONE = 'Africa/Cairo';
+  const sCairo = await dump('/hub.html?who=student', 'America/New_York');
+  ok('a student placed in Egypt reads 7:00 pm on the same New York phone', /7:00 pm/.test(sCairo && sCairo.card || ''),
+     (sCairo && sCairo.card || '').slice(0, 160));
 
   console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');
   server.close();
