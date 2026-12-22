@@ -16,7 +16,8 @@ const LESSONS = [
   L('P1', '18:00', 'done'),          /* ended, attended */
   L('P2', '18:10', 'absent'),        /* ended, absent */
   L('P3', '18:20', ''),              /* ended, nothing recorded */
-  L('F1', '22:00', '', 'https://zoom.us/j/222')   /* still ahead, with a room */
+  L('F1', '22:00', '', 'https://zoom.us/j/222'),  /* still ahead, with a room */
+  L('F2', '23:00', 'done')          /* marked early: still no colour, its time has not come */
 ];
 
 let LANG = 'en';
@@ -103,6 +104,7 @@ function ok(name, cond, extra) {
   ok('absent is tinted red', /ended no/.test((v.tones || [])[1] || ''), (v.tones || [])[1]);
   ok('the tint is faint, not a fill', (v.bg || []).every(c => /^rgb\(2[0-9]{2}, 2[0-9]{2}, 2[0-9]{2}\)$/.test(c || '')), JSON.stringify(v.bg));
   ok('a lesson still ahead keeps the plain card', /^lesson-card$/.test(((v.tones || [])[3] || '').trim()), (v.tones || [])[3]);
+  ok('a lesson marked before its time takes no colour either', /^lesson-card$/.test(((v.tones || [])[4] || '').trim()), (v.tones || [])[4]);
   ok('no room on a lesson that has ended', (v.joins || []).slice(0, 3).every(x => x === false), JSON.stringify(v.joins));
   ok('the details are still there', /Menna Nour/.test(v.text || '') && /30 min/.test(v.text || ''), (v.text || '').slice(0, 120));
 
