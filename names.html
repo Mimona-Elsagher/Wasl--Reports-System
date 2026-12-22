@@ -707,7 +707,8 @@
                     });
                 }
                 chain = chain.then(function () {
-                    return postName('zoneSet', { name: cur, role: 'student', zone: zone, age: age, lang: lang, since: since, zoom: zoom })
+                    return postName('zoneSet', { name: cur, role: 'student', zone: zone, age: age, lang: lang, since: since, zoom: zoom,
+                                                 zone_label: String((placeEl && placeEl.value) || '').trim() })
                         .then(function (j) {
                             if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                             if (zone) zones[norm(cur)] = zone;
@@ -787,6 +788,7 @@
                         var payload = { name: cur, role: kind };
                         if (zone) payload.zone = zone;
                         if (zoom2 !== undefined) payload.zoom = zoom2;
+                        payload.zone_label = String(zoneText || '').trim();
                         return postName('zoneSet', payload).then(function (j) {
                             if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                             if (zone) { zones[norm(cur)] = zone; did.push(L('country', 'الدولة')); }
@@ -964,7 +966,9 @@
                                        /* a teacher carries no language: it is the student's */
                                        lang: isTeachers ? '' : ((document.getElementById('new-lang') || {}).value || ''),
                                        since: isTeachers ? '' : ((document.getElementById('new-since') || {}).value || ''),
-                                       zoom: (document.getElementById('new-zoom') || {}).value || '' })
+                                       zoom: (document.getElementById('new-zoom') || {}).value || '',
+                                       /* what she typed stays what the student reads: EST stays EST */
+                                       zone_label: String((zoneEl && zoneEl.value) || '').trim() })
             })
                 .then(function (r) { return r.json(); })
                 .then(function (j) {

@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 67;
+var VERSION = 68;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -200,13 +200,15 @@ function addName(body) {
   var since = String(body.since || '').trim();
   var goodSince = (kind === 'student' && /^\d{4}-\d{2}-\d{2}$/.test(since)) ? since : '';
   var zoom = cleanZoom(body.zoom);
-  if (goodZone || (age !== '' && age >= 0 && age <= 120) || lang || goodSince || zoom) {
+  var zoneLabel = String(body.zone_label || '').trim().slice(0, 60);
+  if (goodZone || (age !== '' && age >= 0 && age <= 120) || lang || goodSince || zoom || zoneLabel) {
     personTab(kind);
     var row = [name, goodZone ? zone : '', (age !== '' && age >= 0 && age <= 120) ? age : '',
                lang ? (lang === 'en' ? 'إنجليزي' : 'عربي') : ''];
     if (kind === 'student') row.push(goodSince);
     /* the person's own room is the last column of the tab */
     row.push(zoom);
+    row.push(zoneLabel);
     sh.appendRow(row);
   } else {
     sh.appendRow([name]);
@@ -1707,11 +1709,13 @@ function lessonList(body) {
   } catch (e2) {}
   var zones = {};
   var zoomBy = {};
+  var labelBy = {};
   try {
     var placesAll = readPlaces();
     zones = zoneMap(placesAll);
     for (var pz = 0; pz < placesAll.length; pz++) {
       if (placesAll[pz].zoom) zoomBy[normText(placesAll[pz].name) + '|' + placesAll[pz].role] = placesAll[pz].zoom;
+      if (placesAll[pz].zone_label) labelBy[normText(placesAll[pz].name) + '|' + placesAll[pz].role] = placesAll[pz].zone_label;
     }
   } catch (e4) { zones = {}; }
   out = out.slice(0, 3000).map(function (x) {
@@ -1721,6 +1725,7 @@ function lessonList(body) {
     /* each person's own Zoom room, if they have one */
     x.teacher_zoom = zoomBy[normText(x.teacher) + '|teacher'] || '';
     x.student_zoom = zoomBy[normText(x.student) + '|student'] || '';
+    x.student_zone_label = labelBy[normText(x.student) + '|student'] || '';
     /* supervision and a student see the lesson, never how it went:
        the status and the report are not sent to them at all */
     if (role === 'supervision' || role === 'student') {
@@ -1849,6 +1854,8 @@ var AGE_HEADER = 'العمر';
 var LANG_HEADER = 'اللغة';
 var SINCE_HEADER = 'بدأ من';   /* a student's start date, the last column of the Student tab */
 var ZOOM_HEADER = 'رابط الزوم';   /* that person's own room: a teacher's, or a student's */
+/* the place as she typed it: EST stays EST on the screen, while the zone beside it does the work */
+var ZONE_LABEL_HEADER = 'المنطقة كما كُتبت';
 var LANGS = ['ar', 'en'];
 var DEFAULT_ZONE = 'Africa/Cairo';
 
@@ -1884,6 +1891,12 @@ function personTab(kind) {
     sh.getRange(1, zoomCol).setFontWeight('bold').setBackground('#f4ecdc');
     sh.setColumnWidth(zoomCol, 220);
   }
+  var labelCol = kind === 'student' ? 7 : 6;
+  if (!String(sh.getRange(1, labelCol).getValue() || '').trim()) {
+    sh.getRange(1, labelCol).setValue(ZONE_LABEL_HEADER);
+    sh.getRange(1, labelCol).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setColumnWidth(labelCol, 130);
+  }
   return sh;
 }
 
@@ -1893,7 +1906,7 @@ function readPlaces() {
     var sh = personTab(kind);
     var last = sh.getLastRow();
     if (last < 2) return;
-    var cols = kind === 'student' ? 6 : 5;
+    var cols = kind === 'student' ? 7 : 6;
     var v = sh.getRange(2, 1, last - 1, cols).getDisplayValues();
     for (var i = 0; i < v.length; i++) {
       var name = cleanName(v[i][0]);
@@ -1901,7 +1914,8 @@ function readPlaces() {
       out.push({ name: name, role: kind, zone: String(v[i][1] || '').trim(), age: String(v[i][2] || '').trim(),
                  lang: cleanLang(v[i][3]),
                  since: kind === 'student' ? String(v[i][4] || '').trim() : '',
-                 zoom: String(v[i][kind === 'student' ? 5 : 4] || '').trim() });
+                 zoom: String(v[i][kind === 'student' ? 5 : 4] || '').trim(),
+                 zone_label: String(v[i][kind === 'student' ? 6 : 5] || '').trim() });
     }
   });
   return out;
@@ -1952,7 +1966,7 @@ function cleanZoom(v) {
   return t;
 }
 
-function personWrite_(name, kind, zone, age, lang, since, who, zoom) {
+function personWrite_(name, kind, zone, age, lang, since, who, zoom, label) {
   var sh = personTab(kind);
   var last = sh.getLastRow();
   if (last < 2) return false;
@@ -1969,6 +1983,11 @@ function personWrite_(name, kind, zone, age, lang, since, who, zoom) {
         var zc = kind === 'student' ? 6 : 5;
         sh.getRange(i + 2, zc).setNumberFormat('@');
         sh.getRange(i + 2, zc).setValue(String(zoom || ''));
+      }
+      if (label !== undefined) {
+        var lc = kind === 'student' ? 7 : 6;
+        sh.getRange(i + 2, lc).setNumberFormat('@');
+        sh.getRange(i + 2, lc).setValue(String(label || ''));
       }
       return true;
     }
@@ -1992,11 +2011,12 @@ function zoneSet(body) {
   var since = String(body.since === undefined || body.since === null ? '' : body.since).trim();
   if (since && !/^\d{4}-\d{2}-\d{2}$/.test(since)) throw new Error('bad since date');
   var zoom = body.zoom === undefined ? undefined : cleanZoom(body.zoom);
+  var label = body.zone_label === undefined ? undefined : String(body.zone_label || '').trim().slice(0, 60);
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     if (!personWrite_(name, role, zone, age, lang, role === 'student' ? since : undefined,
-                      cleanName(body.__staff) || cleanName(body.actor), zoom)) throw new Error('missing name');
+                      cleanName(body.__staff) || cleanName(body.actor), zoom, label)) throw new Error('missing name');
     return { ok: true, version: VERSION, places: readPlaces() };
   } finally {
     lock.releaseLock();
@@ -2013,7 +2033,9 @@ function zoneList(body) {
   if (role === 'teacher' || role === 'student') {
     var mine = all.filter(function (z) { return normText(z.name) === normText(me); });
     var own = mine.length ? String(mine[0].zoom || '') : '';
-    return { ok: true, version: VERSION, zones: mine, places: mine, me: zoneOf(zoneMap(all), me, role), zoom: own };
+    var ownLabel = mine.length ? String(mine[0].zone_label || '') : '';
+    return { ok: true, version: VERSION, zones: mine, places: mine, me: zoneOf(zoneMap(all), me, role),
+             zoom: own, me_label: ownLabel };
   }
   throw new Error('not-admin');
 }

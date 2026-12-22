@@ -693,10 +693,16 @@
        answer brought back. The frame and the loading line are what makes the page feel quick. */
     /* The student's own place is the clock on their screens: the phone's zone does not move it.
        Administration sets that place; the student never does. */
+    /* the place as administration typed it, for the line beside the time */
+    var zoneLabelText = '';
     function applyStudentZone(lessons) {
         if (role.role !== 'student' || !window.WASL_TIME) return;
         for (var i = 0; i < (lessons || []).length; i++) {
-            if (lessons[i] && lessons[i].student_zone) { WASL_TIME.setZone(lessons[i].student_zone); return; }
+            if (lessons[i] && lessons[i].student_zone) {
+                WASL_TIME.setZone(lessons[i].student_zone);
+                if (lessons[i].student_zone_label) zoneLabelText = String(lessons[i].student_zone_label);
+                return;
+            }
         }
     }
     /* a student with nothing in the window still needs their place: one small ask says it */
@@ -704,8 +710,11 @@
         if (role.role !== 'student' || !window.WASL_TIME) return;
         post({ action: 'zoneList' }).then(function (j) {
             var me = j && j.me;
-            if (!me || WASL_TIME.zone() === me) return;
+            var lab = j && j.me_label ? String(j.me_label) : '';
+            if (!me) return;
+            if (WASL_TIME.zone() === me && lab === zoneLabelText) return;
             WASL_TIME.setZone(me);
+            if (lab) zoneLabelText = lab;
             paintToday();
         })['catch'](function () {});
     }
@@ -713,7 +722,8 @@
     function zoneName() {
         var z = window.WASL_TIME ? WASL_TIME.zone() : '';
         if (!z) return '';
-        var name = window.WASL_ZONES ? WASL_ZONES.label(z, lang() === 'ar') : z;
+        /* her own words win: EST reads EST, مصر reads مصر */
+        var name = zoneLabelText || (window.WASL_ZONES ? WASL_ZONES.label(z, lang() === 'ar') : z);
         return lang() === 'ar' ? ('بتوقيت ' + name) : (name + ' time');
     }
 

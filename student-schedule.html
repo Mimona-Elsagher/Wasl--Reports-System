@@ -139,11 +139,13 @@
             if (!d) return x.time;
             return TT.clockIn(d, TT.zone(), isAr());
         }
+        var zoneLabelText = '';
         function zoneName() {
             var TT = window.WASL_TIME;
             if (!TT) return '';
             var z = TT.zone();
-            return window.WASL_ZONES ? WASL_ZONES.label(z, isAr()) : z;
+            /* the place as administration typed it, EST and مصر alike */
+            return zoneLabelText || (window.WASL_ZONES ? WASL_ZONES.label(z, isAr()) : z);
         }
         function dayOf(x) { return T() ? T().dayOf(x) : String(x.date || ''); }
         function timeOf(x) { return T() ? T().pretty(x, isAr()) : String(x.time || ''); }
@@ -241,6 +243,7 @@
                 .then(function (z) {
                     var me = z && z.me;
                     if (me && window.WASL_TIME) WASL_TIME.setZone(me);
+                    if (z && z.me_label) zoneLabelText = String(z.me_label);
                 })
                 .catch(function () {})
                 .then(function () {

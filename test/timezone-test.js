@@ -41,6 +41,8 @@ const STUDENT_LESSON = [
 ];
 
 let STUDENT_ZONE = 'America/New_York';
+/* what administration typed in the place field, which is what the card must read */
+let STUDENT_LABEL = '';
 let MODE = 'staff';          /* which page this run is serving: the hub is the student's */
 
 const server = http.createServer((req, res) => {
@@ -60,11 +62,11 @@ const server = http.createServer((req, res) => {
       const action = body.action || u.searchParams.get('action') || '';
       if (action === 'lessonList') {
         if (MODE === 'student') {
-          return send({ ok: true, version: 66, lessons: STUDENT_LESSON.map(l => Object.assign({}, l, { student_zone: STUDENT_ZONE })) });
+          return send({ ok: true, version: 68, lessons: STUDENT_LESSON.map(l => Object.assign({}, l, { student_zone: STUDENT_ZONE, student_zone_label: STUDENT_LABEL })) });
         }
         return send({ ok: true, version: 66, lessons: LESSONS });
       }
-      if (action === 'zoneList') return send({ ok: true, version: 66, zones: [], me: STUDENT_ZONE });
+      if (action === 'zoneList') return send({ ok: true, version: 68, zones: [], me: STUDENT_ZONE, me_label: STUDENT_LABEL });
       if (action === 'teacherPeople') return send({ ok: true, version: 66, people: [{ name: 'Menna Nour' }] });
       if (action === 'list') return send({ ok: true, version: 66, names: ['Haroun Alqirsh', 'Malak Ibrahim'] });
       return send({ ok: true, version: 66, lessons: LESSONS });
@@ -172,6 +174,15 @@ function ok(label, cond, extra) {
   ok('a student placed in Riyadh reads Riyadh time on a New York phone', /8:00 pm/.test(sRiyadh && sRiyadh.card || ''),
      (sRiyadh && sRiyadh.card || '').slice(0, 160));
   ok('and names Riyadh', /Saudi Arabia/.test(sRiyadh && sRiyadh.card || ''), (sRiyadh && sRiyadh.card || '').slice(0, 160));
+
+  /* she typed EST: the card reads EST, though the conversion is still New York's */
+  STUDENT_ZONE = 'America/New_York';
+  STUDENT_LABEL = 'EST';
+  const sEst = await dump('/hub.html?who=student', 'Africa/Cairo');
+  ok('a place typed as EST reads EST on the card', /EST time/.test(sEst && sEst.card || ''),
+     (sEst && sEst.card || '').slice(0, 160));
+  ok('and the clock is still New York\'s', /12:00 pm/.test(sEst && sEst.card || ''), (sEst && sEst.card || '').slice(0, 160));
+  STUDENT_LABEL = '';
 
   STUDENT_ZONE = 'Africa/Cairo';
   const sCairo = await dump('/hub.html?who=student', 'America/New_York');
