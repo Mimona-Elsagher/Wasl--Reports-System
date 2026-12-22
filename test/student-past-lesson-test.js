@@ -95,10 +95,11 @@ function ok(name, cond, extra) {
   await new Promise(r => server.listen(PORT, r));
   let v = await view('en');
   ok('a past lesson carries no word at all', (v.words || []).every(w => w === ''), JSON.stringify(v.words));
-  ok('a lesson with nothing recorded keeps the plain card', /lesson-card$/.test(((v.tones || [])[2] || '').trim()), (v.tones || [])[2]);
+  ok('a past lesson nobody recorded is red too', /ended no/.test((v.tones || [])[2] || ''), (v.tones || [])[2]);
   ok('attended is tinted green', /ended ok/.test((v.tones || [])[0] || ''), (v.tones || [])[0]);
   ok('absent is tinted red', /ended no/.test((v.tones || [])[1] || ''), (v.tones || [])[1]);
   ok('the tint is faint, not a fill', (v.bg || []).every(c => /^rgb\(2[0-9]{2}, 2[0-9]{2}, 2[0-9]{2}\)$/.test(c || '')), JSON.stringify(v.bg));
+  ok('a lesson still ahead keeps the plain card', /^lesson-card$/.test(((v.tones || [])[3] || '').trim()), (v.tones || [])[3]);
   ok('no room on a lesson that has ended', (v.joins || []).slice(0, 3).every(x => x === false), JSON.stringify(v.joins));
   ok('the details are still there', /Menna Nour/.test(v.text || '') && /30 min/.test(v.text || ''), (v.text || '').slice(0, 120));
 
