@@ -105,7 +105,7 @@ function ok(name, cond, extra) {
   ok('every student is a block of his own', (v.blocks || []).length === 2, JSON.stringify(v.blocks));
   ok('the counts are the lessons in the range',
      /Haroun Alqirsh 3/.test((v.blocks || [])[0] || '') && /Salem KSA 1/.test((v.blocks || [])[1] || ''), JSON.stringify(v.blocks));
-  ok('the block also says how many were done', /Done 2/.test((v.blocks || [])[0] || ''), (v.blocks || [])[0]);
+  ok('the block also says how many were done', /Done 2/.test((v.blocks || [])[0] || '') && !/Other/.test((v.blocks || [])[0] || ''), (v.blocks || [])[0]);
   ok('the total across all students is right', v.total === '4', String(v.total));
   ok('no money anywhere on the page', !/[£$€]|\bEGP\b|\bUSD\b/.test(v.text || ''), (v.text || '').slice(0, 120));
   ok('choosing one student narrows the list', (v.one || []).length === 1 && /Salem KSA/.test((v.one || [])[0] || ''), JSON.stringify(v.one));

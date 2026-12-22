@@ -204,7 +204,6 @@
                 total += s.lessons;
                 var bits = [];
                 if (s.done) bits.push(L('Done ', 'تمّت ') + s.done);
-                if (s.other) bits.push(L('Other ', 'غيرها ') + s.other);
                 return '<div class="scard">'
                     + '<div class="srow"><span class="who">' + esc(s.name) + '</span><span class="num">' + s.lessons + '</span></div>'
                     + (bits.length ? '<div class="small">' + esc(bits.join(' · ')) + '</div>' : '')
