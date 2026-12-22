@@ -139,6 +139,22 @@
         return p ? pad(p.d) + '/' + pad(p.m) + '/' + p.y : '';
     }
 
+    /* where a lesson sits in a list: the instant it starts at. A lesson stored as an instant and
+       one written on the office clock fall into one order that way, read on whatever clock the
+       reader reads. A lesson with no stored instant keeps the day and time the schedule wrote,
+       which are the office's, so that wall clock is turned into an instant there. Sorting by the
+       written day and time strings put the earliest lesson of a student's day last, because his
+       day is read in his place and the strings were the office's. */
+    function orderMs(lesson) {
+        var d = instant(lesson);
+        if (d) return d.getTime();
+        var day = String((lesson && lesson.date) || '');
+        var t = String((lesson && lesson.time) || '');
+        if (!day) return 0;
+        var at0 = at(day, /^\d{1,2}:\d{2}/.test(t) ? t : '00:00', STAFF_ZONE);
+        return at0 ? at0.getTime() : 0;
+    }
+
     function todayKey() { return dayKey(new Date()); }
 
     window.WASL_TIME = {
@@ -156,6 +172,7 @@
         dayOf: dayOf,
         timeOf: timeOf,
         pretty: pretty,
-        dateOf: dateOf
+        dateOf: dateOf,
+        orderMs: orderMs
     };
 })();

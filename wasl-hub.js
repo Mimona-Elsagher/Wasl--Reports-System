@@ -138,12 +138,22 @@
             les.textContent = L('The lessons', 'الدروس');
             menu.appendChild(les);
         }
-        if (role.role === 'admin' || role.role === 'support' || role.role === 'teacher') {
-            var cash = document.createElement('a');
+        /* Accounting is two doors for the office now: the teachers' page that exists today, and
+           students beside it. A teacher's own pay page stays one tap away. */
+        if (role.role === 'admin' || role.role === 'support') {
+            var cash = document.createElement('button');
+            cash.type = 'button';
             cash.className = 'menu-btn';
-            cash.href = 'money.html';
+            cash.id = 'hub-cash';
             cash.textContent = L('Accounting', 'قسم المحاسبة');
+            cash.addEventListener('click', openPick);
             menu.appendChild(cash);
+        } else if (role.role === 'teacher') {
+            var pay = document.createElement('a');
+            pay.className = 'menu-btn';
+            pay.href = 'money.html';
+            pay.textContent = L('Accounting', 'قسم المحاسبة');
+            menu.appendChild(pay);
         }
 
         /* a teacher's own log of every lesson and how it went */
@@ -175,6 +185,57 @@
             mine.textContent = L('My schedule', 'جدولي');
             menu.appendChild(mine);
         }
+    }
+
+    /* ---------- the accounting chooser ---------- */
+    /* Administration and support pick who the money is about. Teachers opens the page that exists
+       today, untouched. Students is the door she asked to see and nothing behind it yet: it has no
+       link, no handler and no screen, so it opens nothing until she says what it opens. */
+    var pickWrap = null;
+    function buildPick() {
+        var wrap = document.createElement('div');
+        wrap.className = 'bell-wrap';
+        wrap.id = 'hub-pick';
+        wrap.hidden = true;
+        wrap.innerHTML =
+            '<div class="bell-card pick-card" role="dialog" aria-modal="true">' +
+            '  <div class="bell-head"><h3 id="pick-title"></h3>' +
+            '    <button type="button" class="bell-close" id="pick-close" aria-label="close">\u2715</button></div>' +
+            '  <div class="pick-opts" id="pick-opts"></div>' +
+            '</div>';
+        document.body.appendChild(wrap);
+        wrap.querySelector('#pick-close').addEventListener('click', function () { closePick(); });
+        wrap.addEventListener('click', function (e) { if (e.target === wrap) closePick(); });
+        return wrap;
+    }
+    function paintPick() {
+        if (!pickWrap) return;
+        pickWrap.querySelector('#pick-title').textContent = L('Accounting', 'قسم المحاسبة');
+        var opts = pickWrap.querySelector('#pick-opts');
+        opts.innerHTML = '';
+        var teach = document.createElement('a');
+        teach.className = 'pick-opt';
+        teach.id = 'pick-teachers';
+        teach.href = 'money.html';
+        teach.textContent = L('Teachers', 'المعلمين');
+        opts.appendChild(teach);
+        var stud = document.createElement('button');
+        stud.type = 'button';
+        stud.className = 'pick-opt';
+        stud.id = 'pick-students';
+        stud.textContent = L('Students', 'الطلاب');
+        opts.appendChild(stud);
+    }
+    function openPick() {
+        if (!pickWrap) pickWrap = buildPick();
+        paintPick();
+        pickWrap.hidden = false;
+        document.body.classList.add('pick-open');
+    }
+    function closePick() {
+        if (!pickWrap) return;
+        pickWrap.hidden = true;
+        document.body.classList.remove('pick-open');
     }
 
     /* ---------- today's lessons, on top of the menu, for a teacher or a student ---------- */
@@ -225,6 +286,13 @@
     }
     function lessonWhen(les) {
         return prettyDate(lessonDay(les)) + ' · ' + lessonTime(les);
+    }
+    /* A list of lessons runs earliest first by the instant each one starts at, never by the
+       strings written in the sheet: a student's day is read on his own clock, so the office's
+       time strings put his first lesson last. */
+    function lessonOrderMs(les) {
+        if (T() && T().orderMs) return T().orderMs(les);
+        return lessonStartMs(les);
     }
     /* the same five state icons administration and support see, drawn here for the teacher */
     var STATUS_ICONS = {
@@ -395,7 +463,7 @@
         if (role.role === 'student') { paintStudentNotifs(); return; }
         if (!todayLessons || role.role !== 'teacher') return;
         var waiting = todayLessons.filter(function (x) { return timeHasPassed(x) && stillInTheWeek(x) && waitingOnTeacher(x); })
-            .sort(function (a, b) { return String(lessonDay(a) + ' ' + lessonTime(a)).localeCompare(String(lessonDay(b) + ' ' + lessonTime(b))); });
+            .sort(function (a, b) { return lessonOrderMs(a) - lessonOrderMs(b); });
         if (!waiting.length) { paintBellCount(0); return; }
         var box = document.createElement('div');
         box.id = 'hub-missing';
@@ -536,12 +604,9 @@
         /* today's lessons run earliest first, then by time, the same rule as the sessions page
            and the teacher log */
         var mine = todayLessons.filter(function (x) { return lessonDay(x) === today; })
-            .sort(function (a, b) {
-                var ka = String(lessonDay(a) + ' ' + String(a.time || ''));
-                var kb = String(lessonDay(b) + ' ' + String(b.time || ''));
-                return ka.localeCompare(kb);
-            });
-        var ahead = todayLessons.filter(function (x) { return lessonDay(x) > today; });
+            .sort(function (a, b) { return lessonOrderMs(a) - lessonOrderMs(b); });
+        var ahead = todayLessons.filter(function (x) { return lessonDay(x) > today; })
+            .sort(function (a, b) { return lessonOrderMs(a) - lessonOrderMs(b); });
 
         var h = document.createElement('h2');
         h.textContent = L("Today's lessons", 'دروس النهاردة');

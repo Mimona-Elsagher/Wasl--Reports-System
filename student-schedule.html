@@ -94,7 +94,7 @@
     <script src="wasl-session.js?v=2"></script>
     <script src="wasl-token.js?v=2"></script>
     <script src="wasl-config.js"></script>
-    <script src="wasl-time.js?v=2"></script>
+    <script src="wasl-time.js?v=3"></script>
     <script src="wasl-zones.js?v=1"></script>
     <script>
     (function () {
@@ -149,6 +149,12 @@
         }
         function dayOf(x) { return T() ? T().dayOf(x) : String(x.date || ''); }
         function timeOf(x) { return T() ? T().pretty(x, isAr()) : String(x.time || ''); }
+        /* earliest first by the instant the lesson starts at: his day is read on his own clock,
+           so the office's time strings are not the order he sees */
+        function orderOf(x) {
+            if (T() && T().orderMs) return T().orderMs(x);
+            return String(dayOf(x) + ' ' + String(x.time || ''));
+        }
         function writtenDay(key) {
             var p = String(key || '').split('-');
             if (p.length !== 3) return String(key || '');
@@ -194,7 +200,9 @@
                 var d = dayOf(x);
                 return (!from || d >= from) && (!to || d <= to);
             }).sort(function (a, b) {
-                return String(dayOf(a) + ' ' + String(a.time || '')).localeCompare(String(dayOf(b) + ' ' + String(b.time || '')));
+                var ka = orderOf(a), kb = orderOf(b);
+                if (typeof ka === 'number' && typeof kb === 'number') return ka - kb;
+                return String(ka).localeCompare(String(kb));
             });
             if (!rows.length) {
                 list.innerHTML = '<div class="empty">' + esc(L('Nothing in that range.', 'لا يوجد شيء في هذه الفترة.')) + '</div>';
