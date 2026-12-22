@@ -180,6 +180,12 @@
                     <input type="text" id="new-zone" list="zone-list" autocomplete="off" placeholder="Egypt / EST">
                 </div>
             </div>
+            <div class="fld-row">
+                <div class="fld-grow">
+                    <label class="fld" id="lbl-new-zoom"></label>
+                    <input type="text" id="new-zoom" inputmode="url" autocomplete="off" placeholder="https://zoom.us/j/…">
+                </div>
+            </div>
             <div class="fld-row" id="age-row">
                 <div class="fld-grow">
                     <label class="fld" id="lbl-new-age"></label>
@@ -277,6 +283,8 @@
             if (ageRow) ageRow.style.display = isTeachers ? 'none' : '';
             document.getElementById('lbl-new-name').textContent = isTeachers ? L('Teacher name', 'اسم المعلم') : L('Student name', 'اسم الطالب');
             document.getElementById('lbl-new-zone').textContent = L('Country', 'الدولة');
+            var nz = document.getElementById('lbl-new-zoom');
+            if (nz) nz.textContent = L('Zoom link', 'رابط الزوم');
             document.getElementById('lbl-new-age').textContent = L('Age', 'العمر');
             document.getElementById('lbl-new-lang').textContent = L('Language', 'اللغة');
             /* the language belongs to the student, where it decides which rate applies:
@@ -308,6 +316,7 @@
 
         var names = [];
         var zones = {};   /* a person's place, by name */
+        var zooms = {};   /* that person's own Zoom room, by name */
         var ages = {};    /* their age, by name */
         var langs = {};   /* their language, by name */
         var sinces = {};  /* the date a student started, by name */
@@ -426,6 +435,8 @@
                               + '<input type="text" id="nm-' + i + '" value="' + esc(names[i]) + '" autocapitalize="words" spellcheck="false">'
                               + '<label class="fld">' + L('Country', 'الدولة') + '</label>'
                               + '<input type="text" id="ez-' + i + '" list="zone-list" value="' + esc(zlab) + '" autocomplete="off">'
+                              + '<label class="fld">' + L('Zoom link', 'رابط الزوم') + '</label>'
+                              + '<input type="text" id="zm-' + i + '" inputmode="url" value="' + esc(zooms[norm(names[i])] || '') + '" placeholder="https://zoom.us/j/…">'
                               + '<div class="pair">'
                               + '<div><label class="fld">' + L('Rate per hour · Arabic', 'سعر الساعة · عربي') + '</label>'
                               + '<input type="text" id="ra-' + i + '" inputmode="decimal" value="' + esc(rateOf(names[i], 'ar')) + '" placeholder="100"></div>'
@@ -462,6 +473,8 @@
                           + '<input type="text" id="nm-' + i + '" value="' + esc(names[i]) + '" autocapitalize="words" spellcheck="false">'
                           + '<label class="fld">' + L('Country', 'الدولة') + '</label>'
                           + '<input type="text" id="ez-' + i + '" list="zone-list" value="' + esc(zlab) + '" autocomplete="off">'
+                          + '<label class="fld">' + L('Zoom link', 'رابط الزوم') + '</label>'
+                          + '<input type="text" id="zm-' + i + '" inputmode="url" value="' + esc(zooms[norm(names[i])] || '') + '" placeholder="https://zoom.us/j/…">'
                           + '<div class="pair">'
                           + '<div><label class="fld">' + L('Age', 'العمر') + '</label>'
                           + '<input type="number" id="ea-' + i + '" min="0" max="120" inputmode="numeric" value="' + esc(ages[norm(names[i])] || '') + '"></div>'
@@ -555,11 +568,13 @@
                     ages = {};
                     langs = {};
                     sinces = {};
+                    zooms = {};
                     ((j && (j.zones || j.places)) || []).forEach(function (z) {
                         if (z.zone) zones[norm(z.name)] = z.zone;
                         if (z.age) ages[norm(z.name)] = z.age;
                         langs[norm(z.name)] = z.lang === 'en' ? 'en' : 'ar';
                         if (z.since) sinces[norm(z.name)] = z.since;
+                        if (z.zoom) zooms[norm(z.name)] = z.zoom;
                     });
                 })
                 .catch(function () { zones = {}; })
@@ -674,6 +689,8 @@
             var age = ageEl ? String(ageEl.value || '').trim() : '';
             var lang = langEl ? String(langEl.value || '') : '';
             var since = sinceEl ? String(sinceEl.value || '').trim() : '';
+            var zoomEl = document.getElementById('zm-' + i);
+            var zoom = zoomEl ? String(zoomEl.value || '').trim() : undefined;
             btn.disabled = true;
             resolvePlace(placeEl ? placeEl.value : '', function (zone) {
                 var cur = from;
@@ -690,13 +707,14 @@
                     });
                 }
                 chain = chain.then(function () {
-                    return postName('zoneSet', { name: cur, role: 'student', zone: zone, age: age, lang: lang, since: since })
+                    return postName('zoneSet', { name: cur, role: 'student', zone: zone, age: age, lang: lang, since: since, zoom: zoom })
                         .then(function (j) {
                             if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                             if (zone) zones[norm(cur)] = zone;
                             ages[norm(cur)] = age;
                             langs[norm(cur)] = lang === 'en' ? 'en' : 'ar';
                             sinces[norm(cur)] = since;
+                            if (zoom !== undefined) zooms[norm(cur)] = zoom;
                             did.push(L('the record', 'البيانات'));
                         });
                 });
@@ -761,12 +779,18 @@
                         });
                     });
                 }
-                if (zone && zone !== (zones[norm(was)] || '')) {
+                var zoomEl2 = document.getElementById('zm-' + i);
+                var zoom2 = zoomEl2 ? String(zoomEl2.value || '').trim() : undefined;
+                var zoomChanged = zoom2 !== undefined && zoom2 !== (zooms[norm(was)] || '');
+                if ((zone && zone !== (zones[norm(was)] || '')) || zoomChanged) {
                     chain = chain.then(function () {
-                        return postName('zoneSet', { name: cur, role: kind, zone: zone }).then(function (j) {
+                        var payload = { name: cur, role: kind };
+                        if (zone) payload.zone = zone;
+                        if (zoom2 !== undefined) payload.zoom = zoom2;
+                        return postName('zoneSet', payload).then(function (j) {
                             if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
-                            zones[norm(cur)] = zone;
-                            did.push(L('country', 'الدولة'));
+                            if (zone) { zones[norm(cur)] = zone; did.push(L('country', 'الدولة')); }
+                            if (zoom2 !== undefined) { zooms[norm(cur)] = zoom2; did.push(L('the link', 'الرابط')); }
                         });
                     });
                 }
@@ -939,7 +963,8 @@
                                        zone: zone, age: ageEl ? ageEl.value : '',
                                        /* a teacher carries no language: it is the student's */
                                        lang: isTeachers ? '' : ((document.getElementById('new-lang') || {}).value || ''),
-                                       since: isTeachers ? '' : ((document.getElementById('new-since') || {}).value || '') })
+                                       since: isTeachers ? '' : ((document.getElementById('new-since') || {}).value || ''),
+                                       zoom: (document.getElementById('new-zoom') || {}).value || '' })
             })
                 .then(function (r) { return r.json(); })
                 .then(function (j) {
@@ -948,6 +973,8 @@
                         if (j.zone) zones[norm(name)] = j.zone;
                         if (j.age !== '' && j.age !== undefined && j.age !== null) ages[norm(name)] = j.age;
                         if (j.lang) langs[norm(name)] = j.lang;
+                        var nzv = document.getElementById('new-zoom');
+                        if (nzv && nzv.value) { zooms[norm(name)] = nzv.value; nzv.value = ''; }
                         sinces[norm(name)] = j.since || '';
                         render();
                         saveNewRates(name);

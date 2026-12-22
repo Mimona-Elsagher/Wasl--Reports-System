@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 66;
+var VERSION = 67;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -199,17 +199,20 @@ function addName(body) {
   var goodZone = zone && /^[A-Za-z]+\/[A-Za-z_]+$|^UTC$/.test(zone) && isKnownZone(zone);
   var since = String(body.since || '').trim();
   var goodSince = (kind === 'student' && /^\d{4}-\d{2}-\d{2}$/.test(since)) ? since : '';
-  if (goodZone || (age !== '' && age >= 0 && age <= 120) || lang || goodSince) {
+  var zoom = cleanZoom(body.zoom);
+  if (goodZone || (age !== '' && age >= 0 && age <= 120) || lang || goodSince || zoom) {
     personTab(kind);
     var row = [name, goodZone ? zone : '', (age !== '' && age >= 0 && age <= 120) ? age : '',
                lang ? (lang === 'en' ? 'إنجليزي' : 'عربي') : ''];
     if (kind === 'student') row.push(goodSince);
+    /* the person's own room is the last column of the tab */
+    row.push(zoom);
     sh.appendRow(row);
   } else {
     sh.appendRow([name]);
   }
   return { ok: true, kind: kind, name: name, zone: goodZone ? zone : '', age: age, lang: lang || '',
-           since: goodSince, names: readNames(kind) };
+           since: goodSince, zoom: zoom, names: readNames(kind) };
   /* the People tab is generated from these lists, so it is rebuilt with them */
   try { ensurePeople(); } catch (e) {}
 }
@@ -1703,11 +1706,21 @@ function lessonList(body) {
     for (var s = 0; s < schs.length; s++) bySchedule[schs[s].schedule_id] = schs[s];
   } catch (e2) {}
   var zones = {};
-  try { zones = zoneMap(readPlaces()); } catch (e4) { zones = {}; }
+  var zoomBy = {};
+  try {
+    var placesAll = readPlaces();
+    zones = zoneMap(placesAll);
+    for (var pz = 0; pz < placesAll.length; pz++) {
+      if (placesAll[pz].zoom) zoomBy[normText(placesAll[pz].name) + '|' + placesAll[pz].role] = placesAll[pz].zoom;
+    }
+  } catch (e4) { zones = {}; }
   out = out.slice(0, 3000).map(function (x) {
     x.has_report = !!withReport[x.lesson_id];
     /* where the student is, so a teacher or an admin can see that student's own clock */
     x.student_zone = zoneOf(zones, x.student, 'student');
+    /* each person's own Zoom room, if they have one */
+    x.teacher_zoom = zoomBy[normText(x.teacher) + '|teacher'] || '';
+    x.student_zoom = zoomBy[normText(x.student) + '|student'] || '';
     /* supervision and a student see the lesson, never how it went:
        the status and the report are not sent to them at all */
     if (role === 'supervision' || role === 'student') {
@@ -1835,6 +1848,7 @@ var ZONE_HEADER = 'المنطقة';
 var AGE_HEADER = 'العمر';
 var LANG_HEADER = 'اللغة';
 var SINCE_HEADER = 'بدأ من';   /* a student's start date, the last column of the Student tab */
+var ZOOM_HEADER = 'رابط الزوم';   /* that person's own room: a teacher's, or a student's */
 var LANGS = ['ar', 'en'];
 var DEFAULT_ZONE = 'Africa/Cairo';
 
@@ -1863,6 +1877,13 @@ function personTab(kind) {
     sh.getRange(1, 5).setFontWeight('bold').setBackground('#f4ecdc');
     sh.setColumnWidth(5, 110);
   }
+  /* the person's own Zoom room: the last column of the tab, so nothing already there moves */
+  var zoomCol = kind === 'student' ? 6 : 5;
+  if (!String(sh.getRange(1, zoomCol).getValue() || '').trim()) {
+    sh.getRange(1, zoomCol).setValue(ZOOM_HEADER);
+    sh.getRange(1, zoomCol).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setColumnWidth(zoomCol, 220);
+  }
   return sh;
 }
 
@@ -1872,14 +1893,15 @@ function readPlaces() {
     var sh = personTab(kind);
     var last = sh.getLastRow();
     if (last < 2) return;
-    var cols = kind === 'student' ? 5 : 4;
+    var cols = kind === 'student' ? 6 : 5;
     var v = sh.getRange(2, 1, last - 1, cols).getDisplayValues();
     for (var i = 0; i < v.length; i++) {
       var name = cleanName(v[i][0]);
       if (!name) continue;
       out.push({ name: name, role: kind, zone: String(v[i][1] || '').trim(), age: String(v[i][2] || '').trim(),
                  lang: cleanLang(v[i][3]),
-                 since: kind === 'student' ? String(v[i][4] || '').trim() : '' });
+                 since: kind === 'student' ? String(v[i][4] || '').trim() : '',
+                 zoom: String(v[i][kind === 'student' ? 5 : 4] || '').trim() });
     }
   });
   return out;
@@ -1921,7 +1943,16 @@ function isKnownZone(zone) {
 }
 
 /* writes one person's place and age in the row that carries their name */
-function personWrite_(name, kind, zone, age, lang, since, who) {
+/* a link a phone can open, or nothing: a half-typed address is refused rather than stored */
+function cleanZoom(v) {
+  var t = String(v === undefined || v === null ? '' : v).trim();
+  if (!t) return '';
+  if (t.length > 500) throw new Error('bad zoom');
+  if (!/^https?:\/\//i.test(t)) throw new Error('bad zoom');
+  return t;
+}
+
+function personWrite_(name, kind, zone, age, lang, since, who, zoom) {
   var sh = personTab(kind);
   var last = sh.getLastRow();
   if (last < 2) return false;
@@ -1933,6 +1964,12 @@ function personWrite_(name, kind, zone, age, lang, since, who) {
       if (lang === 'ar' || lang === 'en') sh.getRange(i + 2, 4).setValue(lang === 'en' ? 'إنجليزي' : 'عربي');
       /* a date she picked, or an empty cell when she cleared it: never an invented date */
       if (kind === 'student' && since !== undefined && since !== null) sh.getRange(i + 2, 5).setValue(String(since));
+      /* the Zoom column: written when one was sent, left alone when the field was not offered */
+      if (zoom !== undefined) {
+        var zc = kind === 'student' ? 6 : 5;
+        sh.getRange(i + 2, zc).setNumberFormat('@');
+        sh.getRange(i + 2, zc).setValue(String(zoom || ''));
+      }
       return true;
     }
   }
@@ -1954,11 +1991,12 @@ function zoneSet(body) {
   if (age !== '' && (!(age >= 0) || age > 120)) throw new Error('bad age');
   var since = String(body.since === undefined || body.since === null ? '' : body.since).trim();
   if (since && !/^\d{4}-\d{2}-\d{2}$/.test(since)) throw new Error('bad since date');
+  var zoom = body.zoom === undefined ? undefined : cleanZoom(body.zoom);
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     if (!personWrite_(name, role, zone, age, lang, role === 'student' ? since : undefined,
-                      cleanName(body.__staff) || cleanName(body.actor))) throw new Error('missing name');
+                      cleanName(body.__staff) || cleanName(body.actor), zoom)) throw new Error('missing name');
     return { ok: true, version: VERSION, places: readPlaces() };
   } finally {
     lock.releaseLock();
@@ -1974,7 +2012,8 @@ function zoneList(body) {
   }
   if (role === 'teacher' || role === 'student') {
     var mine = all.filter(function (z) { return normText(z.name) === normText(me); });
-    return { ok: true, version: VERSION, zones: mine, places: mine, me: zoneOf(zoneMap(all), me, role) };
+    var own = mine.length ? String(mine[0].zoom || '') : '';
+    return { ok: true, version: VERSION, zones: mine, places: mine, me: zoneOf(zoneMap(all), me, role), zoom: own };
   }
   throw new Error('not-admin');
 }

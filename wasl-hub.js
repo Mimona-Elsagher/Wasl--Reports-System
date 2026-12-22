@@ -314,6 +314,24 @@
         return false;
     }
 
+    /* A lesson's room opens five minutes before it starts and stays open until it ends. Each
+       card opens the link stored for its own person: a teacher's card the teacher's, a
+       student's card the student's. No link, no button. */
+    var JOIN_EARLY_MS = 5 * 60 * 1000;
+    function roomOpen(les) {
+        var start = lessonStartMs(les);
+        if (!start) return false;
+        var len = Number(les.length || 0) * 60000;
+        var now = Date.now();
+        return now >= (start - JOIN_EARLY_MS) && now <= (start + len);
+    }
+    function roomOf(les) {
+        if (role.role === 'student') return String(les.student_zoom || '');
+        if (role.role === 'teacher') return String(les.teacher_zoom || '');
+        /* the office watches a lesson in the room it is taught in */
+        return String(les.teacher_zoom || '');
+    }
+
     /* the notifications, on the home page above the lessons. Every line here is something the
        teacher still has to do about a day that has ended, and every line is tappable: an unmarked
        lesson opens its marks, a missing report opens the report. It stays until he has done it. */
@@ -595,6 +613,18 @@
                    made, so the other four disappear instead of sitting there dimmed */
                 card.appendChild(markButtons(les));
             }
+            /* the room, while it is open and this person has one */
+            var room = roomOf(les);
+            if (room && roomOpen(les)) {
+                var join = document.createElement('a');
+                join.className = 'lesson-join';
+                join.href = room;
+                join.target = '_blank';
+                join.rel = 'noopener';
+                join.textContent = L('Join', 'انضم');
+                card.appendChild(join);
+            }
+
             /* the report belongs to a lesson that was actually attended and has none yet: an absent
                or apologised lesson needs no report, so it gets neither the button nor the badge */
             if (role.role === 'teacher' && needsReport(les)) {
