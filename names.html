@@ -317,6 +317,7 @@
         var names = [];
         var zones = {};   /* a person's place, by name */
         var zooms = {};   /* that person's own Zoom room, by name */
+        var zoneLabels = {};   /* the place as she typed it, which is what the person reads */
         var ages = {};    /* their age, by name */
         var langs = {};   /* their language, by name */
         var sinces = {};  /* the date a student started, by name */
@@ -434,7 +435,7 @@
                               + '<label class="fld">' + L('Name', 'الاسم') + '</label>'
                               + '<input type="text" id="nm-' + i + '" value="' + esc(names[i]) + '" autocapitalize="words" spellcheck="false">'
                               + '<label class="fld">' + L('Country', 'الدولة') + '</label>'
-                              + '<input type="text" id="ez-' + i + '" list="zone-list" value="' + esc(zlab) + '" autocomplete="off">'
+                              + '<input type="text" id="ez-' + i + '" list="zone-list" value="' + esc(zoneLabels[norm(names[i])] || zlab) + '" autocomplete="off">'
                               + '<label class="fld">' + L('Zoom link', 'رابط الزوم') + '</label>'
                               + '<input type="text" id="zm-' + i + '" inputmode="url" value="' + esc(zooms[norm(names[i])] || '') + '" placeholder="https://zoom.us/j/…">'
                               + '<div class="pair">'
@@ -472,7 +473,7 @@
                           + '<label class="fld">' + L('Name', 'الاسم') + '</label>'
                           + '<input type="text" id="nm-' + i + '" value="' + esc(names[i]) + '" autocapitalize="words" spellcheck="false">'
                           + '<label class="fld">' + L('Country', 'الدولة') + '</label>'
-                          + '<input type="text" id="ez-' + i + '" list="zone-list" value="' + esc(zlab) + '" autocomplete="off">'
+                          + '<input type="text" id="ez-' + i + '" list="zone-list" value="' + esc(zoneLabels[norm(names[i])] || zlab) + '" autocomplete="off">'
                           + '<label class="fld">' + L('Zoom link', 'رابط الزوم') + '</label>'
                           + '<input type="text" id="zm-' + i + '" inputmode="url" value="' + esc(zooms[norm(names[i])] || '') + '" placeholder="https://zoom.us/j/…">'
                           + '<div class="pair">'
@@ -569,12 +570,14 @@
                     langs = {};
                     sinces = {};
                     zooms = {};
+                    zoneLabels = {};
                     ((j && (j.zones || j.places)) || []).forEach(function (z) {
                         if (z.zone) zones[norm(z.name)] = z.zone;
                         if (z.age) ages[norm(z.name)] = z.age;
                         langs[norm(z.name)] = z.lang === 'en' ? 'en' : 'ar';
                         if (z.since) sinces[norm(z.name)] = z.since;
                         if (z.zoom) zooms[norm(z.name)] = z.zoom;
+                        if (z.zone_label) zoneLabels[norm(z.name)] = z.zone_label;
                     });
                 })
                 .catch(function () { zones = {}; })
@@ -716,6 +719,8 @@
                             langs[norm(cur)] = lang === 'en' ? 'en' : 'ar';
                             sinces[norm(cur)] = since;
                             if (zoom !== undefined) zooms[norm(cur)] = zoom;
+                            var rawPlace = String((placeEl && placeEl.value) || '').trim();
+                            if (rawPlace) zoneLabels[norm(cur)] = rawPlace;
                             did.push(L('the record', 'البيانات'));
                         });
                 });
@@ -793,6 +798,7 @@
                             if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                             if (zone) { zones[norm(cur)] = zone; did.push(L('country', 'الدولة')); }
                             if (zoom2 !== undefined) { zooms[norm(cur)] = zoom2; did.push(L('the link', 'الرابط')); }
+                            if (String(zoneText || '').trim()) zoneLabels[norm(cur)] = String(zoneText || '').trim();
                         });
                     });
                 }
