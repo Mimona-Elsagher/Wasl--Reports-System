@@ -135,7 +135,7 @@
             var les = document.createElement('a');
             les.className = 'menu-btn';
             les.href = 'supervision.html';
-            les.textContent = L('The lessons', 'الدروس');
+            les.textContent = L('Schedules', 'الجداول');
             menu.appendChild(les);
         }
         /* Accounting is two doors for the office now: the teachers' page that exists today, and

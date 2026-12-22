@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Wasl Academy · الدروس</title>
+    <title>Wasl Academy · الجداول</title>
     <style>
         :root { --gold: #b4975a; --dark-gold: #8e733f; --brown: #4a3d2a; --cream: #fbf7ef; }
         * { box-sizing: border-box; }
@@ -33,9 +33,26 @@
         .btn.plain { background: #fff; color: var(--dark-gold); }
         .msg { font-size: 12.5px; font-weight: 700; margin: 0 0 10px; min-height: 16px; }
         .msg.ok { color: #2f7a4d; } .msg.err { color: #c0392b; }
-        .teachers { max-height: 190px; overflow: auto; border: 1px solid #efe4cf; border-radius: 12px; padding: 6px; }
-        .teachers label { display: flex; align-items: center; gap: 8px; padding: 7px 8px; font-size: 13.5px; font-weight: 600; }
-        .teachers input { width: 18px; height: 18px; }
+        /* the two filters: one compact dropdown each, the same look and the same tap */
+        .pick { position: relative; }
+        .pick-btn {
+            width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            padding: 10px 11px; border: 1.5px solid #e2d6bd; border-radius: 12px; background: #fff;
+            font-family: inherit; font-size: 14px; color: var(--brown); text-align: start; cursor: pointer;
+        }
+        .pick-btn .val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .pick-btn .car { font-size: 11px; color: var(--dark-gold); flex: 0 0 auto; }
+        .pick-panel {
+            position: absolute; z-index: 40; inset-inline: 0; top: calc(100% + 6px);
+            max-height: 210px; overflow: auto; background: #fff; border: 1px solid #e2d6bd;
+            border-radius: 12px; box-shadow: 0 12px 26px rgba(61,44,29,.16); padding: 6px; display: none;
+        }
+        .pick-panel.open { display: block; }
+        .pick-item { display: flex; align-items: center; gap: 9px; padding: 9px 8px; border-radius: 9px;
+            font-size: 13.5px; font-weight: 600; cursor: pointer; }
+        .pick-item:active { background: #f7f2e8; }
+        .pick-item .tick { width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid #d9c9a3; flex: 0 0 16px; }
+        .pick-item.on .tick { background: #8e733f; border-color: #8e733f; }
         .lesson { border-top: 1px solid #f2e8d6; padding: 9px 2px; font-size: 13.5px; }
         .lesson:first-child { border-top: 0; }
         .lesson b { font-weight: 800; }
@@ -70,9 +87,9 @@
                 </div>
             </div>
             <label class="fld" id="lbl-student"></label>
-            <select id="f-student"></select>
+            <div class="pick" id="f-student"></div>
             <label class="fld" id="lbl-teachers" style="margin-top:10px"></label>
-            <div class="teachers" id="f-teachers"></div>
+            <div class="pick" id="f-teachers"></div>
             <div class="row" style="margin-top:12px">
                 <button type="button" class="btn" id="f-show"></button>
             </div>
@@ -95,7 +112,7 @@
     <script src="wasl-session.js?v=2"></script>
     <script src="wasl-token.js?v=2"></script>
     <script src="wasl-config.js"></script>
-    <script src="wasl-time.js?v=2"></script>
+    <script src="wasl-time.js?v=3"></script>
     <script src="wasl-zones.js?v=1"></script>
     <script>
     (function () {
@@ -121,9 +138,14 @@
         var all = [];
         var teachers = [];
         var picked = {};
+        var students = [];
+        var studentSel = [];
+        var teacherPick = null;
+        var studentPick = null;
 
         function paintStatic() {
-            document.getElementById('title').textContent = L('The lessons', 'الدروس');
+            document.getElementById('title').textContent = L('Schedules', 'الجداول');
+            document.title = 'Wasl Academy · ' + L('Schedules', 'الجداول');
             document.getElementById('sub').textContent = L('Every lesson on a date, with its student, its teacher and its time.',
                                                           'كل درس في يوم، مع الطالب والمعلم والوقت.');
             document.getElementById('lbl-from').textContent = L('From', 'من');
@@ -137,50 +159,104 @@
             document.getElementById('lang-btn').textContent = L('العربية', 'English');
             document.getElementById('cols').innerHTML = '<span>#</span><span>' + L('Student', 'الطالب') + '</span><span>'
                 + L('Teacher', 'المعلم') + '</span><span>' + L('Date', 'التاريخ') + '</span><span>' + L('Time', 'الوقت') + '</span>';
-            paintTeachers();
+            paintPicks();
         }
 
-        function paintTeachers() {
-            var box = document.getElementById('f-teachers');
-            box.innerHTML = '';
-            if (!teachers.length) {
-                box.innerHTML = '<div class="empty">' + L('No teacher yet.', 'لا يوجد معلمين بعد.') + '</div>';
-                return;
+        /* One compact dropdown, used twice: the teachers pick several, the student picks one.
+           Same look and same tap on both, and the panel is the same panel. */
+        function makePick(host, opts) {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'pick-btn';
+            var val = document.createElement('span');
+            val.className = 'val';
+            var car = document.createElement('span');
+            car.className = 'car';
+            car.textContent = '\u25BE';
+            btn.appendChild(val);
+            btn.appendChild(car);
+            var panel = document.createElement('div');
+            panel.className = 'pick-panel';
+            host.appendChild(btn);
+            host.appendChild(panel);
+            var items = [];
+            var sel = [];
+
+            function words() {
+                return opts.multi
+                    ? { all: L('All teachers', 'كل المعلمون'), none: L('No teacher', 'لا يوجد معلم') }
+                    : { all: L('All students', 'كل الطلاب'), none: '' };
             }
-            teachers.forEach(function (t) {
-                var lab = document.createElement('label');
-                var cb = document.createElement('input');
-                cb.type = 'checkbox';
-                cb.checked = !!picked[t];
-                cb.addEventListener('change', function () { picked[t] = cb.checked; });
-                lab.appendChild(cb);
-                lab.appendChild(document.createTextNode(t));
-                box.appendChild(lab);
+            function summary() {
+                var w = words();
+                if (!opts.multi) return sel[0] || w.all;
+                if (!items.length || sel.length === items.length) return w.all;
+                if (!sel.length) return w.none;
+                return sel.join(' \u00b7 ');
+            }
+            function paintBtn() { val.textContent = summary(); }
+            function paintPanel() {
+                panel.innerHTML = '';
+                if (!opts.multi) {
+                    var a = document.createElement('div');
+                    a.className = 'pick-item' + (sel[0] ? '' : ' on');
+                    a.textContent = words().all;
+                    a.addEventListener('click', function () { sel = []; paintBtn(); close(); opts.onChange(); });
+                    panel.appendChild(a);
+                }
+                items.forEach(function (n) {
+                    var row = document.createElement('div');
+                    row.className = 'pick-item' + (sel.indexOf(n) > -1 ? ' on' : '');
+                    if (opts.multi) {
+                        var tick = document.createElement('span');
+                        tick.className = 'tick';
+                        row.appendChild(tick);
+                    }
+                    row.appendChild(document.createTextNode(n));
+                    row.addEventListener('click', function () {
+                        if (opts.multi) {
+                            var i = sel.indexOf(n);
+                            if (i > -1) sel.splice(i, 1); else sel.push(n);
+                            paintPanel(); paintBtn(); opts.onChange();
+                        } else {
+                            sel = [n]; paintBtn(); close(); opts.onChange();
+                        }
+                    });
+                    panel.appendChild(row);
+                });
+            }
+            /* a tap inside the list is the list's own: it never reaches the page's close handler */
+            panel.addEventListener('click', function (e) { e.stopPropagation(); });
+            function open() { paintPanel(); panel.classList.add('open'); }
+            function close() { panel.classList.remove('open'); }
+            btn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                if (panel.classList.contains('open')) close(); else open();
             });
+            document.addEventListener('click', function (e) { if (!host.contains(e.target)) close(); });
+            return {
+                set: function (list, chosen) {
+                    items = list || [];
+                    sel = (chosen || []).slice();
+                    paintBtn();
+                    if (panel.classList.contains('open')) paintPanel();
+                },
+                get: function () { return sel.slice(); },
+                refresh: function () { paintBtn(); if (panel.classList.contains('open')) paintPanel(); }
+            };
         }
 
-        function fillStudent(list) {
-            var el = document.getElementById('f-student');
-            var keep = el.value;
-            el.innerHTML = '';
-            var first = document.createElement('option');
-            first.value = '';
-            first.textContent = L('All students', 'كل الطلاب');
-            el.appendChild(first);
-            list.forEach(function (n) {
-                var o = document.createElement('option');
-                o.value = n; o.textContent = n;
-                if (n === keep) o.selected = true;
-                el.appendChild(o);
-            });
+        function paintPicks() {
+            if (teacherPick) teacherPick.set(teachers, Object.keys(picked).filter(function (k) { return picked[k]; }));
+            if (studentPick) studentPick.set(students, studentSel);
         }
 
         function render() {
             var box = document.getElementById('list');
             var from = document.getElementById('f-from').value;
             var to = document.getElementById('f-to').value;
-            var student = document.getElementById('f-student').value;
-            var chosen = Object.keys(picked).filter(function (k) { return picked[k]; });
+            var student = studentPick ? (studentPick.get()[0] || '') : '';
+            var chosen = teacherPick ? teacherPick.get() : [];
             var TT = window.WASL_TIME;
             var rows = all.filter(function (x) {
                 var day = TT ? TT.dayOf(x) : x.date;
@@ -197,12 +273,8 @@
             box.innerHTML = rows.map(function (x, i) {
                 var t = window.WASL_TIME;
                 var day = t ? t.dayOf(x) : x.date;
+                /* Egypt time only: the student's own clock is his business, never the office's */
                 var time = t ? t.timeOf(x) : x.time;
-                /* the student's own clock, when it is not this device's */
-                if (x.student_zone && window.WASL_ZONES && t && x.student_zone !== t.deviceZone() && x.start_utc) {
-                    var zt = WASL_ZONES.localTime(x, x.student_zone, window.WASL_LANG && WASL_LANG.get() === 'ar');
-                    if (zt) time = time + ' (' + zt + ')';
-                }
                 return '<div class="lesson"><span>' + (i + 1) + '</span><span>' + esc(x.student) + '</span><span>'
                     + esc(x.teacher) + '</span><span>' + esc(day) + '</span><span>' + esc(time) + '</span></div>';
             }).join('');
@@ -227,18 +299,22 @@
         document.getElementById('back-list').addEventListener('click', function () { location.href = 'hub.html'; });
         document.getElementById('lang-btn').addEventListener('click', function () { if (window.WASL_LANG) WASL_LANG.toggle(); paintStatic(); render(); });
 
+        teacherPick = makePick(document.getElementById('f-teachers'), { multi: true, onChange: render });
+        studentPick = makePick(document.getElementById('f-student'), { multi: false, onChange: render });
+
         paintStatic();
         post({ action: 'teacherPeople' })
             .then(function (j) {
                 teachers = ((j && j.people) || []).map(function (p) { return p.name; });
                 teachers.forEach(function (t) { picked[t] = true; });
-                paintTeachers();
             })
-            .catch(function () { teachers = []; paintTeachers(); });
+            .catch(function () { teachers = []; })
+            .then(function () { paintPicks(); });
         fetch(CFG.SCRIPT_URL + (CFG.SCRIPT_URL.indexOf('?') > -1 ? '&' : '?') + 'action=list&kind=student&t=' + Date.now(), { cache: 'no-store' })
             .then(function (r) { return r.json(); })
-            .then(function (j) { fillStudent((j && j.names) || []); })
-            .catch(function () { fillStudent([]); });
+            .then(function (j) { students = (j && j.names) || []; })
+            .catch(function () { students = []; })
+            .then(function () { paintPicks(); });
         load();
     })();
     </script>

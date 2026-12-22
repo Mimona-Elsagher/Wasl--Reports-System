@@ -522,7 +522,8 @@ function ok(label, cond, extra) {
   const supHub = await dump('/hub.html?who=supervision&act=hub');
   const supItems = (supHub && supHub.items) || [];
   console.log('supervision hub: ' + JSON.stringify(supItems));
-  ok('supervision keeps its lessons entry, it has no schedules box', supItems.indexOf('الدروس') > -1);
+  ok('supervision carries the schedules entry, the same name as the other roles',
+     supItems.indexOf('الجداول') > -1 && supItems.indexOf('الدروس') < 0, JSON.stringify(supItems));
 
   if (process.env.SHOTS) {
     const shoot = (url, shot, h, w) => new Promise(r => {
