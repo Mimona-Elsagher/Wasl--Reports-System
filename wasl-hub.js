@@ -555,7 +555,8 @@
                 card.appendChild(when);
             }
 
-            if (needsReport(les)) {
+            /* the missing report is the teacher's business: a student's card never carries it */
+            if (role.role !== 'student' && needsReport(les)) {
                 var miss = document.createElement('div');
                 miss.className = 'trial-tag';
                 miss.textContent = L('Report missing', 'ناقص تقرير');

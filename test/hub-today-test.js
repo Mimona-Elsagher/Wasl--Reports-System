@@ -129,6 +129,8 @@ function view() {
   ok('a single failed answer is retried and her lessons arrive',
      /3:12/.test(v.box || '') && /Haroun Alqirsh/.test(v.box || ''), (v.box || '').slice(0, 120));
   ok('and she is told nothing about a failure that cured itself', (v.msg || '') === '', v.msg);
+  /* the teacher's card keeps the missing-report badge; only the student's loses it */
+  ok('the teacher\'s card still carries the missing-report badge', /Report missing/.test(v.box || ''), v.box);
   ok('it took exactly two calls', v.calls === 2, 'calls=' + v.calls);
 
   /* the server stays down: the cause, and no claim about the day */

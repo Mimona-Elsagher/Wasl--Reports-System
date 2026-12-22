@@ -31,7 +31,8 @@ const CLOCK = `
 </script>`;
 
 const LESSONS = [
-  { lesson_id: 'L1', date: '2026-12-19', time: '19:00', length: 30, teacher: 'Menna Nour', student: 'Haroun Alqirsh', trial: false },
+  /* done with no report: the teacher's badge for that must never reach a student's card */
+  { lesson_id: 'L1', date: '2026-12-19', time: '19:00', length: 30, teacher: 'Menna Nour', student: 'Haroun Alqirsh', trial: false, status: 'done', has_report: false },
   { lesson_id: 'L2', date: '2026-12-22', time: '19:00', length: 30, teacher: 'Menna Nour', student: 'Haroun Alqirsh', trial: false },
   { lesson_id: 'L3', date: '2026-12-24', time: '19:00', length: 45, teacher: 'Aziza Elnelly', student: 'Haroun Alqirsh', trial: false }
 ];
@@ -64,6 +65,8 @@ const PROBE = `
     out.tchr = box && box.querySelector('.time-tchr') ? box.querySelector('.time-tchr').textContent.trim() : '';
     /* the box sits above everything else on the card */
     out.boxFirst = !!(box && box.parentNode && box.parentNode.firstElementChild === box);
+    /* a student's card says nothing about a missing report */
+    out.badge = /Report missing|ناقص تقرير/.test(today.textContent || '');
 
     document.getElementById('tab-menu').click();
     var menu = document.getElementById('hub-menu');
@@ -154,6 +157,7 @@ function view(lang) {
   ok('جدولي is a door to its own page, not a panel inside this one',
      v.mineTag === 'A' && v.mineHref === 'student-schedule.html', JSON.stringify([v.mineTag, v.mineHref]));
   ok('the schedule is not on the dashboard', v.scheduleOnDashboard === false);
+  ok('a student card never carries the teacher\'s missing-report badge', v.badge === false);
 
   v = await view('ar');
   ok('Arabic: the tabs and the dashboard', v.tabsShown === true && v.startTab === 'dash');
@@ -161,6 +165,7 @@ function view(lang) {
      (v.menuItems || []).join(' | ') === 'التقارير الشهرية | التقارير اليومية | جدولي', JSON.stringify(v.menuItems));
   ok('Arabic: the card still leads with the time, in a box', v.timeBox === true && /٧:٠٠|7:00/.test(v.big || ''), v.big);
   ok('Arabic: the length under it, in Arabic', /دقيقة/.test(v.dur || ''), v.dur);
+  ok('Arabic: no missing-report badge on a student card', v.badge === false);
 
   server.close();
   console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');
