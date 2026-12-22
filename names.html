@@ -65,6 +65,14 @@
         }
         .zone-line { display: block; font-size: 12px; color: #a08a5f; font-weight: 700; margin-top: 2px; }
         .zone-edit { display: flex; gap: 8px; margin-top: 6px; }
+        /* the place field opens a list she picks from, searchable in both languages */
+        .pick-panel { display: none; margin-top: 4px; max-height: 200px; overflow: auto; border: 1px solid #e2d6bd;
+            border-radius: 12px; background: #fff; padding: 4px; }
+        .pick-panel.open { display: block; }
+        .pick-row { padding: 9px 10px; border-radius: 9px; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+        .pick-row:active { background: #f7f2e8; }
+        .pick-row.on { background: #f3e6c8; }
+        .pick-none { padding: 10px; font-size: 12.5px; color: #a08a5f; }
         .zone-edit select { flex: 1 1 auto; padding: 8px; border-radius: 10px; border: 1.5px solid #e2d6bd; font-family: inherit; }
         .item-top { font-size: 14px; font-weight: 800; min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .item .acts { display: flex; gap: 6px; flex: 0 0 auto; margin-inline-start: auto; }
@@ -178,6 +186,7 @@
                 <div class="fld-small">
                     <label class="fld" id="lbl-new-zone"></label>
                     <input type="text" id="new-zone" list="zone-list" autocomplete="off" placeholder="Egypt / EST">
+                    <div class="pick-panel" id="new-zone-list"></div>
                 </div>
             </div>
             <div class="fld-row">
@@ -249,6 +258,7 @@
     <script src="wasl-token.js?v=2"></script>
     <script src="wasl-config.js"></script>
     <script src="wasl-zones.js?v=1"></script>
+    <script src="wasl-places.js?v=1"></script>
     <script>
     (function () {
         var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
@@ -359,8 +369,61 @@
             });
         }
 
+        /* ---------- the place field: a list she picks from, searchable in both languages ---------- */
+        var pickedZone = {};   /* the label she picked -> the zone behind it */
+        function placeList() { return window.WASL_PLACES || []; }
+
+        function bindPlaceField(input, panel) {
+            if (!input || !panel || input.__waslPlace) return;
+            input.__waslPlace = true;
+            function paint(fromFocus) {
+                var q = String(input.value || '').trim();
+                var low = q.toLowerCase();
+                var list = placeList();
+                /* opening the field on a place she typed herself (EST, مصر) is not a search:
+                   the list opens whole, with her current pick first if it is in it */
+                if (fromFocus && !list.some(function (p) { return p.ar === q || p.en === q; })) { q = ''; low = ''; }
+                var rows = list.filter(function (p) {
+                    return !low || p.s.indexOf(low) > -1 || p.ar === q || p.en === q;
+                });
+                /* the pick she already has sits first, so the field shows what is chosen */
+                var cur = list.filter(function (p) { return p.ar === q || p.en === q; });
+                var out = cur.concat(rows).filter(function (p, i, all) {
+                    return all.findIndex(function (x) { return x.z === p.z; }) === i;
+                }).slice(0, 40);
+                panel.innerHTML = '';
+                if (!out.length) {
+                    panel.innerHTML = '<div class="pick-none">' + L('Nothing matches', 'لا توجد نتائج') + '</div>';
+                }
+                out.forEach(function (p) {
+                    var row = document.createElement('div');
+                    var chosen = (p.ar === q || p.en === q);
+                    row.className = 'pick-row' + (chosen ? ' on' : '');
+                    row.setAttribute('data-zone', p.z);
+                    row.textContent = ar() ? p.ar : p.en;
+                    row.addEventListener('mousedown', function (e) {
+                        e.preventDefault();
+                        input.value = ar() ? p.ar : p.en;
+                        pickedZone[input.value] = p.z;
+                        panel.classList.remove('open');
+                        input.blur();
+                    });
+                    panel.appendChild(row);
+                });
+                panel.classList.add('open');
+            }
+            input.addEventListener('focus', function () { paint(true); });
+            input.addEventListener('input', function () { paint(false); });
+            input.addEventListener('keydown', function (e) { if (e.key === 'Escape') panel.classList.remove('open'); });
+            document.addEventListener('click', function (e) {
+                if (e.target !== input && !panel.contains(e.target)) panel.classList.remove('open');
+            });
+        }
+
         /* what she typed, turned into a zone; a place with several zones asks her which */
         function resolvePlace(text, onZone) {
+            var picked = pickedZone[String(text || '').trim()];
+            if (picked) { hideChoice(); onZone(picked); return; }
             if (!window.WASL_ZONES) { onZone(''); return; }
             var r = WASL_ZONES.resolve(text);
             if (r.status === 'ok') { hideChoice(); onZone(r.zone); return; }
@@ -436,6 +499,7 @@
                               + '<input type="text" id="nm-' + i + '" value="' + esc(names[i]) + '" autocapitalize="words" spellcheck="false">'
                               + '<label class="fld">' + L('Country', 'الدولة') + '</label>'
                               + '<input type="text" id="ez-' + i + '" list="zone-list" value="' + esc(zoneLabels[norm(names[i])] || zlab) + '" autocomplete="off">'
+                              + '<div class="pick-panel" id="ezl-' + i + '"></div>'
                               + '<label class="fld">' + L('Zoom link', 'رابط الزوم') + '</label>'
                               + '<input type="text" id="zm-' + i + '" inputmode="url" value="' + esc(zooms[norm(names[i])] || '') + '" placeholder="https://zoom.us/j/…">'
                               + '<div class="pair">'
@@ -474,6 +538,7 @@
                           + '<input type="text" id="nm-' + i + '" value="' + esc(names[i]) + '" autocapitalize="words" spellcheck="false">'
                           + '<label class="fld">' + L('Country', 'الدولة') + '</label>'
                           + '<input type="text" id="ez-' + i + '" list="zone-list" value="' + esc(zoneLabels[norm(names[i])] || zlab) + '" autocomplete="off">'
+                          + '<div class="pick-panel" id="ezl-' + i + '"></div>'
                           + '<label class="fld">' + L('Zoom link', 'رابط الزوم') + '</label>'
                           + '<input type="text" id="zm-' + i + '" inputmode="url" value="' + esc(zooms[norm(names[i])] || '') + '" placeholder="https://zoom.us/j/…">'
                           + '<div class="pair">'
@@ -559,6 +624,7 @@
 
         function fillAddZone() {
             fillDatalist();
+            bindPlaceField(document.getElementById('new-zone'), document.getElementById('new-zone-list'));
             var el = document.getElementById('new-zone');
             if (el && !el.value && window.WASL_ZONES) el.placeholder = WASL_ZONES.label(WASL_ZONES.DEFAULT, ar());
         }
@@ -598,6 +664,9 @@
 
         function wire() {
             var box = document.getElementById('list');
+            [].forEach.call(box.querySelectorAll('input[id^="ez-"]'), function (inp) {
+                bindPlaceField(inp, document.getElementById('ezl-' + inp.id.slice(3)));
+            });
             [].forEach.call(box.querySelectorAll('[data-ssave]'), function (b) {
                 b.addEventListener('click', function () { saveStudentRow(b, b.getAttribute('data-ssave')); });
             });
