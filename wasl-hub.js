@@ -545,6 +545,9 @@
         mine.forEach(function (les) {
             var card = document.createElement('div');
             card.className = 'lesson-card';
+            /* the block's own content, so a compact button can sit beside it in the same row */
+            var body = document.createElement('div');
+            body.className = 'card-body';
 
             /* A student's card leads with the time: it is the thing they came to see. The time
                sits in a box of its own, the length under it, then the teacher's name. */
@@ -567,14 +570,14 @@
                 if (zl.textContent) box.appendChild(zl);
                 box.appendChild(dur);
                 box.appendChild(tch);
-                card.appendChild(box);
+                body.appendChild(box);
             } else {
                 var when = document.createElement('div');
                 when.className = 'when';
                 var itsDay = lessonDay(les);
                 when.textContent = (itsDay === today ? '' : prettyDate(itsDay) + ' · ')
                     + lessonTime(les) + ' · ' + les.length + ' ' + L('min', 'دقيقة');
-                card.appendChild(when);
+                body.appendChild(when);
             }
 
             /* the missing report is the teacher's business: a student's card never carries it */
@@ -582,7 +585,7 @@
                 var miss = document.createElement('div');
                 miss.className = 'trial-tag';
                 miss.textContent = L('Report missing', 'ناقص تقرير');
-                card.appendChild(miss);
+                body.appendChild(miss);
             }
 
             if (les.trial && role.role !== 'student') {
@@ -596,7 +599,7 @@
                 var who2 = document.createElement('div');
                 who2.className = 'who2';
                 who2.textContent = les.student;
-                card.appendChild(who2);
+                body.appendChild(who2);
             }
 
             /* a student sees the lesson, never how it went */
@@ -605,26 +608,14 @@
                 var k = STATUS_ICONS[les.status] ? les.status : 'scheduled';
                 st.className = 'state-ico ' + k;
                 st.innerHTML = STATUS_ICONS[k] + '<span>' + statusWord(les.status) + '</span>';
-                card.appendChild(st);
+                body.appendChild(st);
             }
 
             if (role.role === 'teacher') {
                 /* a recorded lesson shows its state icon above and no buttons at all: the choice is
                    made, so the other four disappear instead of sitting there dimmed */
-                card.appendChild(markButtons(les));
+                body.appendChild(markButtons(les));
             }
-            /* the room, while it is open and this person has one */
-            var room = roomOf(les);
-            if (room && roomOpen(les)) {
-                var join = document.createElement('a');
-                join.className = 'lesson-join';
-                join.href = room;
-                join.target = '_blank';
-                join.rel = 'noopener';
-                join.textContent = L('Join', 'انضم');
-                card.appendChild(join);
-            }
-
             /* the report belongs to a lesson that was actually attended and has none yet: an absent
                or apologised lesson needs no report, so it gets neither the button nor the badge */
             if (role.role === 'teacher' && needsReport(les)) {
@@ -632,7 +623,23 @@
                 a.href = 'daily-report.html?lesson=' + encodeURIComponent(les.lesson_id);
                 a.className = 'lesson-link';
                 a.textContent = L('Write the report', 'اكتب التقرير');
-                card.appendChild(a);
+                body.appendChild(a);
+            }
+            /* the room, while it is open and this person has one: a small round button at the
+               side of the block, in line with it. It sits on the right in both languages. */
+            var room = roomOf(les);
+            if (room && roomOpen(les)) {
+                var join = document.createElement('a');
+                join.className = 'join-side';
+                join.href = room;
+                join.target = '_blank';
+                join.rel = 'noopener';
+                join.textContent = L('Join', 'انضم');
+                card.className = 'lesson-card has-join';
+                if (lang() === 'ar') { card.appendChild(join); card.appendChild(body); }
+                else { card.appendChild(body); card.appendChild(join); }
+            } else {
+                card.appendChild(body);
             }
             todayBox.appendChild(card);
         });

@@ -208,10 +208,15 @@
         .time-big { font-size: 30px; font-weight: 800; color: #8e733f; line-height: 1.12; letter-spacing: .5px; }
         .time-dur { font-size: 13px; font-weight: 800; color: #8a7a5c; }
         .time-zone { font-size: 11.5px; font-weight: 700; color: #a08a5f; }
-        /* the room of a lesson that is about to start, or is running */
-        .lesson-join { display: block; margin-top: 9px; padding: 10px 8px; border-radius: 12px;
+        /* a lesson whose room is open: the block and a small round button side by side */
+        .lesson-card.has-join { display: flex; align-items: center; gap: 10px; }
+        .lesson-card.has-join .card-body { flex: 1 1 auto; min-width: 0; }
+        .join-side { flex: 0 0 auto; width: 66px; height: 66px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
             background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%); color: #fff;
-            font-size: 13.5px; font-weight: 800; text-align: center; text-decoration: none; }
+            font-size: 14px; font-weight: 800; text-decoration: none; line-height: 1;
+            box-shadow: 0 8px 18px rgba(142, 115, 63, .32); border: 3px solid #fff; }
+        html.wasl-dark .join-side { border-color: #2a2318; }
         .time-tchr { font-size: 15px; font-weight: 800; color: var(--brown); margin-top: 4px; }
         html.wasl-dark .time-box { background: #241d15; border-color: #4a3d2a; }
         html.wasl-dark .time-big { color: #e9d9b6; }
@@ -328,7 +333,7 @@
     <script src="wasl-config.js"></script>
     <script src="wasl-time.js?v=2"></script>
     <script src="wasl-zones.js?v=1"></script>
-    <script src="wasl-hub.js?v=29"></script>
+    <script src="wasl-hub.js?v=30"></script>
     <script src="wasl-bell.js?v=7"></script>
 </body>
 </html>
