@@ -422,7 +422,7 @@
                 if (isTeachers) {
                     html += '<div class="item"><span class="num">' + (i + 1) + '</span>'
                         + '<span class="item-top">' + esc(names[i]) + '</span>'
-                        + '<span class="zone-line">' + esc(L('Where they are: ', 'مكانهم: ')) + esc(zlab) + rateLine(names[i])
+                        + '<span class="zone-line">' + esc(L('Where they are: ', 'مكانهم: ')) + esc(zoneLabels[norm(names[i])] || zlab) + rateLine(names[i])
                         + '</span>'
                         + (canEdit
                             ? '<span class="acts">'
@@ -457,7 +457,7 @@
                    him, and the date he started is kept beside the rest of his facts. */
                 html += '<div class="item"><span class="num">' + (i + 1) + '</span>'
                     + '<span class="item-top">' + esc(names[i]) + '</span>'
-                    + '<span class="zone-line">' + esc(L('Where they are: ', 'مكانهم: ')) + esc(zlab)
+                    + '<span class="zone-line">' + esc(L('Where they are: ', 'مكانهم: ')) + esc(zoneLabels[norm(names[i])] || zlab)
                     + (ages[norm(names[i])] ? ' ' + esc(L('· Age: ', '· العمر: ')) + esc(ages[norm(names[i])]) : '')
                     + ' ' + esc(L('· Language: ', '· اللغة: ')) + esc(langs[norm(names[i])] === 'en' ? L('English', 'إنجليزي') : L('Arabic', 'عربي'))
                     + (sinces[norm(names[i])] ? ' ' + esc(L('· Started on: ', '· بدأ من: ')) + esc(dmy(sinces[norm(names[i])])) : '')
@@ -480,8 +480,9 @@
                           + '<div><label class="fld">' + L('Age', 'العمر') + '</label>'
                           + '<input type="number" id="ea-' + i + '" min="0" max="120" inputmode="numeric" value="' + esc(ages[norm(names[i])] || '') + '"></div>'
                           + '<div><label class="fld">' + L('Language', 'اللغة') + '</label>'
-                          + '<select id="el-' + i + '"><option value="ar"' + (langs[norm(names[i])] === 'en' ? '' : ' selected') + '>عربي</option>'
-                          + '<option value="en"' + (langs[norm(names[i])] === 'en' ? ' selected' : '') + '>إنجليزي</option></select></div>'
+                          /* both choices follow the page's language, never a fixed word */
+                          + '<select id="el-' + i + '"><option value="ar"' + (langs[norm(names[i])] === 'en' ? '' : ' selected') + '>' + L('Arabic', 'عربي') + '</option>'
+                          + '<option value="en"' + (langs[norm(names[i])] === 'en' ? ' selected' : '') + '>' + L('English', 'إنجليزي') + '</option></select></div>'
                           + '</div>'
                           + '<label class="fld">' + L('Started on', 'بدأ من') + '</label>'
                           + '<input type="date" id="es-' + i + '" value="' + esc(sinces[norm(names[i])] || '') + '">'
