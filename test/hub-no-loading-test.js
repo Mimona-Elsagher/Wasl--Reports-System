@@ -11,6 +11,9 @@ const PROBE = `<script>setTimeout(function(){
   var t = document.body.innerText.replace(/\\s+/g, ' ').trim();
   document.body.setAttribute('data-view', JSON.stringify({
     loading: /Loading|جارٍ التحميل/.test(t),
+    pushButton: !!document.getElementById('hub-push'),
+    pushReady: !!(window.WASL_PUSH && window.WASL_PUSH.ready),
+    pushScript: !!document.querySelector('script[src*="onesignal"]'),
     today: (document.getElementById('hub-today') || {}).innerText || '',
     text: t.slice(0, 140)
   }));
@@ -76,6 +79,9 @@ function ok(name, cond, extra) {
     const v = await view(role);
     ok(role + ': nothing says Loading once the page is up', v.loading === false, JSON.stringify(v.text));
   }
+  const stu = await view('student');
+  ok('with no push account there is no reminders button', stu.pushButton === false && stu.pushReady === false, JSON.stringify([stu.pushButton, stu.pushReady]));
+  ok('and nothing loads from the push service', stu.pushScript === false, String(stu.pushScript));
   const staff = await view('supervision');
   ok('supervision has no day box waiting for lessons', String(staff.today || '').trim() === '', JSON.stringify(staff.today));
   server.close();

@@ -175,6 +175,24 @@
             menu.appendChild(set);
         }
 
+        /* reminders: the phone's own notification, six hours before a lesson. There is a button
+           only when the push account is set up, so nothing here can promise what cannot happen. */
+        if ((role.role === 'student' || role.role === 'teacher') && window.WASL_PUSH && WASL_PUSH.ready) {
+            var push = document.createElement('button');
+            push.type = 'button';
+            push.className = 'menu-btn';
+            push.id = 'hub-push';
+            push.textContent = L('Lesson reminders', '\u062a\u0646\u0628\u064a\u0647\u0627\u062a \u0627\u0644\u062f\u0631\u0648\u0633');
+            push.addEventListener('click', function () {
+                WASL_PUSH.optIn().then(function (st) {
+                    push.textContent = st === 'on'
+                        ? L('Reminders on', '\u0627\u0644\u062a\u0646\u0628\u064a\u0647\u0627\u062a \u0645\u0641\u0639\u0651\u0644\u0629')
+                        : L('Lesson reminders', '\u062a\u0646\u0628\u064a\u0647\u0627\u062a \u0627\u0644\u062f\u0631\u0648\u0633');
+                });
+            });
+            menu.appendChild(push);
+        }
+
         /* a student's own schedule: its own page, the same way the two reports open */
         if (role.role === 'student') {
             var mine = document.createElement('a');
