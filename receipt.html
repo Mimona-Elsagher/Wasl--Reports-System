@@ -56,6 +56,8 @@
             background: #fff; color: #78350f; font-family: inherit; font-size: 14px; font-weight: 800;
             display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
         .pdf-btn:disabled { opacity: .5; }
+        /* a control that is not meant to be there is not there, whatever its display is */
+        .pdf-btn[hidden] { display: none; }
         .pdf-btn:active { background: #fffbeb; }
         .print-row { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 0; }
         @media print {

@@ -462,6 +462,24 @@
         if (tabNow === 'menu' || !notifOpen) box.style.display = 'none';
     }
 
+    /* the months whose pay was sent, read once and kept for the card */
+    var settledNotices = [];
+    function monthLabel(key) {
+        var ar = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+        var en = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+        var m = Number(String(key || '').slice(5, 7));
+        var y = String(key || '').slice(0, 4);
+        if (!(m >= 1 && m <= 12)) return String(key || '');
+        return (isArRole() ? ar[m - 1] : en[m - 1]) + ' ' + y;
+    }
+    function isArRole() { return !!(window.WASL_LANG && WASL_LANG.get() === 'ar'); }
+    function loadSettledNotices() {
+        if (role.role !== 'teacher') return Promise.resolve();
+        return post({ action: 'settleList' }).then(function (j) {
+            settledNotices = (j && j.ok && j.settled) || [];
+        }).catch(function () { settledNotices = []; });
+    }
+
     function paintMissing() {
         var old = document.getElementById('hub-missing');
         if (old && old.parentNode) old.parentNode.removeChild(old);
@@ -470,7 +488,9 @@
         if (!todayLessons || role.role !== 'teacher') return;
         var waiting = todayLessons.filter(function (x) { return timeHasPassed(x) && stillInTheWeek(x) && waitingOnTeacher(x); })
             .sort(function (a, b) { return lessonOrderMs(a) - lessonOrderMs(b); });
-        if (!waiting.length) { paintBellCount(0); return; }
+        /* the pay notice sits in the same card as his lesson reminders, in the same channel */
+        var payNotices = settledNotices || [];
+        if (!waiting.length && !payNotices.length) { paintBellCount(0); return; }
         var box = document.createElement('div');
         box.id = 'hub-missing';
         box.className = 'missing-card';
@@ -525,8 +545,14 @@
             row.appendChild(acts);
             box.appendChild(row);
         });
+        payNotices.forEach(function (x) {
+            var pay = document.createElement('div');
+            pay.className = 'notif-read';
+            pay.textContent = L('Pay sent for ' + monthLabel(x.month), 'تم إرسال راتب شهر ' + monthLabel(x.month));
+            box.appendChild(pay);
+        });
         todayBox.parentNode.insertBefore(box, todayBox);
-        paintBellCount(waiting.length);
+        paintBellCount(waiting.length + payNotices.length);
         var tabNow = 'dash';
         try { tabNow = localStorage.getItem(TAB_KEY) || 'dash'; } catch (e) {}
         if (tabNow === 'menu' || !notifOpen) box.style.display = 'none';
@@ -940,6 +966,8 @@
     paintToday();
     loadToday();
     loadStudentZone();
+    /* the pay notice is read with the rest, and the card is painted again with it */
+    loadSettledNotices().then(function () { paintMissing(); });
 
     var bellBtn = document.getElementById('teacher-bell');
     if (bellBtn) {

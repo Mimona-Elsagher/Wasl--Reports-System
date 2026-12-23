@@ -33,6 +33,8 @@ const PROBE = `<script>setTimeout(function(){
     return [].slice.call(document.getElementById('f-name').options).map(function (o) { return o.value; });
   }
   document.getElementById('f-month').value = '2026-12';
+  var s0 = document.getElementById('settle');
+  out.settleVisibleBefore = !!s0 && getComputedStyle(s0).display !== 'none';
   out.teacherNames = who('teacher');
   document.getElementById('f-show').click();
   setTimeout(function () {
@@ -137,6 +139,7 @@ function ok(name, cond, extra) {
   let v = await view('en');
   ok('the teacher list holds teachers only', JSON.stringify(v.teacherNames) === JSON.stringify(['Menna Nour']), JSON.stringify(v.teacherNames));
   ok('the student list holds students only', JSON.stringify(v.studentNames) === JSON.stringify(['Haroun Alqirsh']), JSON.stringify(v.studentNames));
+  ok('no settle action before there is a receipt to settle', v.settleVisibleBefore === false, String(v.settleVisibleBefore));
   ok('a teacher receipt carries the settle action', v.settleShown === true, String(v.settleShown));
   ok('pressing it settles the month and the receipt says paid, with the day',
      /Paid/.test(v.afterSettle || '') && /12\/23\/2026/.test(v.afterSettle || ''), (v.afterSettle || '').slice(0, 220));

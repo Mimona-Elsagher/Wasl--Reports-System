@@ -17,6 +17,14 @@ let DUE = [{ student: 'Haroun Alqirsh', amount: 40, since: '2026-12-31' },
 let SETTLED = [];
 
 const PROBE = `<script>setTimeout(function(){
+  if ("${'${ROLE}'}" === 'teacher') {
+    var card = document.getElementById('hub-missing');
+    document.body.setAttribute('data-view', JSON.stringify({
+      hidden: !card,
+      list: card ? card.innerText.replace(/\\s+/g, ' ').trim() : ''
+    }));
+    return;
+  }
   var btn = document.getElementById('hub-bell');
   var out = { hidden: btn ? btn.hidden : null };
   if (btn && !btn.hidden) {
@@ -65,7 +73,7 @@ const server = http.createServer((req, res) => {
       + 'document.documentElement.lang="ar";document.documentElement.dir="rtl";');
   }
   if (u.pathname === '/hub.html') {
-    const html = fs.readFileSync(path.join(ROOT, 'hub.html'), 'utf8').replace('</body>', PROBE);
+    const html = fs.readFileSync(path.join(ROOT, 'hub.html'), 'utf8').replace('</body>', PROBE.replace('${ROLE}', ROLE));
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     return res.end(html);
   }
@@ -109,13 +117,12 @@ function view() {
   DUE = [];
   SETTLED = [{ teacher: 'Menna Nour', month: '2026-12', amount: 300, paid_at: '2026-12-23 04:19:46' }];
   v = await view();
-  ok('a teacher has a bell when his month was settled', v.hidden === false, String(v.hidden));
-  ok('it says the pay of that month was sent', /تم إرسال راتب شهر ديسمبر/.test(v.list || ''), (v.list || '').slice(0, 160));
-  ok('and shows the day, with no amount', /2026-12-23/.test(v.list || '') && !/\d+ \$/.test(v.list || ''), (v.list || '').slice(0, 160));
+  ok('a teacher sees the pay notice in his own notifications card', /تم إرسال راتب شهر ديسمبر/.test(v.list || ''), (v.list || '').slice(0, 200));
+  ok('with no amount on it', !/\d+ \$/.test(v.list || ''), (v.list || '').slice(0, 200));
 
   SETTLED = [];
   v = await view();
-  ok('a teacher with nothing settled has no bell at all', v.hidden === true, String(v.hidden));
+  ok('a teacher with nothing settled and no lesson waiting has no card', v.hidden === true, String(v.hidden));
 
   server.close();
   console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');

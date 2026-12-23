@@ -15,10 +15,10 @@
     var CFG = window.WASL_CONFIG || {};
     var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
     if (!role) return;
-    /* administration and support read the day's gaps and the payments of the day; a teacher
-       reads only his own settled months */
+    /* administration and support read the day's gaps and the payments of the day. A teacher's
+       notices live on his own home page, next to his lessons, not here. */
     var isStaff = role.role === 'admin' || role.role === 'support';
-    if (!isStaff && role.role !== 'teacher') return;
+    if (!isStaff) return;
     if (!CFG.SCRIPT_URL) return;
 
     var row = document.querySelector('.top-row');
@@ -175,7 +175,7 @@
     }
 
     function mySettled() {
-        if (role.role !== 'teacher') return Promise.resolve([]);
+        return Promise.resolve([]);   /* a teacher's pay notice is on his home page */
         return post({ action: 'settleList', pass: String(role.pass || '') })
             .then(function (r) { return (r && r.ok && r.settled) || []; })
             .catch(function () { return []; });
