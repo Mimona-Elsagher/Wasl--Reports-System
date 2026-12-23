@@ -5,6 +5,7 @@ const { execFile } = require('child_process');
 const ROOT = path.join(__dirname, '..');
 const PORT = 8277;
 let LANG = 'en';
+let SETTLED = false;
 
 const PEOPLE = [
   { name: 'Menna Nour', role: 'teacher', teaches: true },
@@ -25,24 +26,36 @@ const PROBE = `<script>setTimeout(function(){
   var out = {};
   function txt() { return (document.getElementById('paper') || {}).innerText || ''; }
   function msg() { return (document.getElementById('msg') || {}).textContent || ''; }
+  function who(v) {
+    var w = document.getElementById('f-who');
+    w.value = v;
+    w.dispatchEvent(new Event('change', { bubbles: true }));
+    return [].slice.call(document.getElementById('f-name').options).map(function (o) { return o.value; });
+  }
   document.getElementById('f-month').value = '2026-12';
-  document.getElementById('f-who').value = 'teacher';
-  document.getElementById('f-who').dispatchEvent(new Event('change', { bubbles: true }));
-  out.teacherNames = [].slice.call(document.getElementById('f-name').options).map(function (o) { return o.value; });
+  out.teacherNames = who('teacher');
   document.getElementById('f-show').click();
   setTimeout(function () {
     out.teacher = txt().replace(/\\s+/g, ' ').trim();
-    out.hiddenAfterTeacher = document.getElementById('paper').hidden;
-    document.getElementById('f-who').value = 'student';
-    document.getElementById('f-who').dispatchEvent(new Event('change', { bubbles: true }));
-    out.studentNames = [].slice.call(document.getElementById('f-name').options).map(function (o) { return o.value; });
-    out.hiddenOnSwitch = document.getElementById('paper').hidden;
-    document.getElementById('f-show').click();
+    /* the same receipt, after switching to Arabic */
+    document.getElementById('lang-btn').click();
+    out.switched = txt().replace(/\\s+/g, ' ').trim();
+    document.getElementById('lang-btn').click();
+    var st = document.getElementById('settle');
+    out.settleShown = !!st && st.hidden === false;
+    if (st && !st.hidden) st.click();
     setTimeout(function () {
-      out.student = txt().replace(/\\s+/g, ' ').trim();
-      out.msg = msg();
-      document.body.setAttribute('data-view', JSON.stringify(out));
-    }, 900);
+      out.afterSettle = txt().replace(/\\s+/g, ' ').trim();
+      /* now the student side, which had no names at all */
+      out.studentNames = who('student');
+      out.hiddenOnSwitch = document.getElementById('paper').hidden;
+      document.getElementById('f-show').click();
+      setTimeout(function () {
+        out.student = txt().replace(/\\s+/g, ' ').trim();
+        out.msg = msg();
+        document.body.setAttribute('data-view', JSON.stringify(out));
+      }, 1500);
+    }, 1600);
   }, 900);
 }, 2600);</script></body>`;
 
@@ -56,8 +69,13 @@ const server = http.createServer((req, res) => {
     req.on('end', () => {
       let p = {};
       try { p = JSON.parse(b || '{}'); } catch (e) {}
-      if (p.action === 'peopleList') return send(res, { ok: true, version: 73, people: PEOPLE });
+      if (p.action === 'receiptNames') return send(res, { ok: true, version: 76, teachers: ['Menna Nour'], students: ['Haroun Alqirsh'] });
+      if (p.action === 'settleSet') {
+        SETTLED = true;
+        return send(res, { ok: true, version: 76, settled: [], amount: 300 });
+      }
       if (p.action === 'receipt') {
+        if (p.who === 'teacher' && SETTLED) return send(res, Object.assign({}, RECEIPTS[p.who + '|' + p.name], { settled: true, paid_at: '2026-12-23 04:30:00', paid_amount: 300 }));
         const hit = RECEIPTS[p.who + '|' + p.name];
         if (!hit) return send(res, { ok: false, error: 'no such student' });
         if (p.month !== '2026-12') return send(res, { ok: false, error: 'missing month' });
@@ -77,7 +95,8 @@ const server = http.createServer((req, res) => {
   }
   if (u.pathname === '/wasl-lang.js') {
     res.writeHead(200, { 'Content-Type': 'application/javascript' });
-    return res.end('window.WASL_LANG={get:function(){return "' + LANG + '";},toggle:function(){},onChange:function(){},set:function(){},apply:function(){}};');
+    return res.end('window.__L="' + LANG + '";window.WASL_LANG={get:function(){return window.__L;},'
+      + 'toggle:function(){window.__L=(window.__L==="ar"?"en":"ar");},onChange:function(){},set:function(){},apply:function(){}};');
   }
   if (u.pathname === '/receipt.html') {
     const h = fs.readFileSync(path.join(ROOT, 'receipt.html'), 'utf8').replace('</body>', PROBE);
@@ -93,6 +112,7 @@ const server = http.createServer((req, res) => {
 
 function view(lang) {
   LANG = lang;
+  SETTLED = false;
   return new Promise(resolve => {
     execFile('/usr/bin/google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars',
       '--window-size=390,1200', '--virtual-time-budget=16000', '--dump-dom',
@@ -117,15 +137,21 @@ function ok(name, cond, extra) {
   let v = await view('en');
   ok('the teacher list holds teachers only', JSON.stringify(v.teacherNames) === JSON.stringify(['Menna Nour']), JSON.stringify(v.teacherNames));
   ok('the student list holds students only', JSON.stringify(v.studentNames) === JSON.stringify(['Haroun Alqirsh']), JSON.stringify(v.studentNames));
+  ok('a teacher receipt carries the settle action', v.settleShown === true, String(v.settleShown));
+  ok('pressing it settles the month and the receipt says paid, with the day',
+     /Paid/.test(v.afterSettle || '') && /12\/23\/2026/.test(v.afterSettle || ''), (v.afterSettle || '').slice(0, 220));
+  ok('switching to Arabic redraws the receipt itself, not only its labels',
+     /إيصال/.test(v.switched || '') && /المبلغ/.test(v.switched || '') && !/The pay/.test(v.switched || ''), (v.switched || '').slice(0, 200));
   ok('the teacher receipt names the person and the month', /Menna Nour/.test(v.teacher || '') && /December 2026/.test(v.teacher || ''), (v.teacher || '').slice(0, 160));
-  ok('it carries the pay', /300 \$/.test(v.teacher || ''), (v.teacher || '').slice(0, 200));
-  ok('the late-report cut is named on its own line', /Late reports \(10% cut\)/.test(v.teacher || '') && /12\.5 \$/.test(v.teacher || ''), (v.teacher || '').slice(0, 300));
+  ok('the teacher pay is in pounds, the number untouched', /300 EGP/.test(v.teacher || ''), (v.teacher || '').slice(0, 200));
+  ok('the late-report cut is named on its own line', /Late reports \(10% cut\)/.test(v.teacher || '') && /12\.5 EGP/.test(v.teacher || ''), (v.teacher || '').slice(0, 300));
   ok('every line of the accounting page is there, in its order',
      ['Attended', 'Absent', 'Apology', 'Teacher absence', 'Teacher apology', 'Not recorded', 'Done without a report']
        .every(function (t) { return (v.teacher || '').indexOf(t) > -1; }), (v.teacher || '').slice(0, 400));
   ok('a zero line is shown, not hidden', /Not recorded 0/.test((v.teacher || '').replace(/\s+/g, ' ')), (v.teacher || '').slice(0, 400));
   ok('the deduction is its own line with its reason',
-     /Deduction/.test(v.teacher || '') && /20 \$/.test(v.teacher || '') && /Deduction reason/.test(v.teacher || ''), (v.teacher || '').slice(0, 400));
+     /Deduction/.test(v.teacher || '') && /20 EGP/.test(v.teacher || '') && /Deduction reason/.test(v.teacher || ''), (v.teacher || '').slice(0, 400));
+  ok('the student amount stays in dollars', /40 \$/.test(v.student || ''), (v.student || '').slice(0, 160));
   ok('the student receipt is the payment only', /40 \$/.test(v.student || '') && /The payment/.test(v.student || ''), (v.student || '').slice(0, 200));
   ok('and carries no attendance counts at all',
      !/Attended/.test(v.student || '') && !/apologies/i.test(v.student || '') && !/Absent/.test(v.student || ''), (v.student || '').slice(0, 200));
@@ -133,7 +159,7 @@ function ok(name, cond, extra) {
 
   v = await view('ar');
   ok('Arabic: the receipt is إيصال', /إيصال/.test(v.teacher || ''), (v.teacher || '').slice(0, 120));
-  ok('Arabic: the pay reads المبلغ', /المبلغ/.test(v.teacher || '') && /300 \$/.test(v.teacher || ''), (v.teacher || '').slice(0, 200));
+  ok('Arabic: the pay reads المبلغ in ج.م', /المبلغ/.test(v.teacher || '') && /300 ج\.م/.test(v.teacher || ''), (v.teacher || '').slice(0, 200));
   ok('Arabic: the cut reads تقارير متأخرة', /تقارير متأخرة/.test(v.teacher || ''), (v.teacher || '').slice(0, 300));
   ok('Arabic: the deduction line reads خصم with its reason', /خصم/.test(v.teacher || '') && /سبب الخصم/.test(v.teacher || ''), (v.teacher || '').slice(0, 400));
   ok('Arabic: the student receipt reads الدفعة with no counts',

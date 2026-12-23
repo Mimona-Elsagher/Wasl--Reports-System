@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 75;
+var VERSION = 76;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -135,6 +135,7 @@ function doPost(e) {
     if (action === 'deductionList') return json(deductionList(body));
     if (action === 'settleSet') return json(settleSet(body));
     if (action === 'settleList') return json(settleList(body));
+    if (action === 'receiptNames') return json(receiptNames(body));
     if (action === 'earnings') return json(earnings(body));
     if (action === 'lessonMark') return json(lessonMark(body));
     if (action === 'lessonEdit') return json(lessonEdit(body));
@@ -2463,6 +2464,21 @@ function settleList(body) {
              settled: readSettled().filter(function (x) { return normText(x.teacher) === normText(me); }) };
   }
   throw new Error('not-admin');
+}
+
+/* the two name lists the receipt page offers: from the names file, where the students are */
+function receiptNames(body) {
+  checkTeacherEdit(body);
+  var places = readPlaces();
+  var out = { teachers: [], students: [] };
+  for (var i = 0; i < places.length; i++) {
+    if (places[i].role === 'student') out.students.push(places[i].name);
+    else out.teachers.push(places[i].name);
+  }
+  function byName(a, b) { return String(a).localeCompare(String(b), 'ar'); }
+  out.teachers.sort(byName);
+  out.students.sort(byName);
+  return { ok: true, version: VERSION, teachers: out.teachers, students: out.students };
 }
 
 /* ---------- the end-of-month receipt: one teacher, or one student, for one month ---------- */

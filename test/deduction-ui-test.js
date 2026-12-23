@@ -130,7 +130,7 @@ function view() {
   ROLE = 'admin'; DED = null; POSTED = null; SETTLED = [];
   let v = await view();
   ok('administration has a deduction pill on the teacher', v.hasPill === true, String(v.hasPill));
-  ok('and a pill to settle the month', v.hasPay === true, String(v.hasPay));
+  ok('and no settle pill here any more: it lives on the receipt page', v.hasPay === false, String(v.hasPay));
   ok('it opens an amount and a reason in place', v.opened === true);
   ok('a reason is required before it saves', /السبب/.test(v.emptyReason || ''), v.emptyReason);
   ok('it saves with the amount and the reason she typed',
@@ -144,7 +144,7 @@ function view() {
   ROLE = 'teacher'; DED = { amount: 20, reason: 'خطأ في الموعد', date: '2026-12-10' }; POSTED = null;
   v = await view();
   ok('the teacher has no deduction pill', v.hasPill === false, String(v.hasPill));
-  ok('and no pill to settle his own month', v.hasPay === false, String(v.hasPay));
+  ok('the teacher has no settle pill either', v.hasPay === false, String(v.hasPay));
   ok('he still sees the amount taken off his pay', /خصم/.test(v.text || '') && /−20\.00/.test((v.text || '').replace(/\s+/g, ' ')), (v.text || '').slice(0, 260));
   ok('but not the reason she wrote', !/خطأ في الموعد/.test(v.text || ''), (v.text || '').slice(0, 260));
 

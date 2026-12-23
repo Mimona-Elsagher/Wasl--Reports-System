@@ -111,12 +111,13 @@
         <div class="print-row">
             <button type="button" class="pdf-btn" id="share" disabled></button>
             <button type="button" class="pdf-btn" id="print"></button>
+            <button type="button" class="pdf-btn" id="settle" hidden></button>
         </div>
     </div>
 
     <script src="wasl-lang.js"></script>
     <script src="wasl-ar-face.js?v=1"></script>
-    <script src="wasl-nav.js?v=7"></script>
+    <script src="wasl-nav.js?v=8"></script>
     <script src="wasl-session.js?v=2"></script>
     <script src="wasl-token.js?v=3"></script>
     <script src="wasl-config.js"></script>
@@ -155,6 +156,13 @@
             if (v === '' || v === null || v === undefined || isNaN(n)) return L('not set', 'غير محدد');
             return (Math.round(n * 100) / 100) + ' $';
         }
+        /* the teacher's pay is in pounds: the number she typed stays exactly as it is, only the
+           unit changes. Nothing is converted. */
+        function pounds(v) {
+            var n = Number(v);
+            if (v === '' || v === null || v === undefined || isNaN(n)) return L('not set', 'غير محدد');
+            return (Math.round(n * 100) / 100) + ' ' + L('EGP', 'ج.م');
+        }
         /* a date she reads: the same order as the rest of the app */
         function dateText(d) {
             var s = String(d || '');
@@ -177,6 +185,7 @@
             document.getElementById('f-show').textContent = L('Show', 'اعرض');
             document.getElementById('print').textContent = L('\uD83D\uDCC4 Print or save as PDF', '\uD83D\uDCC4 اطبع أو احفظ PDF');
             document.getElementById('share').textContent = L('\uD83D\uDCE4 Share', '\uD83D\uDCE4 مشاركة');
+            document.getElementById('settle').textContent = L('\u2705 Mark paid', '\u2705 تم الدفع');
             document.getElementById('back').textContent = L('← Back', '→ رجوع');
             document.getElementById('lang-btn').textContent = L('العربية', 'English');
             var who = document.getElementById('f-who');
@@ -207,10 +216,13 @@
         }
 
         function loadPeople(attempt) {
-            post({ action: 'peopleList', __role: role.role, __staff: role.name || '' })
+            /* the students live in the names file, not in the staff list: asking the staff list
+               for them is what left the student side empty */
+            post({ action: 'receiptNames', __role: role.role, __staff: role.name || '' })
                 .then(function (j) {
                     if (!j || !j.ok) throw new Error('people');
-                    people = (j.people || []).filter(function (p) { return p.role === 'teacher' || p.role === 'student'; });
+                    people = (j.teachers || []).map(function (n) { return { name: n, role: 'teacher' }; })
+                        .concat((j.students || []).map(function (n) { return { name: n, role: 'student' }; }));
                     fillNames();
                 })
                 .catch(function () {
@@ -220,6 +232,7 @@
         }
 
         var current = null;   /* the receipt on the page, so share sends the same one */
+        var currentData = null;   /* the numbers behind it, so a language change can redraw it */
 
         /* the teacher's receipt: the pay, the cut named, and the counts behind it.
            the student's: the payment only, no attendance counts. One list feeds the page and
@@ -237,13 +250,13 @@
                 rows.push({ label: L('Not recorded', 'بلا حالة بعد'), value: String(Number(j.waiting || 0)) });
                 rows.push({ label: L('Done without a report', 'تمت من غير تقرير'), value: String(Number(j.unpaid_done || 0)) });
                 rows.push({ label: L('Late reports (10% cut)', 'تقارير متأخرة (خصم ١٠٪)'),
-                            value: String(Number(j.late_report || 0)) + (Number(j.deductions || 0) ? ' \u00b7 \u2212 ' + money(j.deductions) : ''),
+                            value: String(Number(j.late_report || 0)) + (Number(j.deductions || 0) ? ' \u00b7 \u2212 ' + pounds(j.deductions) : ''),
                             kind: Number(j.deductions || 0) ? 'cut' : '' });
                 rows.push({ label: L('Deduction', 'خصم'),
-                            value: Number(j.deductions_manual || 0) ? '\u2212 ' + money(j.deductions_manual) : money(0),
+                            value: Number(j.deductions_manual || 0) ? '\u2212 ' + pounds(j.deductions_manual) : pounds(0),
                             kind: Number(j.deductions_manual || 0) ? 'cut' : '' });
                 if (j.deductions_reason) rows.push({ label: L('Deduction reason', 'سبب الخصم'), value: String(j.deductions_reason) });
-                rows.push({ label: L('The pay', 'المبلغ'), value: money(j.amount), kind: 'total' });
+                rows.push({ label: L('The pay', 'المبلغ'), value: pounds(j.amount), kind: 'total' });
                 /* once she settles the month, the receipt says so, with the day */
                 if (j.settled) rows.push({ label: L('Paid', 'مدفوع'), value: dateText(String(j.paid_at || '').slice(0, 10)), kind: 'paid' });
             } else {
@@ -260,6 +273,7 @@
         }
 
         function draw(j) {
+            currentData = j;
             current = receiptRows(j);
             var paper = document.getElementById('paper');
             var html = current.rows.map(function (r) {
@@ -275,6 +289,35 @@
             paper.hidden = false;
             var sh = document.getElementById('share');
             if (sh) sh.disabled = false;
+            /* the month is settled from here, with the receipt she is about to send */
+            var st = document.getElementById('settle');
+            if (st) {
+                var canSettle = (j.who === 'teacher' && role.role === 'admin' && !j.settled);
+                st.hidden = !canSettle;
+            }
+        }
+
+        function settleHere() {
+            if (!currentData || currentData.who !== 'teacher') return;
+            var btn = document.getElementById('settle');
+            if (btn) btn.disabled = true;
+            setMsg(L('Saving…', 'جارٍ الحفظ…'));
+            post({ action: 'settleSet', teacher: currentData.name, month: currentData.month,
+                   __role: role.role, __staff: role.name || '' })
+                .then(function (j) {
+                    if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                    setMsg(L('Saved.', 'تم الحفظ.'), true);
+                    return post({ action: 'receipt', who: 'teacher', name: currentData.name,
+                                  month: currentData.month, __role: role.role, __staff: role.name || '' });
+                })
+                .then(function (j) {
+                    if (!j || !j.ok) return;
+                    draw(j);   /* the receipt now says مدفوع, with the day */
+                })
+                .catch(function () {
+                    setMsg(L('Could not settle the month, try again.', 'تعذّر تسوية الشهر، حاول مرة أخرى.'), false);
+                })
+                .then(function () { if (btn) btn.disabled = false; });
         }
 
         /* the same receipt drawn on a canvas: that drawing is what the shared PDF holds */
@@ -383,6 +426,7 @@
             document.getElementById('paper').hidden = true;
             current = null;
             document.getElementById('share').disabled = true;
+            document.getElementById('settle').hidden = true;
         });
         document.getElementById('print').addEventListener('click', function () {
             if (!document.getElementById('paper').hidden) window.print();
@@ -390,6 +434,8 @@
         /* the phone's own share sheet, with the PDF attached. Built inside the tap, so the
            browser still counts it as her gesture; a browser that cannot share files gets the
            print dialog instead of an error. */
+        document.getElementById('settle').addEventListener('click', settleHere);
+
         document.getElementById('share').addEventListener('click', function () {
             if (!current) return;
             var file;
@@ -405,6 +451,8 @@
         document.getElementById('lang-btn').addEventListener('click', function () {
             if (window.WASL_LANG) WASL_LANG.toggle();
             paintStatic();
+            /* the receipt itself is redrawn in the other language, not left as it was */
+            if (currentData) draw(currentData);
         });
 
         paintStatic();

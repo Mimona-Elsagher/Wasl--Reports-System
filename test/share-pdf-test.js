@@ -82,7 +82,7 @@ const server = http.createServer((req, res) => {
     req.on('end', () => {
       let p = {};
       try { p = JSON.parse(b || '{}'); } catch (e) {}
-      if (p.action === 'peopleList') return send(res, { ok: true, version: 73, people: [{ name: 'Menna Nour', role: 'teacher' }] });
+      if (p.action === 'receiptNames') return send(res, { ok: true, version: 76, teachers: ['Menna Nour'], students: ['Haroun Alqirsh'] });
       if (p.action === 'receipt') return send(res, REC);
       return send(res, { ok: true, version: 73 });
     });

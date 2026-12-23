@@ -32,6 +32,11 @@
         document.head.appendChild(st);
     }
 
+    function backLabel() {
+        var ar = !!(window.WASL_LANG && WASL_LANG.get() === 'ar');
+        return ar ? '\u2192 \u0631\u062c\u0648\u0639' : '\u2190 Back';
+    }
+
     /* exactly one history entry back, and never a routed destination */
     function goBack() {
         if (history.length > 1) history.back();
@@ -126,7 +131,11 @@
         pill.type = 'button';
         pill.id = 'wasl-back';
         pill.className = 'wasl-back-pill';
-        pill.textContent = '\u2190 Back';
+        pill.textContent = backLabel();
+        /* the pill follows the language, like every other label on the page */
+        if (window.WASL_LANG && WASL_LANG.onChange) {
+            WASL_LANG.onChange(function () { pill.textContent = backLabel(); });
+        }
         pill.addEventListener('click', goBack);
         if (left) left.insertBefore(pill, left.firstChild);
         else row.insertBefore(pill, row.firstChild);
