@@ -62,6 +62,13 @@
         /* one receipt is one block: the paper, then exactly two small controls at its end */
         .paper-wrap { margin: 0 0 18px; }
         .acts { display: flex; gap: 8px; justify-content: flex-end; margin: 10px 0 0; }
+        /* who paid and who did not, above the students' receipts */
+        .payfilter { display: flex; gap: 8px; margin: 0 0 12px; }
+        .payfilter[hidden] { display: none; }
+        .payfilter .pf { flex: 1 1 0; padding: 9px 6px; border-radius: 999px; border: 1.5px solid var(--gold);
+            background: #fff; color: var(--dark-gold); font-family: inherit; font-size: 12.5px;
+            font-weight: 800; cursor: pointer; }
+        .payfilter .pf.on { background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%); color: #fff; }
         .mini { padding: 8px 13px; border-radius: 999px; border: 1.5px solid var(--gold); background: #fff;
                 color: var(--dark-gold); font-family: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; }
         .mini:active { background: #f4ecdc; }
@@ -115,6 +122,11 @@
 
         <p class="msg" id="msg"></p>
 
+        <div class="payfilter" id="payfilter" hidden>
+            <button type="button" class="pf on" data-pf="all"></button>
+            <button type="button" class="pf" data-pf="paid"></button>
+            <button type="button" class="pf" data-pf="unpaid"></button>
+        </div>
         <div id="paper" hidden></div>
     </div>
 
@@ -189,6 +201,7 @@
 
             document.getElementById('back').textContent = L('← Back', '→ رجوع');
             document.getElementById('lang-btn').textContent = L('العربية', 'English');
+            paintFilter();
             var who = document.getElementById('f-who');
             [].forEach.call(who.options, function (o) {
                 o.textContent = isAr() ? o.getAttribute('data-ar') : o.getAttribute('data-en');
@@ -242,6 +255,8 @@
         }
 
         var lastList = [];   /* the receipts on the page, so a language change can redraw them */
+        var payState = {};   /* student -> paid or not, for the month on the page */
+        var payFilter = 'all';
 
         /* the teacher's receipt: the pay, the cut named, and the counts behind it.
            the student's: the payment only, no attendance counts. One list feeds the page and
@@ -277,6 +292,7 @@
                 rows.push({ label: L('Started on', 'بدأ من'),
                             value: j.since ? dateText(j.since) : L('Not set', 'غير محدد') });
                 rows.push({ label: L('The payment', 'الدفعة'), value: money(j.amount), kind: 'total' });
+                if (j.settled) rows.push({ label: L('Paid', 'مدفوع'), value: dateText(String(j.paid_at || '').slice(0, 10)), kind: 'paid' });
             }
             return { brand: L('Wasl Academy', 'أكاديمية وصل'),
                      what: L('Receipt · ', 'إيصال · ') + monthName(j.month),
@@ -301,18 +317,59 @@
 
         /* every receipt is its own block, with exactly two controls at its end: mark it paid,
            and the one share control that also saves (the phone's own sheet offers both) */
+        function paintFilter() {
+            var box = document.getElementById('payfilter');
+            if (!box) return;
+            var labels = [['all', L('All', 'الكل')], ['paid', L('Paid', 'دفعوا')], ['unpaid', L('Unpaid', 'لم يدفعوا')]];
+            [].slice.call(box.querySelectorAll('.pf')).forEach(function (b, i) {
+                b.textContent = labels[i][1];
+                b.className = 'pf' + (b.getAttribute('data-pf') === payFilter ? ' on' : '');
+            });
+            box.hidden = !(document.getElementById('f-who').value === 'student' && lastList.length);
+        }
+
+        /* the filter reads the month's own list, so an unpaid student is found even when only one
+           name was drawn */
+        function loadPayState(month) {
+            payState = {};
+            return post({ action: 'feePaidList', month: month, __role: role.role, __staff: role.name || '' })
+                .then(function (j) {
+                    ((j && j.students) || []).forEach(function (x) {
+                        payState[String(x.student || '').toLowerCase()] = { paid: !!x.paid, due: x.due_date || '' };
+                    });
+                })['catch'](function () { payState = {}; });
+        }
+
         function renderAll(list) {
             lastList = list || [];
             var box = document.getElementById('paper');
             box.innerHTML = '';
+            paintFilter();
             if (!lastList.length) { box.hidden = true; return; }
-            lastList.forEach(function (j) {
+            var shown = lastList.filter(function (j) {
+                if (payFilter === 'all' || j.who !== 'student') return true;
+                return payFilter === 'paid' ? !!j.settled : !j.settled;
+            });
+            if (!shown.length) {
+                box.innerHTML = '<div class="empty">' + esc(L('Nobody in that list.', 'لا أحد في هذه القائمة.')) + '</div>';
+                box.hidden = false;
+                return;
+            }
+            shown.forEach(function (j) {
                 var r = receiptRows(j);
                 var wrap = document.createElement('div');
                 wrap.className = 'paper-wrap';
                 wrap.innerHTML = paperHtml(r);
                 var acts = document.createElement('div');
                 acts.className = 'acts';
+                if (j.who === 'student' && role.role === 'admin' && !j.settled) {
+                    var sp = document.createElement('button');
+                    sp.type = 'button';
+                    sp.className = 'mini pay';
+                    sp.textContent = L('\u2705 Mark paid', '\u2705 تم الدفع');
+                    sp.addEventListener('click', function () { payOne(j, sp); });
+                    acts.appendChild(sp);
+                }
                 if (j.who === 'teacher' && role.role === 'admin' && !j.settled) {
                     var pay = document.createElement('button');
                     pay.type = 'button';
@@ -331,6 +388,22 @@
                 box.appendChild(wrap);
             });
             box.hidden = false;
+        }
+
+        function payOne(j, btn) {
+            if (btn) btn.disabled = true;
+            setMsg(L('Saving…', 'جارٍ الحفظ…'));
+            post({ action: 'feePay', student: j.name, month: j.month,
+                   __role: role.role, __staff: role.name || '' })
+                .then(function (r) {
+                    if (!r || !r.ok) throw new Error((r && r.error) || 'failed');
+                    setMsg(L('Saved.', 'تم الحفظ.'), true);
+                    return show(1);
+                })
+                .catch(function () {
+                    setMsg(L('Could not mark it paid, try again.', 'تعذّر تسجيل الدفع، حاول مرة أخرى.'), false);
+                    if (btn) btn.disabled = false;
+                });
         }
 
         function settleOne(j, btn) {
@@ -459,6 +532,9 @@
                 });
             });
             chain.then(function () {
+                if (who !== 'student') return null;
+                return loadPayState(month);
+            }).then(function () {
                 if (got.length) {
                     renderAll(got);
                     setMsg('', true);
@@ -488,6 +564,14 @@
                 if (err && err.name === 'NotAllowedError') window.print();
             });
         }
+
+        document.getElementById('payfilter').addEventListener('click', function (ev) {
+            var b = ev.target.closest ? ev.target.closest('[data-pf]') : null;
+            if (!b) return;
+            payFilter = b.getAttribute('data-pf');
+            paintFilter();
+            renderAll(lastList);
+        });
 
         document.getElementById('f-show').addEventListener('click', function () { show(0); });
         document.getElementById('f-who').addEventListener('change', function () {

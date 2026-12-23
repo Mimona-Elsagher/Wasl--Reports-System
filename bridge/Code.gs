@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 78;
+var VERSION = 79;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -134,6 +134,8 @@ function doPost(e) {
     if (action === 'deductionSet') return json(deductionSet(body));
     if (action === 'deductionUpdate') return json(deductionUpdate(body));
     if (action === 'deductionDelete') return json(deductionDelete(body));
+    if (action === 'feePaidList') return json(feePaidList(body));
+    if (action === 'feePay') return json(feePay(body));
     if (action === 'deductionList') return json(deductionList(body));
     if (action === 'settleSet') return json(settleSet(body));
     if (action === 'settleList') return json(settleList(body));
@@ -2371,6 +2373,113 @@ function deductionSet(body) {
   }
 }
 
+/* ---------- a student's payment for a month: she marks it paid from his own receipt ---------- */
+/* One row per student per month. Pressing «تم الدفع» again on a month already paid keeps the first
+   stamp: the day the money came in is not rewritten by a second tap. */
+var PAID_TAB = 'StudentPaid';
+var PAID_HEADERS = ['student', 'month', 'amount', 'paid_at', 'paid_by'];
+
+function paidTab() {
+  var ss = openSettings();
+  var sh = ss.getSheetByName(PAID_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(PAID_TAB);
+    sh.getRange(1, 1, 1, PAID_HEADERS.length).setValues([PAID_HEADERS]);
+    sh.getRange(1, 1, 1, PAID_HEADERS.length).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setFrozenRows(1);
+    sh.getRange('C:C').setNumberFormat('@');
+  }
+  return sh;
+}
+
+function readPaid() {
+  var sh = paidTab();
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var v = sh.getRange(2, 1, last - 1, PAID_HEADERS.length).getDisplayValues();
+  var out = [];
+  for (var i = 0; i < v.length; i++) {
+    var student = cleanName(v[i][0]);
+    var month = String(v[i][1] || '').trim();
+    if (!student || !/^\d{4}-\d{2}$/.test(month)) continue;
+    out.push({ row: i + 2, student: student, month: month,
+               amount: String(v[i][2] || '').trim(),
+               paid_at: String(v[i][3] || '').trim(), paid_by: cleanName(v[i][4]) });
+  }
+  return out;
+}
+
+function paidFor(list, name, month) {
+  var found = null;
+  (list || []).forEach(function (x) {
+    if (normText(x.student) === normText(name) && x.month === month) found = x;
+  });
+  return found;
+}
+
+/* every student of the month with his state: paid or not, and the day he is due */
+function feePaidList(body) {
+  checkTeacherEdit(body);
+  var month = String((body && body.month) || '').trim();
+  if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('missing month');
+  var y = Number(month.slice(0, 4)), m = Number(month.slice(5, 7));
+  var to = month + '-' + pad2(daysInMonth(y, m));
+  var places = readPlaces(), fees = readFees(), paid = readPaid();
+  var out = [];
+  for (var i = 0; i < places.length; i++) {
+    if (places[i].role !== 'student') continue;
+    var p = places[i];
+    var f = feeOn(fees, p.name, to) || feeOn(fees, p.name, '');
+    var rec = paidFor(paid, p.name, month);
+    out.push({ student: p.name, month: month,
+               amount: (f && f.monthly_usd !== '') ? f.monthly_usd : '',
+               due_date: p.since ? payDayIn(p.since, y, m) : '',
+               paid: !!rec, paid_at: rec ? rec.paid_at : '' });
+  }
+  out.sort(function (a, b) { return String(a.student).localeCompare(String(b.student), 'ar'); });
+  return { ok: true, version: VERSION, month: month, students: out };
+}
+
+/* she presses it on the student's own receipt */
+function feePay(body) {
+  checkTeacherEdit(body);
+  var student = cleanName(body && body.student);
+  var month = String((body && body.month) || '').trim();
+  if (!student) throw new Error('missing student');
+  if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('missing month');
+  var places = readPlaces(), mine = null;
+  for (var i = 0; i < places.length; i++) {
+    if (places[i].role === 'student' && normText(places[i].name) === normText(student)) mine = places[i];
+  }
+  if (!mine) throw new Error('no such student');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = paidTab();
+    var already = paidFor(readPaid(), mine.name, month);
+    if (!already) {
+      var y = Number(month.slice(0, 4)), m = Number(month.slice(5, 7));
+      var f = feeOn(readFees(), mine.name, month + '-' + pad2(daysInMonth(y, m))) || feeOn(readFees(), mine.name, '');
+      var last = sh.getLastRow();
+      var row = [mine.name, month, (f && f.monthly_usd !== '') ? String(f.monthly_usd) : '',
+                 nowStamp(), cleanName(body.__staff) || cleanName(body.actor)];
+      if (last < 2) sh.getRange(2, 1, 1, PAID_HEADERS.length).setValues([row]);
+      else sh.getRange(last + 1, 1, 1, PAID_HEADERS.length).setValues([row]);
+      /* the same channel as every other notice: the student's own bell, in his own language */
+      var ns = noticeTab();
+      var nl = ns.getLastRow();
+      var nrow = [mine.name, 'paid', mine.lang || 'ar', month, nowStamp(),
+                  cleanName(body.__staff) || cleanName(body.actor)];
+      if (nl < 2) ns.getRange(2, 1, 1, NOTICE_HEADERS.length).setValues([nrow]);
+      else ns.getRange(nl + 1, 1, 1, NOTICE_HEADERS.length).setValues([nrow]);
+    }
+    var rec = paidFor(readPaid(), mine.name, month);
+    return { ok: true, version: VERSION, paid: true, paid_at: rec ? rec.paid_at : '' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function deductionList(body) {
   checkTeacherEdit(body);
   return { ok: true, version: VERSION, deductions: readDeductions() };
@@ -2631,11 +2740,13 @@ function receipt(body) {
       if (places[i].role === 'student' && normText(places[i].name) === normText(name)) mine = places[i];
     }
     if (!mine) throw new Error('no such student');
+    var paidRec = paidFor(readPaid(), mine.name, month);
     return { ok: true, version: VERSION, who: 'student', name: mine.name, month: month,
              from: from, to: to,
              amount: (f && f.monthly_usd !== '') ? f.monthly_usd : '',
              since: mine.since || '',
-             due_date: mine.since ? payDayIn(mine.since, y, m) : '' };
+             due_date: mine.since ? payDayIn(mine.since, y, m) : '',
+             settled: !!paidRec, paid_at: paidRec ? paidRec.paid_at : '' };
   }
   var rates = readRates();
   var lessons = readLessons().filter(function (x) {
