@@ -469,9 +469,9 @@
         box.appendChild(h);
         notes.forEach(function (n) {
             var note = document.createElement('div');
-            note.className = 'notif-read';
-            /* the student's own language, written down when it was sent; her reminder keeps
-               its own lines, so it reads as a letter and not one long run */
+            /* the renewal reminder is a letter from the academy, not a warning: its own block,
+               its own colour, and it goes the moment the month is marked paid */
+            note.className = (n.kind === 'renewal') ? 'renew-note' : 'notif-read';
             note.textContent = noticeText(n);
             if (n.kind === 'renewal') note.style.whiteSpace = 'pre-line';
             box.appendChild(note);

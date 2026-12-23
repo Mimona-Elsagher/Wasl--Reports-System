@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 79;
+var VERSION = 80;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -2465,13 +2465,6 @@ function feePay(body) {
                  nowStamp(), cleanName(body.__staff) || cleanName(body.actor)];
       if (last < 2) sh.getRange(2, 1, 1, PAID_HEADERS.length).setValues([row]);
       else sh.getRange(last + 1, 1, 1, PAID_HEADERS.length).setValues([row]);
-      /* the same channel as every other notice: the student's own bell, in his own language */
-      var ns = noticeTab();
-      var nl = ns.getLastRow();
-      var nrow = [mine.name, 'paid', mine.lang || 'ar', month, nowStamp(),
-                  cleanName(body.__staff) || cleanName(body.actor)];
-      if (nl < 2) ns.getRange(2, 1, 1, NOTICE_HEADERS.length).setValues([nrow]);
-      else ns.getRange(nl + 1, 1, 1, NOTICE_HEADERS.length).setValues([nrow]);
     }
     var rec = paidFor(readPaid(), mine.name, month);
     return { ok: true, version: VERSION, paid: true, paid_at: rec ? rec.paid_at : '' };
@@ -2694,8 +2687,15 @@ function noticeList(body) {
   var all = readNotices().reverse();
   if (role === 'admin' || role === 'support') return { ok: true, version: VERSION, notices: all };
   if (role === 'student') {
+    /* a reminder to renew stops being true the moment the month is paid: it is gone from his bell
+       then, and stays there until the office marks that month paid */
+    var paid = readPaid();
     return { ok: true, version: VERSION,
-             notices: all.filter(function (x) { return normText(x.student) === normText(me); }).slice(0, 5) };
+             notices: all.filter(function (x) {
+               if (normText(x.student) !== normText(me)) return false;
+               if (x.kind === 'renewal' && x.month && paidFor(paid, me, x.month)) return false;
+               return true;
+             }).slice(0, 5) };
   }
   throw new Error('not-admin');
 }
