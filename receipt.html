@@ -264,8 +264,12 @@
                 rows.push({ label: L('The pay', 'المبلغ'), value: pounds(j.amount), kind: 'total' });
                 if (j.settled) rows.push({ label: L('Paid', 'مدفوع'), value: dateText(String(j.paid_at || '').slice(0, 10)), kind: 'paid' });
             } else {
-                rows.push({ label: L('Payment day', 'يوم الدفع'), value: dateText(j.due_date) });
-                if (j.since) rows.push({ label: L('Started on', 'بدأ من'), value: dateText(j.since) });
+                /* a receipt she sends to a student never shows an empty value: a day nobody set
+                   says so in words, in the page's language */
+                rows.push({ label: L('Payment day', 'يوم الدفع'),
+                            value: j.due_date ? dateText(j.due_date) : L('Not set', 'غير محدد') });
+                rows.push({ label: L('Started on', 'بدأ من'),
+                            value: j.since ? dateText(j.since) : L('Not set', 'غير محدد') });
                 rows.push({ label: L('The payment', 'الدفعة'), value: money(j.amount), kind: 'total' });
             }
             return { brand: L('Wasl Academy', 'أكاديمية وصل'),
@@ -345,6 +349,7 @@
 
         function receiptCanvas(r) {
             var pad = 26, lineH = 32, headH = 168, footH = 62;
+            var rtl = isAr();
             var H = headH + r.rows.length * lineH + footH;
             var cv = document.createElement('canvas');
             cv.width = Math.round(PAGE_W * SCALE);
@@ -383,15 +388,18 @@
                     g.strokeStyle = '#e6d9be';
                     g.beginPath(); g.moveTo(pad, y - 24); g.lineTo(PAGE_W - pad, y - 24); g.stroke();
                 }
-                g.textAlign = 'right';
+                /* the page's own direction: Arabic puts the label on the right and the value on
+                   the left, English the other way round */
+                g.textAlign = rtl ? 'right' : 'left';
                 g.fillStyle = isTotal ? '#3d2c1d' : '#7a6a4d';
                 g.font = (isTotal ? '700 17px ' : '600 15px ') + FONT;
-                g.fillText(row.label, PAGE_W - pad, y);
-                g.textAlign = 'left';
+                g.fillText(row.label, rtl ? PAGE_W - pad : pad, y);
                 g.fillStyle = isTotal ? '#2f7a4d' : (isCut ? '#b07a12' : (row.kind === 'paid' ? '#2f7a4d' : '#3d2c1d'));
                 var vFont = (isTotal ? '800 22px ' : '700 15px ') + FONT;
                 g.font = vFont;
-                g.fillText(fit(row.value, PAGE_W - pad * 2 - 150, vFont), pad, y);
+                var shown = fit(row.value, PAGE_W - pad * 2 - 150, vFont);
+                g.textAlign = rtl ? 'left' : 'right';
+                g.fillText(shown, rtl ? pad : PAGE_W - pad, y);
                 y += lineH;
             });
             g.textAlign = 'center';
