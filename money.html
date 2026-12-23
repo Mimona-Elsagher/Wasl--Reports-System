@@ -16,13 +16,13 @@
         .sub { font-size: 13px; color: var(--dark-gold); margin: 0 0 16px; }
         .card { background: #fff; border: 1px solid #efe4cf; border-radius: 18px; padding: 14px; margin-bottom: 14px; }
         .card h3 { margin: 0 0 10px; font-size: 15px; }
-        .row { display: flex; gap: 10px; margin-bottom: 10px; }
-        /* a phone: every field on its own full-width row, so two controls can never sit on
-           top of one another and nothing leaves its card */
-        @media (max-width: 430px) {
-            .row { display: grid; grid-template-columns: 1fr; }
-            .row > div { min-width: 0; }
-            input[type="date"], input[type="time"], input[type="month"] { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+        .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+            gap: 10px; margin-bottom: 10px; align-items: start; }
+        /* the phone's own date and time controls carry a minimum width that ignores the
+           space they are given: a real width and a smaller inner size make them fit */
+        input[type="date"], input[type="time"], input[type="month"], input[type="datetime-local"] {
+            width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box;
+            font-size: 14px; padding: 8px 6px;
         }
         /* two controls and the gap must fit the card: each one shrinks, none spills past the edge */
         .row > div, .row > * { min-width: 0; max-width: 100%; }

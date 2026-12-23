@@ -60,7 +60,16 @@
         }
         .card h3 { margin: 0 0 8px; font-size: 13.5px; font-weight: 800; color: var(--dark-gold); }
         .note { font-size: 11.5px; color: #8a7a5c; margin: 0 0 8px; font-weight: 600; line-height: 1.5; }
-        .row { display: flex; gap: 8px; margin-bottom: 8px; }
+        .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+            gap: 8px; margin-bottom: 8px; align-items: start; }
+        /* the phone's own date and time controls carry a minimum width that ignores the
+           space they are given: a real width and a smaller inner size make them fit */
+        input[type="date"], input[type="time"], input[type="month"], input[type="datetime-local"] {
+            width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box;
+            font-size: 14px; padding: 8px 6px;
+        }
+        .row > * { min-width: 0; }
+        input[type="date"], input[type="time"], input[type="month"] { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
         /* two controls and the gap must fit the card: each one shrinks, none spills past the edge */
         .row > div, .row > * { min-width: 0; max-width: 100%; }
         input, select, textarea { min-width: 0; max-width: 100%; box-sizing: border-box; }

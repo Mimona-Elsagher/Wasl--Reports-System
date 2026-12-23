@@ -54,7 +54,14 @@
         .card { border: 1px solid #efe4cf; border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; background: #fff; }
         .card h3 { margin: 0 0 8px; font-size: 13.5px; font-weight: 800; color: var(--dark-gold); }
         /* two controls and the gap must fit the card: each one shrinks, none spills past the edge */
-        .row { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; align-items: flex-start; }
+        .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+            gap: 8px; margin-bottom: 8px; align-items: start; }
+        /* the phone's own date and time controls carry a minimum width that ignores the
+           space they are given: a real width and a smaller inner size make them fit */
+        input[type="date"], input[type="time"], input[type="month"], input[type="datetime-local"] {
+            width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box;
+            font-size: 14px; padding: 8px 6px;
+        }
         .row > * { flex: 1 1 0; min-width: 0; max-width: 100%; }
         .row > * > input, .row > * > select { min-width: 0; max-width: 100%; }
         label.fld { display: block; font-size: 11.5px; font-weight: 800; color: #8a7a5c; margin: 0 0 4px; }
@@ -67,7 +74,6 @@
         input[type="date"], input[type="time"], input[type="month"], input[type="datetime-local"] {
             min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box;
         }
-        @media (max-width: 344px) { .row > * { flex-basis: 100%; } }
         /* the two dates of a delete get a row each, full width, so the date reads on a phone */
         .del-dates { display: grid; grid-template-columns: 1fr; gap: 10px; margin-bottom: 10px; }
         .del-dates > div { min-width: 0; }
@@ -78,36 +84,17 @@
         .when-mode .mode { flex: 1 1 0; font-family: inherit; font-size: 12.5px; font-weight: 800; padding: 9px 6px;
             color: var(--dark-gold); background: #fff; border: 1.5px solid #e6d8b6; border-radius: 10px; }
         .when-mode .mode.on { background: #f1e2c2; border-color: #cbb072; color: #6b5220; }
-        .day-times { display: grid; grid-template-columns: minmax(46px, 1fr) minmax(104px, 1fr) minmax(156px, 1fr);
+        .day-times { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
             gap: 6px 6px; align-items: center; margin: 0 0 10px; }
-        /* on a phone the three boxes of a day do not fit side by side: the day takes a line
-           of its own and the time and the minutes share the line under it, each wide enough
-           to read "An hour and a quarter" and the phone's own 05:00 PM in full */
-        @media (max-width: 460px) {
-            .day-times { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
-            .day-times .dhead { grid-column: 1 / -1; display: grid;
-                grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
-            .day-times .dhead > span:first-child { display: none; }
-            .day-times .dname { grid-column: 1 / -1; margin-top: 2px; }
-            .day-times .lensel { -webkit-appearance: none; appearance: none;
-                padding: 4px 22px 4px 6px;
-                background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%238e733f' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
-                background-repeat: no-repeat; background-position: right 6px center; background-size: 12px 8px; }
-            html[dir="rtl"] .day-times .lensel { padding: 4px 6px 4px 22px;
-                background-position: left 6px center; }
-        }
-        /* the narrowest phones: the same two boxes, a little tighter, so the longest of her
-           eight still shows whole */
-        @media (max-width: 400px) {
-            .day-times { gap: 4px; }
-            .day-times .lensel { font-size: 10.5px; padding: 4px 14px 4px 4px;
-                background-position: right 2px center; }
-            html[dir="rtl"] .day-times .lensel { padding: 4px 4px 4px 14px;
-                background-position: left 2px center; }
-        }
         .day-times:empty { display: none; }
         .day-times .dhead, .dtime { display: contents; }
-        .day-times .lensel { width: 100%; height: 40px; font-size: 11px; }
+        .day-times .lensel { width: 100%; height: 40px; font-size: 11px; -webkit-appearance: none; appearance: none;
+            padding: 6px 22px 6px 8px;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%238e733f' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+            background-repeat: no-repeat; background-position: right 8px center; background-size: 12px 8px; }
+        html[dir="rtl"] .day-times .lensel { padding: 6px 8px 6px 22px; background-position: left 8px center; }
+        .day-times .dhead { display: none; }
+        .day-times .dname { grid-column: 1 / -1; }
         /* the phone's own time field keeps its place whether or not it holds a time */
         input[type="time"].timesel {
             display: block; width: 100%; min-width: 104px; height: 40px; min-height: 40px;
@@ -124,19 +111,6 @@
             width: 100%; min-width: 0; height: 40px; -webkit-appearance: none; appearance: none; }
 
         input[type="date"] { height: 40px; min-height: 40px; }
-        /* on a phone a row of fields becomes one field per row: two date boxes in one flex row
-           each get half the screen and the phone's own date control runs into its neighbour */
-        @media (max-width: 430px) {
-            .row { display: grid; grid-template-columns: 1fr; }
-            .row > div { min-width: 0; }
-            input[type="date"], input[type="time"] { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
-            /* a different time for each day: the day's own time and minutes each take a full row,
-               so the phone's time control can never run into the minutes box beside it */
-            .day-times { grid-template-columns: 1fr; }
-            .day-times .dhead { display: none; }
-            .day-times .dtime { grid-column: 1 / -1; }
-            .day-times .timesel, .day-times .lensel { width: 100%; max-width: 100%; }
-        }
         .day-times .same-btn { grid-column: 1 / -1; justify-self: start; font-family: inherit; font-size: 12px; font-weight: 800;
             color: var(--dark-gold); background: #f7efdc; border: 1.5px solid #e6d8b6; border-radius: 10px; padding: 7px 12px; }
         .day {
