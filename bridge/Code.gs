@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 83;
+var VERSION = 84;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -96,9 +96,9 @@ function doPost(e) {
     var action = body.action || 'add';
     if (action === 'login') return json(staffLogin(body));
     if (action === 'checkRole') return json(checkRole(body));
-    if (action === 'accountUnlock') return json(accountUnlock(body));
     requireToken(body, null);
     ensureSplit();
+    if (action === 'accountUnlock') return json(accountUnlock(body));
     if (action === 'save') {
       try {
         return json(saveReport(body));

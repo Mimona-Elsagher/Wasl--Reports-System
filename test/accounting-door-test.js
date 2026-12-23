@@ -5,11 +5,13 @@ const code = fs.readFileSync(__dirname + '/../bridge/Code.gs', 'utf8');
 const cache = {}, props = {};
 
 const ctx = {
-  Utilities: { getUuid: () => 'abcd1234-efgh-5678-ijkl-9012-mnop-3456qrst' },
+  Utilities: { getUuid: (() => { let n = 0; return () => 'abcd1234-efgh-5678-ijkl-' + String(++n).padStart(12, '0'); })() },
   CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },
   PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; }, deleteProperty: k => { delete props[k]; } }) },
   ContentService: { MimeType: { JSON: 'application/json' }, createTextOutput: t => ({ _t: t, setMimeType() { return this; }, getContent() { return this._t; } }) },
   Logger: { log() {} },
+  LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+  SpreadsheetApp: { openById: () => ({ getSheetByName: () => null, insertSheet: () => ({}) }) },
   console
 };
 vm.createContext(ctx);
@@ -57,6 +59,14 @@ ok('supervision never reaches the money', out === 'not-admin', out);
 /* 3. a teacher keeps his own pay page without the door */
 ok('a teacher never reaches the money screens through this door',
    codeOf(() => ctx.requireMoney({ __role: 'teacher' })) === 'not-admin');
+
+/* 4. the same door through the real dispatcher, with a support session token */
+const stok = ctx.saveToken('Aziza', 'support').token;
+const viaPost = o => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(o) } }).getContent());
+out = viaPost({ action: 'accountUnlock', token: stok, pass: 'acc-secret' });
+ok('the dispatcher hands the door to a signed-in support phone', !!(out.ok && out.token), JSON.stringify({ ok: out.ok, error: out.error }));
+out = viaPost({ action: 'accountUnlock', token: stok, pass: 'nope' });
+ok('and refuses a wrong password through the dispatcher', out.error === 'wrong-password', out.error);
 
 console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');
 process.exit(fails ? 1 : 0);
