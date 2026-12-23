@@ -219,6 +219,12 @@
                     <input type="date" id="new-since">
                 </div>
             </div>
+            <div class="fld-row" id="fee-row">
+                <div class="fld-grow">
+                    <label class="fld" id="lbl-new-fee"></label>
+                    <input type="text" id="new-fee" inputmode="decimal" autocomplete="off">
+                </div>
+            </div>
             <div class="fld-row" id="lang-row">
                 <div class="fld-grow">
                     <label class="fld" id="lbl-new-lang"></label>
@@ -305,6 +311,10 @@
             var sinceRow = document.getElementById('since-row');
             if (sinceRow) sinceRow.style.display = isTeachers ? 'none' : '';
             document.getElementById('lbl-new-since').textContent = L('Started on', 'بدأ من');
+            var feeRow = document.getElementById('fee-row');
+            if (feeRow) feeRow.style.display = isTeachers ? 'none' : '';
+            var feeLbl = document.getElementById('lbl-new-fee');
+            if (feeLbl) feeLbl.textContent = L('Monthly amount', 'المبلغ الشهري');
             var rateBox = document.getElementById('new-rates');
             if (rateBox) rateBox.style.display = (isTeachers && canEdit) ? '' : 'none';
             if (isTeachers && canEdit) {
@@ -963,6 +973,32 @@
             });
         }
 
+        /* a student's monthly amount, saved the moment the name is added: the amount is
+           what the payment cycle and the receipt read, so it belongs with the name */
+        function saveNewFee(name) {
+            if (isTeachers || !canEdit) return;
+            var box = document.getElementById('new-fee');
+            var raw = String((box || {}).value || '').replace(',', '.').trim();
+            if (!raw) return;
+            postName('feeSet', { student: name, monthly_usd: raw, from_date: todayKey(),
+                                 pass: String(role.pass || '') })
+                .then(function (j) {
+                    if (j && j.ok) { if (box) box.value = ''; return; }
+                    setMsg(L('The name was added, but the amount did not save.',
+                             'أُضيف الاسم لكن لم يُحفظ المبلغ.'), false);
+                })
+                .catch(function () {
+                    setMsg(L('The name was added, but the amount did not save.',
+                             'أُضيف الاسم لكن لم يُحفظ المبلغ.'), false);
+                });
+        }
+
+        function todayKey() {
+            var d = new Date();
+            var two = function (n) { return (n < 10 ? '0' : '') + n; };
+            return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate());
+        }
+
         function loadRates() {
             if (!isTeachers || !canEdit) return Promise.resolve();
             return postName('rateList', {}).then(function (j) {
@@ -1086,6 +1122,7 @@
                         sinces[norm(name)] = j.since || '';
                         render();
                         saveNewRates(name);
+                        saveNewFee(name);
                         input.value = '';
                         var sinceBox = document.getElementById('new-since');
                         if (sinceBox) sinceBox.value = '';

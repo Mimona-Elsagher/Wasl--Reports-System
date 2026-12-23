@@ -13,6 +13,11 @@ const LESSONS = [
   { lesson_id: '4', student: 'Salem KSA', teacher: 'Hagar AbdulMoneam', status: 'done', date: '2026-12-22', start_utc: '2026-12-22T14:00:00Z' }
 ];
 
+const BASE_FEES = [
+  { student: 'Haroun Alqirsh', monthly_usd: 40, from_date: '2026-12-01' }
+];
+let FEES = BASE_FEES.slice();
+
 const PROBE = `<script>setTimeout(function(){
   var out = {};
   var sel = document.getElementById('f-student');
@@ -24,6 +29,9 @@ const PROBE = `<script>setTimeout(function(){
   out.sub = (document.getElementById('sub') || {}).textContent;
   out.hasDates = !!(document.getElementById('f-from') && document.getElementById('f-to'));
   out.text = document.body.innerText.replace(/\\s+/g, ' ').trim();
+  out.feeRows = [].slice.call(document.querySelectorAll('#lines .mrow')).map(function (b) {
+    return b.innerText.replace(/\\s+/g, ' ').trim();
+  });
   /* choosing one student narrows the list and the total with it */
   if (sel) {
     sel.value = 'Salem KSA';
@@ -33,7 +41,23 @@ const PROBE = `<script>setTimeout(function(){
     sel.value = '';
     sel.dispatchEvent(new Event('change', { bubbles: true }));
   }
-  document.body.setAttribute('data-view', JSON.stringify(out));
+  /* she changes one amount in place and it saves */
+  var btn = [].slice.call(document.querySelectorAll('#lines [data-fee]')).filter(function (b) {
+    return /Salem/.test(b.getAttribute('data-fee'));
+  })[0];
+  if (btn) {
+    btn.click();
+    var box = document.getElementById('fee-box');
+    out.editOpened = !!box;
+    if (box) { box.value = '25'; document.getElementById('fee-save').click(); }
+  }
+  setTimeout(function () {
+    out.afterRows = [].slice.call(document.querySelectorAll('#lines .mrow')).map(function (b) {
+      return b.innerText.replace(/\\s+/g, ' ').trim();
+    });
+    out.msg = (document.getElementById('msg') || {}).textContent;
+    document.body.setAttribute('data-view', JSON.stringify(out));
+  }, 1200);
 }, 2600);</script></body>`;
 
 function send(res, o) { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); }
@@ -47,6 +71,14 @@ const server = http.createServer((req, res) => {
       let p = {};
       try { p = JSON.parse(b || '{}'); } catch (e) {}
       if (p.action === 'lessonList') return send(res, { ok: true, version: 69, lessons: LESSONS });
+      if (p.action === 'feeList') return send(res, { ok: true, version: 70, fees: FEES });
+      if (p.action === 'feeSet') {
+        /* only a real amount, with the role the page holds, is accepted */
+        const good = p.student && String(p.monthly_usd).trim() !== '' && p.__role === 'admin';
+        if (!good) return send(res, { ok: false, error: 'not-admin' });
+        FEES.push({ student: p.student, monthly_usd: Number(p.monthly_usd), from_date: p.from_date });
+        return send(res, { ok: true, version: 70, fees: FEES });
+      }
       return send(res, { ok: true, version: 69 });
     });
     return;
@@ -77,6 +109,7 @@ const server = http.createServer((req, res) => {
 
 function view(lang) {
   LANG = lang;
+  FEES = BASE_FEES.slice();   /* each run starts from the same sheet */
   return new Promise(resolve => {
     execFile('/usr/bin/google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars',
       '--window-size=390,1200', '--virtual-time-budget=14000', '--dump-dom',
@@ -107,14 +140,18 @@ function ok(name, cond, extra) {
      /Haroun Alqirsh 3/.test((v.blocks || [])[0] || '') && /Salem KSA 1/.test((v.blocks || [])[1] || ''), JSON.stringify(v.blocks));
   ok('the block also says how many were done', /Done 2/.test((v.blocks || [])[0] || '') && !/Other/.test((v.blocks || [])[0] || ''), (v.blocks || [])[0]);
   ok('the total across all students is right', v.total === '4', String(v.total));
-  ok('no money anywhere on the page', !/[£$€]|\bEGP\b|\bUSD\b/.test(v.text || ''), (v.text || '').slice(0, 120));
+  ok('the amount she set sits beside the name', /Monthly: 40 \$/.test((v.feeRows || [])[0] || ''), JSON.stringify(v.feeRows));
+  ok('a student with no amount says so plainly', /Monthly: not set/.test((v.feeRows || [])[1] || ''), JSON.stringify(v.feeRows));
+  ok('the amount opens a field in place', v.editOpened === true);
+  ok('the new amount saves and shows at once', /Monthly: 25 \$/.test((v.afterRows || [])[1] || ''), JSON.stringify(v.afterRows));
   ok('choosing one student narrows the list', (v.one || []).length === 1 && /Salem KSA/.test((v.one || [])[0] || ''), JSON.stringify(v.one));
   ok('and the total follows what is shown', v.oneTotal === '1', String(v.oneTotal));
 
   v = await view('ar');
   ok('Arabic: the list reads كل الطلاب first', /كل الطلاب/.test((v.options || [])[0] || ''), JSON.stringify(v.options));
   ok('Arabic: the total is حصة', /حصة/.test(v.sub || ''), v.sub);
-  ok('Arabic: no money either', !/[£$€]|\bج\.م\b/.test(v.text || ''), (v.text || '').slice(0, 120));
+  ok('Arabic: the amount reads الشهري', /الشهري: 40 \$/.test((v.feeRows || [])[0] || ''), JSON.stringify(v.feeRows));
+  ok('Arabic: no amount set reads غير محدد', /غير محدد/.test((v.feeRows || [])[1] || ''), JSON.stringify(v.feeRows));
 
   server.close();
   console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');

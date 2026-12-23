@@ -25,12 +25,19 @@ const PROBE = `<script>setTimeout(function(){
   fill({ name: 'Test One', place: 'مصر', zoom: 'https://zoom.us/j/1' });
   document.getElementById('add-name').click();
   out.noAge = msg();
-  /* with everything but the start date, it saves */
+  out.feeFieldShown = (function () {
+    var row = document.getElementById('fee-row');
+    return !!row && row.style.display !== 'none';
+  })();
+  out.feeLabel = (document.getElementById('lbl-new-fee') || {}).textContent || '';
+  /* with everything but the start date, it saves, and the amount she typed goes with it */
   fill({ name: 'Test One', place: 'مصر', zoom: 'https://zoom.us/j/1', age: '9' });
+  document.getElementById('new-fee').value = '45';
   document.getElementById('add-name').click();
   setTimeout(function () {
     out.saved = msg();
     out.sinceEmpty = document.getElementById('new-since').value === '';
+    out.feeCleared = document.getElementById('new-fee').value === '';
     document.body.setAttribute('data-view', JSON.stringify(out));
   }, 1200);
 }, 2400);</script></body>`;
@@ -46,6 +53,7 @@ const server = http.createServer((req, res) => {
       let p = {};
       try { p = JSON.parse(b || '{}'); } catch (e) {}
       if (p.action === 'add') return send(res, { ok: true, names: ['Test One'], zone: 'Africa/Cairo', since: '' });
+      if (p.action === 'feeSet') { posted.push(p); return send(res, { ok: true, version: 70, fees: [] }); }
       if (p.action === 'zoneList') return send(res, { ok: true, zones: [] });
       return send(res, { ok: true, names: ['Test One'], people: [] });
     });
@@ -103,6 +111,9 @@ function ok(name, cond, extra) {
   ok('a person with no age is not saved', /اكتب العمر/.test(v.noAge || ''), v.noAge);
   ok('with everything but the start date it saves', /تمت الإضافة/.test(v.saved || ''), v.saved);
   ok('the start date was never required', v.sinceEmpty === true, String(v.sinceEmpty));
+  ok('a student is asked for a monthly amount', v.feeFieldShown === true && /المبلغ الشهري/.test(v.feeLabel || ''), v.feeLabel);
+  ok('the amount she typed was saved with the name', (posted || []).length === 1 && String((posted[0] || {}).monthly_usd) === '45', JSON.stringify(posted));
+  ok('the amount field is cleared afterwards', v.feeCleared === true, String(v.feeCleared));
   server.close();
   console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');
   process.exit(fails ? 1 : 0);

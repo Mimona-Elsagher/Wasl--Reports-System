@@ -57,6 +57,16 @@
         .srow .num { font-weight: 800; font-size: 18px; color: var(--dark-gold); white-space: nowrap; }
         .small { font-size: 11.5px; color: #a08a5f; font-weight: 600; margin-top: 3px; }
         .empty { font-size: 13px; color: #a08a5f; padding: 12px 2px; text-align: center; }
+        /* the monthly amount sits beside the name, always visible: a wrong number must be
+           seen without opening anything */
+        .mrow { display: flex; justify-content: space-between; align-items: center; gap: 8px;
+                margin-top: 7px; padding-top: 7px; border-top: 1px dashed #efe4cf; }
+        .fee { font-size: 12.5px; font-weight: 800; color: #2f7a4d; }
+        .fee.miss { color: #b07a12; }
+        .mini { padding: 6px 11px; border-radius: 999px; border: 1.5px solid var(--gold); background: #fff;
+                color: var(--dark-gold); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+        .mrow input { width: 92px; padding: 7px 9px; border-radius: 10px; border: 1.5px solid #e2d6bd;
+                      font-family: inherit; font-size: 13px; text-align: center; }
     </style>
     <link rel="stylesheet" href="wasl-dark.css?v=8">
 </head>
@@ -135,6 +145,7 @@
         }
 
         var all = [];      /* every lesson of the range, as the bridge sent them */
+        var fees = {};     /* student (lower case) -> the amount in force, and the day it started */
 
         function paintStatic() {
             document.documentElement.lang = isAr() ? 'ar' : 'en';
@@ -177,8 +188,37 @@
             });
         }
 
+        /* what she set for this student, or the plain fact that nothing is set yet */
+        function feeLine(name) {
+            var f = fees[String(name || '').trim().toLowerCase()];
+            var set = f && f.amount !== '' && f.amount !== undefined && f.amount !== null;
+            var shown = set ? (f.amount + ' $') : L('not set', 'غير محدد');
+            return '<div class="mrow"><span class="fee' + (set ? '' : ' miss') + '">'
+                + esc(L('Monthly: ', 'الشهري: ') + shown) + '</span>'
+                + '<button type="button" class="mini" data-fee="' + esc(name) + '">'
+                + esc(L('Edit', 'تعديل')) + '</button></div>';
+        }
+
+        function loadFees(attempt) {
+            post({ action: 'feeList', __role: role.role, __staff: role.name || '' })
+                .then(function (j) {
+                    if (!j || !j.ok) throw new Error('fees');
+                    fees = {};
+                    (j.fees || []).forEach(function (f) {
+                        var k = String(f.student || '').trim().toLowerCase();
+                        if (!k) return;
+                        var prev = fees[k];
+                        if (!prev || String(f.from_date || '') >= String(prev.from || '')) {
+                            fees[k] = { amount: f.monthly_usd, from: f.from_date };
+                        }
+                    });
+                    render();
+                })
+                .catch(function () { if (!attempt) setTimeout(function () { loadFees(1); }, 1500); });
+        }
+
         /* one block per student: the lessons he had in the range, and under it how many of them
-           were recorded «تمّت». No money anywhere on this page. */
+           were recorded «تمّت», and the monthly amount she set. */
         function render() {
             var box = document.getElementById('lines');
             var q = String(document.getElementById('f-student').value || '').trim().toLowerCase();
@@ -207,6 +247,7 @@
                 return '<div class="scard">'
                     + '<div class="srow"><span class="who">' + esc(s.name) + '</span><span class="num">' + s.lessons + '</span></div>'
                     + (bits.length ? '<div class="small">' + esc(bits.join(' · ')) + '</div>' : '')
+                    + feeLine(s.name)
                     + '</div>';
             }).join('');
             document.getElementById('total-count').textContent = String(total);
@@ -235,6 +276,44 @@
                 });
         }
 
+        /* tapping the amount opens a field in place: she types the number and saves */
+        function openFeeEditor(name, row) {
+            var f = fees[String(name || '').trim().toLowerCase()];
+            var value = (f && f.amount !== '' && f.amount !== undefined && f.amount !== null) ? String(f.amount) : '';
+            row.innerHTML = '<input type="text" inputmode="decimal" id="fee-box" value="' + esc(value) + '">'
+                + '<button type="button" class="mini" id="fee-save">' + esc(L('Save', 'حفظ')) + '</button>'
+                + '<button type="button" class="mini" id="fee-cancel">' + esc(L('Cancel', 'إلغاء')) + '</button>';
+            var box = document.getElementById('fee-box');
+            if (box) { box.focus(); }
+            document.getElementById('fee-cancel').addEventListener('click', function () { render(); });
+            document.getElementById('fee-save').addEventListener('click', function () {
+                var raw = String((document.getElementById('fee-box') || {}).value || '').replace(',', '.').trim();
+                if (raw === '' || !/^\d+(\.\d{1,2})?$/.test(raw)) {
+                    setMsg(L('Type the amount in numbers.', 'اكتبي المبلغ بالأرقام.'), false);
+                    return;
+                }
+                setMsg(L('Saving…', 'جارٍ الحفظ…'));
+                post({ action: 'feeSet', student: name, monthly_usd: raw, from_date: dayKey(new Date()),
+                       __role: role.role, __staff: role.name || '' })
+                    .then(function (j) {
+                        if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                        fees[String(name).trim().toLowerCase()] = { amount: Number(raw), from: dayKey(new Date()) };
+                        render();
+                        setMsg(L('Saved.', 'تم الحفظ.'), true);
+                    })
+                    .catch(function () {
+                        setMsg(L('Could not save the amount, try again.', 'تعذّر حفظ المبلغ، حاول مرة أخرى.'), false);
+                    });
+            });
+        }
+
+        document.getElementById('lines').addEventListener('click', function (ev) {
+            var b = ev.target.closest ? ev.target.closest('[data-fee]') : null;
+            if (!b) return;
+            var row = b.parentNode;
+            openFeeEditor(b.getAttribute('data-fee'), row);
+        });
+
         document.getElementById('f-show').addEventListener('click', function () { load(0); });
         document.getElementById('f-student').addEventListener('change', render);
         document.getElementById('back').addEventListener('click', function () { if (history.length > 1) history.back(); else location.href = 'accounting.html'; });
@@ -249,6 +328,7 @@
         var t = new Date();
         document.getElementById('f-from').value = dayKey(new Date(t.getFullYear(), t.getMonth(), 1));
         document.getElementById('f-to').value = dayKey(new Date(t.getFullYear(), t.getMonth() + 1, 0));
+        loadFees(0);
         load(0);
     })();
     </script>

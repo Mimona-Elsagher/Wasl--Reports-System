@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 69;
+var VERSION = 70;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -127,6 +127,8 @@ function doPost(e) {
     if (action === 'zoneList') return json(zoneList(body));
     if (action === 'rateSet') return json(rateSet(body));
     if (action === 'rateList') return json(rateList(body));
+    if (action === 'feeSet') return json(feeSet(body));
+    if (action === 'feeList') return json(feeList(body));
     if (action === 'earnings') return json(earnings(body));
     if (action === 'lessonMark') return json(lessonMark(body));
     if (action === 'lessonEdit') return json(lessonEdit(body));
@@ -2162,6 +2164,97 @@ function rateList(body) {
     return { ok: true, version: VERSION,
              rates: all.filter(function (r) { return normText(r.teacher) === normText(me); }) };
   }
+  throw new Error('not-admin');
+}
+
+/* ---------- money: each student's monthly amount, and the day the cycle runs from ---------- */
+/* A student's amount lives in its own tab of the settings file, the way teacher rates do:
+   the Student tab is read by fixed column position, so no money column goes there. */
+var FEE_TAB = 'StudentFees';
+var FEE_HEADERS = ['student', 'monthly_usd', 'from_date', 'created_at', 'created_by'];
+
+function feeTab() {
+  var ss = openSettings();
+  var sh = ss.getSheetByName(FEE_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(FEE_TAB);
+    sh.getRange(1, 1, 1, FEE_HEADERS.length).setValues([FEE_HEADERS]);
+    sh.getRange(1, 1, 1, FEE_HEADERS.length).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setFrozenRows(1);
+    sh.getRange('B:B').setNumberFormat('@');
+  }
+  return sh;
+}
+
+function readFees() {
+  var sh = feeTab();
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var v = sh.getRange(2, 1, last - 1, FEE_HEADERS.length).getDisplayValues();
+  var out = [];
+  for (var i = 0; i < v.length; i++) {
+    var student = cleanName(v[i][0]);
+    if (!student) continue;
+    var amount = Number(String(v[i][1] || '').replace(',', '.'));
+    var from = String(v[i][2] || '').trim();
+    out.push({ row: i + 2, student: student,
+               monthly_usd: (isNaN(amount) ? '' : amount),
+               from_date: /^\d{4}-\d{2}-\d{2}$/.test(from) ? from : '',
+               created_at: String(v[i][3] || '').trim(), created_by: cleanName(v[i][4]) });
+  }
+  return out;
+}
+
+/* the amount in force for a student: the latest one that started on or before that date,
+   so a raised amount does not rewrite the months before it */
+function feeOn(fees, student, date) {
+  var best = null;
+  for (var i = 0; i < fees.length; i++) {
+    var f = fees[i];
+    if (normText(f.student) !== normText(student)) continue;
+    if (date && f.from_date && f.from_date > date) continue;
+    if (!best || String(f.from_date) >= String(best.from_date)) best = f;
+  }
+  return best;
+}
+
+/* administration and support set a student's monthly amount, with the date it takes effect */
+function feeSet(body) {
+  checkTeacherEdit(body);
+  var student = cleanName(body.student);
+  var raw = (body.monthly_usd === undefined || body.monthly_usd === null) ? '' : body.monthly_usd;
+  var amount = Number(String(raw).replace(',', '.'));
+  var from = normDate(body.from_date);
+  if (!student) throw new Error('missing student');
+  if (String(raw).trim() === '' || !(amount >= 0)) throw new Error('bad amount');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) throw new Error('missing from date');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = feeTab();
+    var rows = readFees();
+    var target = null;
+    for (var i = 0; i < rows.length; i++) {
+      if (normText(rows[i].student) === normText(student) && rows[i].from_date === from) target = rows[i];
+    }
+    if (target) {
+      sh.getRange(target.row, 2, 1, 1).setValues([[amount]]);
+    } else {
+      var last = sh.getLastRow();
+      var row = [student, amount, from, nowStamp(), cleanName(body.__staff) || cleanName(body.actor)];
+      if (last < 2) sh.getRange(2, 1, 1, FEE_HEADERS.length).setValues([row]);
+      else sh.getRange(last + 1, 1, 1, FEE_HEADERS.length).setValues([row]);
+    }
+    return { ok: true, version: VERSION, fees: readFees() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* the money of the students is administration's and support's, like the teacher rates */
+function feeList(body) {
+  var role = String((body && body.__role) || '');
+  if (role === 'admin' || role === 'support') return { ok: true, version: VERSION, fees: readFees() };
   throw new Error('not-admin');
 }
 
