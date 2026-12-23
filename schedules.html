@@ -904,10 +904,10 @@
         }
         function clashLine(c) {
             var when = L('on ' + dmy(c.date) + ' from ' + c.from + ' to ' + c.to,
-                         'يوم ' + dmy(c.date) + ' من ' + c.from + ' لـ ' + c.to);
+                         'يوم ' + dmy(c.date) + ' من ' + c.from + ' إلى ' + c.to);
             var period = (c.period_start && c.period_end)
                 ? L(', schedule ' + dmy(c.period_start) + ' to ' + dmy(c.period_end),
-                    '، جدول من ' + dmy(c.period_start) + ' لـ ' + dmy(c.period_end))
+                    '، جدول من ' + dmy(c.period_start) + ' إلى ' + dmy(c.period_end))
                 : '';
             var who = c.kind === 'teacher'
                 ? L(c.teacher + ' already has another lesson ' + when + ' with ' + c.student,
