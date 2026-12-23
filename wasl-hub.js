@@ -63,9 +63,46 @@
         return String(csv || '').split(',').filter(Boolean).map(dayName).join(' · ');
     }
 
+    /* the day a student pays, at the top of her menu: the amount she set in accounting, and
+       a student with no amount named too, so a missing number is seen on the day it matters */
+    function paintDueCard() {
+        var menu = document.getElementById('hub-menu');
+        if (!menu || (role.role !== 'admin' && role.role !== 'support')) return;
+        post({ action: 'feesDue', __role: role.role, __staff: role.name || '' })
+            .then(function (j) {
+                if (!j || !j.ok || !j.due || !j.due.length) return;
+                var old = document.getElementById('due-card');
+                if (old && old.parentNode) old.parentNode.removeChild(old);
+                var card = document.createElement('div');
+                card.id = 'due-card';
+                card.className = 'due-card';
+                var head = document.createElement('div');
+                head.className = 'due-head';
+                head.textContent = L('Payments today', 'دفعات اليوم');
+                card.appendChild(head);
+                j.due.forEach(function (d) {
+                    var row = document.createElement('div');
+                    row.className = 'due-row';
+                    var who = document.createElement('span');
+                    who.className = 'due-who';
+                    who.textContent = String(d.student || '');
+                    var amt = document.createElement('span');
+                    var has = d.amount !== '' && d.amount !== null && d.amount !== undefined;
+                    amt.className = 'due-amt' + (has ? '' : ' miss');
+                    amt.textContent = has ? (d.amount + ' $') : L('not set', 'غير محدد');
+                    row.appendChild(who);
+                    row.appendChild(amt);
+                    card.appendChild(row);
+                });
+                menu.insertBefore(card, menu.firstChild);
+            })
+            .catch(function () {});
+    }
+
     function renderMenu() {
         var menu = document.getElementById('hub-menu');
         menu.innerHTML = '';
+        paintDueCard();
         PAGES.forEach(function (p) {
             var a = document.createElement('a');
             a.className = 'menu-btn';

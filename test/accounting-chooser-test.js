@@ -101,7 +101,7 @@ function ok(name, cond, extra) {
     ok(role + ': Accounting goes to its own page', hub.tag === 'A' && hub.href === 'accounting.html', hub.tag + ' ' + String(hub.href));
 
     const v = await view('accounting.html', role, 'en');
-    ok(role + ': the page carries two options', JSON.stringify(v.options) === JSON.stringify(['Teachers', 'Students']), JSON.stringify(v.options));
+    ok(role + ': the page carries its three options', JSON.stringify(v.options) === JSON.stringify(['Teachers', 'Students', 'Receipts']), JSON.stringify(v.options));
     ok(role + ': Teachers opens the accounting page that exists today',
        v.teacherTag === 'A' && /^money\.html/.test(v.teacherHref || ''), v.teacherTag + ' ' + v.teacherHref);
     ok(role + ': Students opens the students\' accounting page',
@@ -110,7 +110,7 @@ function ok(name, cond, extra) {
 
   let v = await view('accounting.html', 'admin', 'ar');
   ok('Arabic: the page is قسم المحاسبة', v.title === 'قسم المحاسبة', v.title);
-  ok('Arabic: the two options are المعلمين and الطلاب', JSON.stringify(v.options) === JSON.stringify(['المعلمين', 'الطلاب']), JSON.stringify(v.options));
+  ok('Arabic: the options are المعلمين and الطلاب and الإيصالات', JSON.stringify(v.options) === JSON.stringify(['المعلمين', 'الطلاب', 'الإيصالات']), JSON.stringify(v.options));
 
   const hubT = await view('hub.html', 'teacher', 'en');
   ok('a teacher still lands straight on the pay page',

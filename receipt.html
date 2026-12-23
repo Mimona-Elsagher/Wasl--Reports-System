@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" id="html-root">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wasl Academy · إيصال</title>
+    <script>
+    /* her phone keeps old copies of these pages: every visit opens a fresh copy once */
+    (function () {
+        try {
+            if (/[?&]t=/.test(location.search)) return;
+            var p = location.pathname.split('/').pop() || 'index.html';
+            var q = (location.search ? location.search + '&t=' : '?t=') + Date.now() + (location.hash || '');
+            location.replace(p + q);
+        } catch (e) {}
+    })();
+    </script>
+    <style>
+        :root { --gold: #b4975a; --dark-gold: #8e733f; --brown: #4a3d2a; --cream: #fbf7ef; }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: var(--cream); font-family: -apple-system, "Segoe UI", Tahoma, sans-serif; color: var(--brown); }
+        .app-shell { max-width: 720px; margin: 0 auto; padding: 18px 16px 40px; }
+        .top-row { display: flex; justify-content: space-between; margin-bottom: 14px; }
+        .pill { padding: 8px 14px; border-radius: 999px; border: 1.5px solid var(--gold); background: #fff;
+                color: var(--dark-gold); font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+        h1 { font-size: 20px; margin: 0 0 4px; }
+        .sub { font-size: 13px; color: var(--dark-gold); margin: 0 0 16px; }
+        .card { background: #fff; border: 1px solid #efe4cf; border-radius: 18px; padding: 14px; margin-bottom: 14px; }
+        .row { display: flex; gap: 10px; margin-bottom: 10px; }
+        .row > div { flex: 1 1 0; min-width: 0; }
+        .fld { display: block; font-size: 12.5px; font-weight: 700; color: var(--dark-gold); margin-bottom: 5px; }
+        input, select { width: 100%; padding: 10px 11px; border: 1.5px solid #e2d6bd; border-radius: 12px;
+                        font-family: inherit; font-size: 14px; background: #fff; color: var(--brown); }
+        input[type="month"] { -webkit-appearance: none; appearance: none; min-width: 0; }
+        .btn { flex: 1 1 0; padding: 12px; border-radius: 13px; border: 1.5px solid var(--gold);
+               background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%); color: #fff;
+               font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+        .msg { font-size: 12.5px; font-weight: 700; margin: 0 0 10px; min-height: 16px; }
+        .msg.ok { color: #2f7a4d; } .msg.err { color: #c0392b; }
+        /* the receipt itself: white paper, nothing around it */
+        .paper { background: #fff; border: 1.5px solid #e6d9be; border-radius: 16px; padding: 18px 16px; }
+        .paper-head { text-align: center; border-bottom: 1.5px dashed #e6d9be; padding-bottom: 12px; margin-bottom: 12px; }
+        .paper-head .brand { font-size: 15px; font-weight: 800; color: var(--dark-gold); }
+        .paper-head .what { font-size: 13px; color: #7a6a4d; font-weight: 700; margin-top: 3px; }
+        .paper-head .who { font-size: 17px; font-weight: 800; margin-top: 8px; }
+        .line { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 14px; font-weight: 700; }
+        .line span:first-child { color: #7a6a4d; font-weight: 600; }
+        .line.total { border-top: 1.5px solid #e6d9be; margin-top: 8px; padding-top: 12px; font-size: 16px; }
+        .line.total b { font-size: 22px; color: #2f7a4d; }
+        .line.cut b { color: #b07a12; }
+        .foot { text-align: center; font-size: 11.5px; color: #a08a5f; margin-top: 14px; font-weight: 600; }
+        .print-row { display: flex; gap: 10px; margin: 0 0 14px; }
+        @media print {
+            body { background: #fff; }
+            .app-shell { padding: 0; max-width: none; }
+            .top-row, .card, .msg, .print-row { display: none !important; }
+            .paper { border: 0; border-radius: 0; padding: 0; }
+        }
+    </style>
+    <link rel="stylesheet" href="wasl-dark.css?v=8">
+</head>
+<body>
+    <div class="app-shell">
+        <div class="top-row">
+            <button type="button" class="pill" id="back">← رجوع</button>
+            <button type="button" class="pill" id="lang-btn">English</button>
+        </div>
+        <h1 id="title"></h1>
+        <p class="sub" id="sub"></p>
+
+        <div class="card">
+            <div class="row">
+                <div>
+                    <label class="fld" id="lbl-month"></label>
+                    <input type="month" id="f-month">
+                </div>
+                <div>
+                    <label class="fld" id="lbl-who"></label>
+                    <select id="f-who">
+                        <option value="teacher" data-ar="المعلم" data-en="Teacher">المعلم</option>
+                        <option value="student" data-ar="الطالب" data-en="Student">الطالب</option>
+                    </select>
+                </div>
+            </div>
+            <div class="row">
+                <div>
+                    <label class="fld" id="lbl-name"></label>
+                    <select id="f-name"></select>
+                </div>
+            </div>
+            <div class="row" style="margin-top:12px">
+                <button type="button" class="btn" id="f-show"></button>
+            </div>
+        </div>
+
+        <p class="msg" id="msg"></p>
+
+        <div class="print-row">
+            <button type="button" class="btn" id="print"></button>
+        </div>
+
+        <div class="paper" id="paper" hidden></div>
+    </div>
+
+    <script src="wasl-lang.js"></script>
+    <script src="wasl-ar-face.js?v=1"></script>
+    <script src="wasl-nav.js?v=7"></script>
+    <script src="wasl-session.js?v=2"></script>
+    <script src="wasl-token.js?v=3"></script>
+    <script src="wasl-config.js"></script>
+    <script src="wasl-time.js?v=3"></script>
+    <script>
+    (function () {
+        var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
+        var OK = { admin: 1, support: 1 };
+        if (!role || !OK[role.role]) { location.replace('hub.html'); return; }
+        var CFG = window.WASL_CONFIG || {};
+
+        function isAr() { return !!(window.WASL_LANG && WASL_LANG.get() === 'ar'); }
+        function L(en, ar) { return isAr() ? ar : en; }
+        function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+        function two(n) { return (n < 10 ? '0' : '') + n; }
+        function post(body) {
+            return fetch(CFG.SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+                .then(function (r) { return r.json(); });
+        }
+        function setMsg(t, ok) {
+            var el = document.getElementById('msg');
+            el.textContent = t || '';
+            el.className = 'msg' + (t ? (ok ? ' ok' : ' err') : '');
+        }
+        var MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+        var MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+        function monthName(key) {
+            var m = Number(String(key || '').slice(5, 7));
+            if (!(m >= 1 && m <= 12)) return String(key || '');
+            var y = String(key).slice(0, 4);
+            return isAr() ? (MONTHS_AR[m - 1] + ' ' + y) : (MONTHS_EN[m - 1] + ' ' + y);
+        }
+        function money(v) {
+            var n = Number(v);
+            if (v === '' || v === null || v === undefined || isNaN(n)) return L('not set', 'غير محدد');
+            return (Math.round(n * 100) / 100) + ' $';
+        }
+        /* a date she reads: the same order as the rest of the app */
+        function dateText(d) {
+            var s = String(d || '');
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+            return isAr() ? (s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4))
+                          : (s.slice(5, 7) + '/' + s.slice(8, 10) + '/' + s.slice(0, 4));
+        }
+
+        var people = [];
+
+        function paintStatic() {
+            document.documentElement.lang = isAr() ? 'ar' : 'en';
+            document.documentElement.dir = isAr() ? 'rtl' : 'ltr';
+            document.title = 'Wasl Academy · ' + L('Receipt', 'إيصال');
+            document.getElementById('title').textContent = L('Receipt', 'إيصال');
+            document.getElementById('sub').textContent = L('One month, one person.', 'شهر واحد، شخص واحد.');
+            document.getElementById('lbl-month').textContent = L('Month', 'الشهر');
+            document.getElementById('lbl-who').textContent = L('Who', 'لمن');
+            document.getElementById('lbl-name').textContent = L('Name', 'الاسم');
+            document.getElementById('f-show').textContent = L('Show', 'اعرض');
+            document.getElementById('print').textContent = L('Print or save as PDF', 'اطبع أو احفظ PDF');
+            document.getElementById('back').textContent = L('← Back', '→ رجوع');
+            document.getElementById('lang-btn').textContent = L('العربية', 'English');
+            var who = document.getElementById('f-who');
+            [].forEach.call(who.options, function (o) {
+                o.textContent = isAr() ? o.getAttribute('data-ar') : o.getAttribute('data-en');
+            });
+            fillNames();
+        }
+
+        function fillNames() {
+            var el = document.getElementById('f-name');
+            var want = document.getElementById('f-who').value;
+            var keep = el.value;
+            el.innerHTML = '';
+            people.filter(function (p) { return p.role === want; }).forEach(function (p) {
+                var o = document.createElement('option');
+                o.value = p.name;
+                o.textContent = p.name;
+                if (p.name === keep) o.selected = true;
+                el.appendChild(o);
+            });
+            if (!el.options.length) {
+                var o2 = document.createElement('option');
+                o2.value = '';
+                o2.textContent = L('No names', 'لا توجد أسماء');
+                el.appendChild(o2);
+            }
+        }
+
+        function loadPeople(attempt) {
+            post({ action: 'peopleList', __role: role.role, __staff: role.name || '' })
+                .then(function (j) {
+                    if (!j || !j.ok) throw new Error('people');
+                    people = (j.people || []).filter(function (p) { return p.role === 'teacher' || p.role === 'student'; });
+                    fillNames();
+                })
+                .catch(function () {
+                    if (!attempt) { setTimeout(function () { loadPeople(1); }, 1500); return; }
+                    setMsg(L('Could not load the names, try again.', 'تعذّر تحميل الأسماء، حاول مرة أخرى.'), false);
+                });
+        }
+
+        /* the teacher's receipt: the pay, the cut named, and the counts behind it.
+           the student's: the payment only, no attendance counts. */
+        function draw(j) {
+            var paper = document.getElementById('paper');
+            var lines = [];
+            if (j.who === 'teacher') {
+                lines.push('<div class="line"><span>' + esc(L('Lessons', 'الحصص')) + '</span><b>' + Number(j.lessons || 0) + '</b></div>');
+                lines.push('<div class="line"><span>' + esc(L('Missed by the student', 'غياب الطالب')) + '</span><b>' + Number(j.absent || 0) + '</b></div>');
+                lines.push('<div class="line"><span>' + esc(L('Student apologies', 'اعتذارات الطلاب')) + '</span><b>' + Number(j.apologies || 0) + '</b></div>');
+                if (Number(j.teacher_apologies || 0)) {
+                    lines.push('<div class="line"><span>' + esc(L('Teacher apologies', 'اعتذارات المعلم')) + '</span><b>' + Number(j.teacher_apologies) + '</b></div>');
+                }
+                if (Number(j.teacher_absent || 0)) {
+                    lines.push('<div class="line"><span>' + esc(L('Teacher absence', 'غياب المعلم')) + '</span><b>' + Number(j.teacher_absent) + '</b></div>');
+                }
+                if (Number(j.deductions || 0)) {
+                    lines.push('<div class="line cut"><span>' + esc(L('Late report cut', 'خصم التقارير المتأخرة')) + '</span><b>− ' + money(j.deductions) + '</b></div>');
+                }
+                lines.push('<div class="line total"><span>' + esc(L('The pay', 'المبلغ')) + '</span><b>' + money(j.amount) + '</b></div>');
+                if (j.no_rate) {
+                    lines.push('<div class="line"><span>' + esc(L('Lessons with no rate', 'حصص بلا سعر')) + '</span><b>' + Number(j.no_rate) + '</b></div>');
+                }
+            } else {
+                lines.push('<div class="line"><span>' + esc(L('Payment day', 'يوم الدفع')) + '</span><b>' + esc(dateText(j.due_date)) + '</b></div>');
+                if (j.since) lines.push('<div class="line"><span>' + esc(L('Started on', 'بدأ من')) + '</span><b>' + esc(dateText(j.since)) + '</b></div>');
+                lines.push('<div class="line total"><span>' + esc(L('The payment', 'الدفعة')) + '</span><b>' + money(j.amount) + '</b></div>');
+            }
+            paper.innerHTML = '<div class="paper-head">'
+                + '<div class="brand">' + esc(L('Wasl Academy', 'أكاديمية وصل')) + '</div>'
+                + '<div class="what">' + esc(L('Receipt · ', 'إيصال · ') + monthName(j.month)) + '</div>'
+                + '<div class="who">' + esc(j.name) + '</div>'
+                + '</div>' + lines.join('')
+                + '<div class="foot">' + esc(L('Issued by the administration', 'صادر من الإدارة')) + '</div>';
+            paper.hidden = false;
+        }
+
+        function show(attempt) {
+            var month = String(document.getElementById('f-month').value || '');
+            var name = String(document.getElementById('f-name').value || '');
+            if (!month) { setMsg(L('Pick the month.', 'اختاري الشهر.'), false); return; }
+            if (!name) { setMsg(L('Pick a name.', 'اختاري الاسم.'), false); return; }
+            setMsg(L('Loading…', 'جارٍ التحميل…'));
+            post({ action: 'receipt', who: document.getElementById('f-who').value, name: name, month: month,
+                   __role: role.role, __staff: role.name || '' })
+                .then(function (j) {
+                    if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                    draw(j);
+                    setMsg('', true);
+                })
+                .catch(function (e) {
+                    document.getElementById('paper').hidden = true;
+                    if (!attempt) { setTimeout(function () { show(1); }, 1500); return; }
+                    var code = String((e && e.message) || '');
+                    setMsg(code === 'no such student'
+                        ? L('That name is not in the students list.', 'هذا الاسم ليس في قائمة الطلاب.')
+                        : L('Could not build the receipt, try again.', 'تعذّر تجهيز الإيصال، حاول مرة أخرى.'), false);
+                });
+        }
+
+        document.getElementById('f-show').addEventListener('click', function () { show(0); });
+        document.getElementById('f-who').addEventListener('change', function () {
+            fillNames();
+            document.getElementById('paper').hidden = true;
+        });
+        document.getElementById('print').addEventListener('click', function () {
+            if (!document.getElementById('paper').hidden) window.print();
+        });
+        document.getElementById('back').addEventListener('click', function () { location.href = 'accounting.html'; });
+        document.getElementById('lang-btn').addEventListener('click', function () {
+            if (window.WASL_LANG) WASL_LANG.toggle();
+            paintStatic();
+        });
+
+        paintStatic();
+        var t = new Date();
+        document.getElementById('f-month').value = t.getFullYear() + '-' + two(t.getMonth() + 1);
+        loadPeople(0);
+    })();
+    </script>
+</body>
+</html>

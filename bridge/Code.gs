@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 70;
+var VERSION = 73;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -129,6 +129,8 @@ function doPost(e) {
     if (action === 'rateList') return json(rateList(body));
     if (action === 'feeSet') return json(feeSet(body));
     if (action === 'feeList') return json(feeList(body));
+    if (action === 'feesDue') return json(feesDue(body));
+    if (action === 'receipt') return json(receipt(body));
     if (action === 'earnings') return json(earnings(body));
     if (action === 'lessonMark') return json(lessonMark(body));
     if (action === 'lessonEdit') return json(lessonEdit(body));
@@ -2249,6 +2251,89 @@ function feeSet(body) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/* ---------- the payment cycle: the day a student pays, month by month ---------- */
+/* The day is the one she started on. A month too short takes that month's last day, and the
+   month after returns to her own day: starting on the 31st pays 28 February, then 31 March. */
+function daysInMonth(y, m) { return new Date(Date.UTC(y, m, 0)).getUTCDate(); }   /* m is 1-12 */
+
+function payDayIn(since, y, m) {
+  var s = String(since || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return '';
+  var day = Number(s.slice(8, 10));
+  if (!(day >= 1)) return '';
+  var last = daysInMonth(y, m);
+  return y + '-' + pad2(m) + '-' + pad2(Math.min(day, last));
+}
+
+function cairoToday() { return Utilities.formatDate(new Date(), 'Africa/Cairo', 'yyyy-MM-dd'); }
+
+/* who pays today: each student whose payment day falls on this date, with the amount in force */
+function feesDue(body) {
+  checkTeacherEdit(body);   /* administration and support, the same people who set the amounts */
+  var day = normDate(body && body.date);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) day = cairoToday();
+  var y = Number(day.slice(0, 4)), m = Number(day.slice(5, 7));
+  var places = readPlaces();
+  var fees = readFees();
+  var due = [];
+  for (var i = 0; i < places.length; i++) {
+    var p = places[i];
+    if (p.role !== 'student' || !p.since) continue;
+    if (payDayIn(p.since, y, m) !== day) continue;
+    var f = feeOn(fees, p.name, day);
+    due.push({ student: p.name, amount: (f && f.monthly_usd !== '') ? f.monthly_usd : '', since: p.since });
+  }
+  due.sort(function (a, b) { return String(a.student).localeCompare(String(b.student), 'ar'); });
+  return { ok: true, version: VERSION, date: day, due: due };
+}
+
+/* ---------- the end-of-month receipt: one teacher, or one student, for one month ---------- */
+/* The teacher's receipt is the pay with its deduction named; the student's is the payment only,
+   with no attendance counts. Administration and support only. */
+function receipt(body) {
+  checkTeacherEdit(body);
+  var who = String((body && body.who) || '') === 'student' ? 'student' : 'teacher';
+  var name = cleanName(body && body.name);
+  var month = String((body && body.month) || '').trim();
+  if (!name) throw new Error('missing name');
+  if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('missing month');
+  var y = Number(month.slice(0, 4)), m = Number(month.slice(5, 7));
+  var from = month + '-01';
+  var to = month + '-' + pad2(daysInMonth(y, m));
+  var places = readPlaces();
+  if (who === 'student') {
+    var fees = readFees();
+    var f = feeOn(fees, name, to);
+    /* an amount she set after that month still stands for that student: the receipt names the
+       amount she has for him, rather than pretending there is none */
+    if (!f) f = feeOn(fees, name, '');
+    var mine = null;
+    for (var i = 0; i < places.length; i++) {
+      if (places[i].role === 'student' && normText(places[i].name) === normText(name)) mine = places[i];
+    }
+    if (!mine) throw new Error('no such student');
+    return { ok: true, version: VERSION, who: 'student', name: mine.name, month: month,
+             from: from, to: to,
+             amount: (f && f.monthly_usd !== '') ? f.monthly_usd : '',
+             since: mine.since || '',
+             due_date: mine.since ? payDayIn(mine.since, y, m) : '' };
+  }
+  var rates = readRates();
+  var lessons = readLessons().filter(function (x) {
+    return x.date >= from && x.date <= to && normText(x.teacher) === normText(name);
+  });
+  var e = earningsOf(lessons, rates, name, places);
+  return { ok: true, version: VERSION, who: 'teacher', name: name, month: month, from: from, to: to,
+           amount: e.amount,
+           deductions: Math.round(Number(e.late_deduction || 0) * 100) / 100,
+           late_report: e.late_report,
+           lessons: e.done + e.absent,   /* the lessons that were counted in the month */
+           done: e.done, paid: e.paid, absent: e.absent,
+           apologies: e.apologized,
+           teacher_apologies: e.teacher_apology, teacher_absent: e.teacher_absent,
+           no_rate: e.no_rate, needs_two_rates: e.needs_two_rates };
 }
 
 /* the money of the students is administration's and support's, like the teacher rates */

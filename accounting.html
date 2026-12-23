@@ -166,6 +166,13 @@
             stud.href = 'money-students.html';
             stud.textContent = L('Students', '\u0627\u0644\u0637\u0644\u0627\u0628');
             menu.appendChild(stud);
+            /* one receipt at a time: a month, one teacher or one student */
+            var rec = document.createElement('a');
+            rec.className = 'menu-btn';
+            rec.id = 'acc-receipts';
+            rec.href = 'receipt.html';
+            rec.textContent = L('Receipts', '\u0627\u0644\u0625\u064a\u0635\u0627\u0644\u0627\u062a');
+            menu.appendChild(rec);
         }
 
         document.getElementById('lang-btn').addEventListener('click', function () {

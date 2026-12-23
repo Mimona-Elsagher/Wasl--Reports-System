@@ -286,6 +286,15 @@
             cursor: pointer;
         }
         .hub-users { display: flex !important; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; }
+        /* the day a student pays, at the top of her menu */
+        .due-card { width: 100%; background: #f2f8f3; border: 1.5px solid #bfe0c8; border-radius: 16px;
+            padding: 11px 13px; margin: 0 0 12px; text-align: start; }
+        .due-head { font-size: 13.5px; font-weight: 800; color: #2f7a4d; margin: 0 0 6px; }
+        .due-row { display: flex; justify-content: space-between; gap: 10px; font-size: 13px;
+            font-weight: 700; padding: 2px 0; }
+        .due-who { color: #3d2c1d; }
+        .due-amt { color: #2f7a4d; white-space: nowrap; }
+        .due-amt.miss { color: #b07a12; }
         .hub-users-caret { font-size: 13px; opacity: .8; }
         .hub-users-sub { display: none; margin: -8px 0 12px; padding: 6px; border: 1px solid #efe4cf; border-radius: 16px; background: #fffdf8; }
         .hub-users-sub.open { display: block; }
@@ -348,7 +357,7 @@
     <script src="wasl-zones.js?v=1"></script>
     <script src="wasl-push-config.js?v=2"></script>
     <script src="wasl-push.js?v=2"></script>
-    <script src="wasl-hub.js?v=41"></script>
+    <script src="wasl-hub.js?v=42"></script>
     <script src="wasl-bell.js?v=7"></script>
 </body>
 </html>
