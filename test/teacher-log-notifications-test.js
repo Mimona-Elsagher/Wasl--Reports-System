@@ -165,7 +165,7 @@ const pick = (v, who) => (v || []).filter(r => r.who.indexOf(who) > -1)[0] || {}
   v = await view('ar');
   ok('Arabic: the block is called التنبيهات', v.title === 'التنبيهات', v.title);
   ok('Arabic: the short lines, in Arabic',
-     (v.lines || []).indexOf('لم تُسجَّل: Past Unmarked · 18/12/2026') > -1
+     (v.lines || []).indexOf('لم يتم التسجيل: Past Unmarked · 18/12/2026') > -1
      && (v.lines || []).indexOf('ناقص تقرير: Past NoReport · 18/12/2026') > -1, JSON.stringify(v.lines));
 
   server.close();

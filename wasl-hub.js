@@ -563,7 +563,7 @@
                     ? L('Report missing: ' + les.student + ' · ' + when,
                         'ناقص تقرير: ' + les.student + ' · ' + when)
                     : L('Not recorded: ' + les.student + ' · ' + when,
-                        'لم تُسجَّل: ' + les.student + ' · ' + when);
+                        'لم يتم التسجيل: ' + les.student + ' · ' + when);
                 box.appendChild(past);
                 return;
             }
@@ -585,7 +585,7 @@
             b.className = 'lesson-link notif-open';
             var line1 = document.createElement('span');
             line1.textContent = L('Not recorded: ' + les.student + ' · ' + when,
-                                   'لم تُسجَّل: ' + les.student + ' · ' + when);
+                                   'لم يتم التسجيل: ' + les.student + ' · ' + when);
             var line2 = document.createElement('span');
             line2.className = 'notif-hint';
             line2.textContent = L('tap to mark it', 'اضغط للتسجيل');

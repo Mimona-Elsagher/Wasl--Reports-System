@@ -169,7 +169,7 @@
             if (st === 'absent') return L('Absent', 'غياب');
             if (st === 'teacher-absent') return L('Teacher absence', 'غياب من المعلم');
             if (st === 'teacher-apology') return L('Teacher apology', 'اعتذار من المعلم');
-            if (st === 'not-recorded') return L('Not recorded', 'لم تُسجل');
+            if (st === 'not-recorded') return L('Not recorded', 'لم يتم التسجيل');
             /* nothing recorded on a day that has not ended yet is not a state: the line stays empty */
             return '';
         }
@@ -276,7 +276,7 @@
                 + '<div class="count"><b>' + counts.teacher_absent + '</b><span>' + L('Teacher absence', 'غياب من المعلم') + '</span></div>'
                 + '<div class="count"><b>' + counts.teacher_apology + '</b><span>' + L('Teacher apology', 'اعتذار من المعلم') + '</span></div>'
                 + '<div class="count"><b>' + counts.missing + '</b><span>' + L('Report missing', 'ناقص تقرير') + '</span></div>'
-                + '<div class="count"><b>' + counts.none + '</b><span>' + L('Not recorded', 'لم يُسجَّل') + '</span></div>'
+                + '<div class="count"><b>' + counts.none + '</b><span>' + L('Not recorded', 'لم يتم التسجيل') + '</span></div>'
                 + '<div class="count"><b>' + counts.trial + '</b><span>' + L('Trial', 'تجريبية') + '</span></div>'
                 + '<div class="count"><b>' + counts.total + '</b><span>' + L('Total lessons', 'إجمالي الدروس') + '</span></div>';
             setMsg(rows.length ? L(rows.length + (rows.length === 1 ? ' lesson' : ' lessons'), rows.length + ' درس') : '', true);
@@ -326,7 +326,7 @@
                 var d = String(x.date || '');
                 var shown = d.length === 10 ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : d;
                 var word = !x.status
-                    ? L('Not recorded: ' + x.student + ' · ' + shown, 'لم تُسجَّل: ' + x.student + ' · ' + shown)
+                    ? L('Not recorded: ' + x.student + ' · ' + shown, 'لم يتم التسجيل: ' + x.student + ' · ' + shown)
                     : L('Report missing: ' + x.student + ' · ' + shown, 'ناقص تقرير: ' + x.student + ' · ' + shown);
                 /* today's missing report opens the report; a day that has gone is only a note */
                 if (x.status === 'done' && d >= today) {

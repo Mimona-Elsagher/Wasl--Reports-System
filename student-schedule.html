@@ -185,7 +185,9 @@
                     + line(L('Teacher', 'المعلم'), x.teacher || '')
                     + line(L('Days', 'الأيام'), daysText(x.days))
                     + line(L('Time', 'الوقت'), scheduleClock(x), zoneName())
-                    + line(L('Length', 'المدة'), x.length ? x.length + ' ' + L('min', 'دقيقة') : '');
+                    + line(L('Length', 'المدة'), x.length ? x.length + ' ' + L('min', 'دقيقة') : '')
+                    /* a temporary schedule says so, and says the day it ends */
+                    + (x.kind === 'temporary' ? line(L('Temporary', 'مؤقت'), L('ends', 'ينتهي في') + ' ' + (x.end_date || '')) : '');
                 return (i ? '<div class="sched-sep"></div>' : '') + lines;
             }).join('');
         }

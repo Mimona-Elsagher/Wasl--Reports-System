@@ -154,7 +154,7 @@ function ok(label, cond, extra) {
   ok('a chosen student: the sessions heading counts his four', !!studAr && /الحصص في هذه الفترة · ٤/.test(studAr.heads[1] || ''), JSON.stringify(studAr && studAr.heads));
   ok('a chosen student: his four sessions are listed', !!studAr && studAr.sessions === 4, String(studAr && studAr.sessions));
   ok('the four statuses carry an icon and the word under it',
-     !!studAr && ['done|تمت|svg', 'absent|غياب|svg', 'apologized|اعتذار|svg', 'scheduled|مجدولة|svg']
+     !!studAr && ['done|تمت|svg', 'absent|غياب|svg', 'apologized|اعتذار|svg', 'scheduled not-recorded|لم يتم التسجيل|svg']
        .every(s => (studAr.states || []).indexOf(s) > -1), JSON.stringify(studAr && studAr.states));
   ok('English reads General info and the count',
      !!studEn && studEn.heads[0] === 'General info' && /Sessions in this period · 4/.test(studEn.heads[1] || ''), JSON.stringify(studEn && studEn.heads));

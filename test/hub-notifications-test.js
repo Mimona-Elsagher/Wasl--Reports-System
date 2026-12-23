@@ -237,7 +237,7 @@ function view() {
   v = await view();
   ok('Arabic: the card is called the notifications', /التنبيهات/.test(v.heading || ''), v.heading);
   ok('Arabic: the read-only lines are the label and the lesson, nothing more',
-     /^لم تُسجَّل: /.test(v.readText || '') && /ناقص تقرير: /.test(v.readText || '')
+     /^لم يتم التسجيل: /.test(v.readText || '') && /ناقص تقرير: /.test(v.readText || '')
      && !/انتهى يومها|الإدارة/.test(v.readText || ''), (v.readText || '').slice(0, 200));
 
   server.close();

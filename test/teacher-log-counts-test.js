@@ -111,9 +111,9 @@ function dump(url) {
   ok('the list shows four lessons', !!out && out.rows === 4, String(out && out.rows));
   ok('one recorded, one absence, one apology', by['تم'] === 1 && by['غياب'] === 1 && by['اعتذر'] === 1, JSON.stringify(by));
   ok('the trial lesson has its own counter', by['تجريبية'] === 1, JSON.stringify(by));
-  ok('a trial lesson is never counted as one nobody recorded', by['لم يُسجَّل'] === 0, JSON.stringify(by));
+  ok('a trial lesson is never counted as one nobody recorded', by['لم يتم التسجيل'] === 0, JSON.stringify(by));
   ok('the total is every lesson in the period', by['إجمالي الدروس'] === 4, JSON.stringify(by));
-  const sum = ['تم', 'غياب', 'اعتذر', 'غياب من المعلم', 'اعتذار من المعلم', 'لم يُسجَّل', 'تجريبية']
+  const sum = ['تم', 'غياب', 'اعتذر', 'غياب من المعلم', 'اعتذار من المعلم', 'لم يتم التسجيل', 'تجريبية']
     .reduce((n, k) => n + (by[k] || 0), 0);
   ok('the counters add up to the total', sum === by['إجمالي الدروس'], JSON.stringify([sum, by['إجمالي الدروس']]));
   server.close();

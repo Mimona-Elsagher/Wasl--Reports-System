@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 84;
+var VERSION = 85;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -789,7 +789,7 @@ function publicStaff() {
 var SCHEDULE_TAB = 'Schedules';
 var SCHEDULE_HEADERS = ['schedule_id', 'student', 'teacher', 'days', 'time', 'length',
                         'start_date', 'period', 'state', 'created_at', 'created_by', 'updated_at', 'end_date', 'tz', 'times',
-                        'lengths'];
+                        'lengths', 'kind', 'base_id'];
 var SCHEDULE_COLS = SCHEDULE_HEADERS.length;
 
 /* a column number as a sheet letter: 1 is A, 27 is AA */
@@ -855,6 +855,22 @@ function scheduleTab() {
     sh.getRange(colLetter_(colEnd) + ':' + colLetter_(colEnd)).setNumberFormat('@');
     sh.setColumnWidth(colEnd, 130);
   }
+  /* a schedule is either the student's base one or a temporary one that stands in for it for
+     a period she sets; an older tab gets the two columns once */
+  var colKind = scheduleCol_('kind');
+  if (String(sh.getRange(1, colKind).getValue() || '').trim() !== 'kind') {
+    sh.getRange(1, colKind).setValue('kind');
+    sh.getRange(1, colKind).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.getRange(colLetter_(colKind) + ':' + colLetter_(colKind)).setNumberFormat('@');
+    sh.setColumnWidth(colKind, 110);
+  }
+  var colBase = scheduleCol_('base_id');
+  if (String(sh.getRange(1, colBase).getValue() || '').trim() !== 'base_id') {
+    sh.getRange(1, colBase).setValue('base_id');
+    sh.getRange(1, colBase).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.getRange(colLetter_(colBase) + ':' + colLetter_(colBase)).setNumberFormat('@');
+    sh.setColumnWidth(colBase, 130);
+  }
   return sh;
 }
 
@@ -885,8 +901,21 @@ function readSchedules() {
         || (String(v[i][6] || '').trim() ? dateKey(addDays(parseDay(v[i][6]), 365)) : ''),
       tz: String(v[i][13] || '').trim() || Session.getScriptTimeZone(),
       times: String(v[i][14] || '').trim(),
-      lengths: String(v[i][15] || '').trim()
+      lengths: String(v[i][15] || '').trim(),
+      kind: String(v[i][16] || '').trim().toLowerCase() || 'base',
+      base_id: String(v[i][17] || '').trim()
     });
+  }
+  /* a temporary schedule is over on the day after its end: it stops making lessons and it
+     leaves the student's information, and the base schedule is what he is on again. Nothing
+     is deleted and nothing has to be pressed. */
+  var today = todayKey();
+  for (var k = 0; k < out.length; k++) {
+    if (out[k].kind === 'temporary' && out[k].state === 'active' &&
+        out[k].end_date && out[k].end_date < today) {
+      out[k].state = 'ended';
+      out[k].ended = true;
+    }
   }
   return out;
 }
@@ -1036,7 +1065,8 @@ function cleanTime(raw) {
 /* who is allowed to see and change schedules: administration and technical support */
 function scheduleList(body) {
   var role = String((body && body.__role) || '');
-  var all = readSchedules();
+  /* a temporary schedule that is over is gone from every list: the base one is what shows */
+  var all = readSchedules().filter(function (x) { return x.state !== 'ended'; });
   if (role === 'admin' || role === 'support') {
     return { ok: true, version: VERSION, schedules: all };
   }
@@ -1172,11 +1202,37 @@ function scheduleSave(body) {
         return { ok: true, version: VERSION, updated: true, filled: true, schedule_id: pair.schedule_id,
                  created: filledMade, schedules: readSchedules() };
       }
+      /* her question, answered: a second schedule for a student who already has one in that
+         period either stands in for it for that period, or its lessons are extra ones. */
+      if (String(body.mode || '').trim().toLowerCase() === 'temporary') {
+        var tempId = scheduleId();
+        var zoneTemp = String(body.tz || '').trim() || pair.tz || Session.getScriptTimeZone();
+        var tempSch = { schedule_id: tempId, student: student, teacher: teacher, days: days, time: oneTime,
+                        length: length, start_date: start, end_date: end, tz: zoneTemp, times: timesCell,
+                        lengths: lengthsCell, kind: 'temporary' };
+        /* nothing is written until the dates this temporary schedule would make are known to
+           be free. The base's own lessons inside the period are the ones it stands in for, so
+           they are not a clash; a lesson that is a record stays and still blocks. */
+        var doomed = baseLessonsToRemove_(pair.schedule_id, start, end);
+        var gone = {};
+        for (var g = 0; g < doomed.length; g++) gone[doomed[g].lesson_id] = 1;
+        var rest = readLessons().filter(function (l) { return !gone[l.lesson_id]; });
+        var tempClash = scheduleClashes_(tempSch, lessonPlan_(tempSch, start, end, rest), rest);
+        if (tempClash.length) return conflictOut_(tempClash);
+        /* the base's lessons inside this period go, so the period is the temporary one's alone */
+        var removedBase = deleteLessonRows_(doomed);
+        sh.appendRow([tempId, student, teacher, days, oneTime, length, start, period, 'active', nowStamp(), who,
+                      nowStamp(), end, zoneTemp, timesCell, lengthsCell, 'temporary', pair.schedule_id]);
+        var tempMade = makeLessonsFor_(tempSch, '');
+        return { ok: true, version: VERSION, added: true, temporary: true, schedule_id: tempId,
+                 base_id: pair.schedule_id, removed: removedBase, created: tempMade, schedules: readSchedules() };
+      }
       /* the lessons this save is asking for: its own dates, days, time and length, for its own
          range. A date that already has a lesson for this student, teacher and time is skipped. */
+      /* extra lessons are extra: they are made even inside a temporary schedule's period */
       var bulkSch = { schedule_id: scheduleId(), student: student, teacher: teacher, days: days,
                       time: oneTime, length: length, start_date: start, end_date: end, times: timesCell,
-                      lengths: lengthsCell,
+                      lengths: lengthsCell, noTempSkip: true,
                       tz: String(body.tz || '').trim() || pair.tz || Session.getScriptTimeZone() };
       var bulkPlan = lessonPlan_(bulkSch, start, end, null);
       var bulkClash = scheduleClashes_(bulkSch, bulkPlan, null);
@@ -1192,7 +1248,7 @@ function scheduleSave(body) {
                    lengths: lengthsCell };
     var newClash = scheduleClashes_(newSch, lessonPlan_(newSch, '', null, null), null);
     if (newClash.length) return conflictOut_(newClash);
-    sh.appendRow([newId, student, teacher, days, oneTime, length, start, period, 'active', nowStamp(), who, nowStamp(), end, zoneNew, timesCell, lengthsCell]);
+    sh.appendRow([newId, student, teacher, days, oneTime, length, start, period, 'active', nowStamp(), who, nowStamp(), end, zoneNew, timesCell, lengthsCell, 'base', '']);
     /* the whole range is made now, once, so she sees the lessons the moment she saves */
     var first = makeLessonsFor_(newSch, '');
     return { ok: true, version: VERSION, added: true, schedule_id: newId, created: first, schedules: readSchedules() };
@@ -1503,6 +1559,54 @@ function dayAfter_(key) {
   return d ? dateKey(addDays(d, 1)) : '';
 }
 
+/* A temporary schedule governs its own period for that student: while it runs, the base
+   schedule makes no lesson, and the day after it ends the base is what runs again. */
+function tempCovers_(sch, date, rows) {
+  var list = rows || readSchedules();
+  for (var i = 0; i < list.length; i++) {
+    var t = list[i];
+    if (t.kind !== 'temporary') continue;
+    if (t.state !== 'active') continue;
+    if (t.schedule_id === sch.schedule_id) continue;
+    if (normText(t.student) !== normText(sch.student)) continue;
+    if (!t.start_date || !t.end_date) continue;
+    if (date >= t.start_date && date <= t.end_date) return t;
+  }
+  return null;
+}
+
+/* the base schedule's lessons inside a temporary one's period are taken away, so that period
+   belongs to the temporary schedule alone. A lesson that already happened, was marked, or has
+   a saved report is a record and stays, and it still blocks a clash. */
+function baseLessonsToRemove_(sid, from, to) {
+  var lessons = readLessons();
+  var today = todayKey();
+  var reported = {};
+  try {
+    var d = findReports('daily', {});
+    for (var i = 0; i < d.length; i++) if (d[i].lesson_id) reported[d[i].lesson_id] = 1;
+  } catch (e) {}
+  var out = [];
+  for (var j = 0; j < lessons.length; j++) {
+    var l = lessons[j];
+    if (l.schedule_id !== sid) continue;
+    if (l.date < from || l.date > to) continue;
+    if (l.date < today) continue;
+    if (l.status) continue;
+    if (reported[l.lesson_id]) continue;
+    out.push(l);
+  }
+  return out;
+}
+
+function deleteLessonRows_(rows) {
+  if (!rows || !rows.length) return 0;
+  var sh = lessonTab();
+  var at = rows.map(function (x) { return x.row; }).sort(function (a, b) { return b - a; });
+  for (var i = 0; i < at.length; i++) sh.deleteRow(at[i]);
+  return at.length;
+}
+
 /* every date this schedule covers from a date on that has no lesson row yet */
 function makeLessonsFor_(sch, fromKey) {
   var endDay = parseDay(sch.end_date);
@@ -1534,7 +1638,14 @@ function lessonPlan_(sch, fromKey, toKey, lessons) {
     who[normText(have[i].student) + '|' + normText(have[i].teacher) + '|' + have[i].date + '|' + have[i].time] = 1;
   }
   var out = [];
+  var schedRows = null;
+  var isTemp = String(sch.kind || 'base') === 'temporary';
   for (var d = 0; d < dates.length; d++) {
+    /* the base schedule stands aside for a temporary one's own period */
+    if (!isTemp && !sch.noTempSkip) {
+      if (!schedRows) schedRows = readSchedules();
+      if (tempCovers_(sch, dates[d], schedRows)) continue;
+    }
     var t = timeOn_(sch, dates[d]);
     if (existing[sch.schedule_id + '|' + dates[d] + '|' + t]) continue;
     if (who[normText(sch.student) + '|' + normText(sch.teacher) + '|' + dates[d] + '|' + t]) continue;

@@ -254,6 +254,9 @@
             margin-top: 10px; width: 100%; padding: 11px; border-radius: 13px; border: 1.5px solid #e2d6bd;
             background: #fff; color: var(--dark-gold); font-family: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer;
         }
+        /* a temporary schedule's own line: gold, so it reads as a period that ends */
+        .temp-line .v { color: #8e733f; font-weight: 800; }
+        .temp-line .k { color: #a08a5f; }
         .trial-tag {
             display: inline-block; margin: 0 0 4px; padding: 2px 9px; border-radius: 999px;
             background: #f3e6c8; color: #8e733f; font-size: 11px; font-weight: 800;
@@ -334,6 +337,16 @@
             </div>
             <button type="button" class="back-one" id="f-back"></button>
         </div>
+        <div class="card" id="temp-card" style="display:none">
+            <h3 id="temp-title"></h3>
+            <p class="del-note" id="temp-note"></p>
+            <div class="row">
+                <button type="button" class="btn" id="temp-replace"></button>
+                <button type="button" class="btn plain" id="temp-extra"></button>
+            </div>
+            <button type="button" class="back-one" id="temp-cancel"></button>
+        </div>
+
         <div class="card" id="one-card" style="display:none">
             <h3 id="one-title"></h3>
             <p class="msg ok" id="trial-note" style="display:none"></p>
@@ -577,6 +590,9 @@
         var dayTimes = {};
         var dayLengths = {};
         var editing = null;
+        /* her answer to the temporary-schedule question, and the save waiting for it */
+        var tempAnswer = '';
+        var tempPending = null;
         var schedules = [];
         var students = [];
         var teachers = [];
@@ -1175,7 +1191,7 @@
             var past = !!(x && !x.trial && !st && String(x.date) < todayKeyNow());
             if (past) {
                 return '<span class="sess-state scheduled not-recorded">' + STATUS_ICONS.scheduled
-                    + '<span class="lbl">' + esc(L('Not recorded', 'لم تُسجل')) + '</span></span>';
+                    + '<span class="lbl">' + esc(L('Not recorded', 'لم يتم التسجيل')) + '</span></span>';
             }
             if (!STATUS_WORDS[st]) return '<span class="sess-state none"></span>';
             var k = st;
@@ -1377,6 +1393,10 @@
                     + kv(L('Days', 'الأيام'), daysLabel(s.days))
                     + kv(L('Time and length', 'الوقت والمدة'), timesTextOf(s) + ' · ' + String(s.length) + ' ' + L('min', 'دقيقة'))
                     + '<div class="kv"><span class="k">' + esc(L('Period', 'الفترة')) + '</span><span class="v">' + ltr(s.start_date) + (s.end_date ? ' ' + esc(L('to', 'حتى')) + ' ' + ltr(s.end_date) : '') + '</span></div>'
+                    + (s.kind === 'temporary'
+                        ? '<div class="kv temp-line"><span class="k">' + esc(L('Temporary', 'مؤقت')) + '</span><span class="v">'
+                          + esc(L('ends', 'ينتهي في')) + ' ' + ltr(s.end_date) + '</span></div>'
+                        : '')
                     + (s.state === 'active' ? '' : '<div class="kv"><span class="k">' + esc(L('State', 'الحالة')) + '</span><span class="v">' + esc(L('stopped', 'موقوف')) + '</span></div>')
                     + '<div class="acts">'
                     + '<button type="button" class="mini gold" data-edit="' + esc(s.schedule_id) + '">' + L('Edit', 'تعديل') + '</button>'
@@ -1761,6 +1781,8 @@
 
         function clearForm() {
             editing = null;
+            tempAnswer = '';
+            document.getElementById('temp-card').style.display = 'none';
             picked = {};
             dayMode = 'same';
             dayTimes = {};
@@ -1773,6 +1795,53 @@
             document.getElementById('f-start').value = '';
             document.getElementById('f-end').value = '';
             paintStatic();
+        }
+
+        /* the base schedule this student already has in that period, if any */
+        function baseScheduleFor(student, start, end) {
+            var key = norm(student);
+            var last = end || start;
+            var hit = null;
+            schedules.forEach(function (s) {
+                if (norm(s.student) !== key) return;
+                if (s.kind === 'temporary') return;
+                if (s.state !== 'active') return;
+                if (!s.start_date) return;
+                var sEnd = s.end_date || s.start_date;
+                if (start <= sEnd && s.start_date <= last) hit = hit || s;
+            });
+            return hit;
+        }
+        function norm(x) { return String(x || '').replace(/\s+/g, ' ').trim().toLowerCase(); }
+
+        /* the question, inside the page: her phone swallows a browser dialog */
+        function askTemp(base, body) {
+            var card = document.getElementById('temp-card');
+            document.getElementById('temp-title').textContent =
+                L('This student already has a schedule in this period', 'هذا الطالب عنده جدول في الفترة دي');
+            document.getElementById('temp-note').textContent =
+                L('The new one runs ' + body.start_date + ' to ' + (body.end_date || body.start_date) +
+                  '. Replace the base schedule for that period, or keep it and make these extra lessons?',
+                  'الجدول الجديد من ' + body.start_date + ' إلى ' + (body.end_date || body.start_date) +
+                  '. أستبدل الجدول الأساسي في الفترة دي، ولا أسيبه والجديد يبقى حصص زيادة؟');
+            document.getElementById('temp-replace').textContent = L('Replace for the period', 'استبدال للفترة');
+            document.getElementById('temp-extra').textContent = L('Extra lessons', 'حصص زيادة');
+            document.getElementById('temp-cancel').textContent = L('Cancel', 'إلغاء');
+            card.style.display = 'block';
+            card.scrollIntoView({ block: 'center' });
+            tempAnswer = '';
+            tempPending = body;
+        }
+        document.getElementById('temp-replace').addEventListener('click', function () { answerTemp('temporary'); });
+        document.getElementById('temp-extra').addEventListener('click', function () { answerTemp('extra'); });
+        document.getElementById('temp-cancel').addEventListener('click', function () {
+            tempAnswer = ''; tempPending = null;
+            document.getElementById('temp-card').style.display = 'none';
+        });
+        function answerTemp(mode) {
+            tempAnswer = mode;
+            document.getElementById('temp-card').style.display = 'none';
+            document.getElementById('f-save').click();
         }
 
         [].forEach.call(document.querySelectorAll('#f-mode .mode'), function (b) {
@@ -1850,6 +1919,13 @@
             }
             if (!body.start_date) { setMsg(L('Pick the start date.', 'اختر تاريخ البداية.'), false); return; }
             if (editing) body.schedule_id = editing.schedule_id;
+            /* A student who already has a schedule in this period is a question, not a guess:
+               the new one stands in for the base one for the period, or its lessons are extra. */
+            if (!editing && !tempAnswer) {
+                var base = baseScheduleFor(body.student, body.start_date, body.end_date || body.start_date);
+                if (base) { askTemp(base, body); return; }
+            }
+            if (!editing && tempAnswer) body.mode = tempAnswer;
             btn.disabled = true;
             post(body)
                 .then(function (j) {
@@ -1861,10 +1937,13 @@
                     render();
                     /* the same details as a schedule she already has: its period was extended,
                        and she is told so, so a schedule that does not appear is no puzzle */
-                    setMsg(j.bulk
+                    setMsg(j.temporary
+                        ? L('A temporary schedule for that period. It ends on ' + (body.end_date || body.start_date) + ' and he goes back to his base schedule.',
+                            'جدول مؤقت للفترة دي، بينتهي في ' + (body.end_date || body.start_date) + ' ويرجع لجدوله الأساسي.')
+                        : (j.bulk
                         ? L('Added ' + j.created + ' lesson(s) to the schedule he already has with this teacher. No second schedule is made: the schedule stays the one you set.',
                             'أُضيفت ' + num(j.created) + ' حصة إلى الجدول الموجود مع هذا المعلم. لم يُنشأ جدول ثانٍ: الجدول يبقى كما حددتيه.')
-                        : L('Saved.', 'تم الحفظ.'), true);
+                        : L('Saved.', 'تم الحفظ.')), true);
                     loadLessons(true);
                 })
                 .catch(function (e) { setMsg(errText(e && e.message), false); })
