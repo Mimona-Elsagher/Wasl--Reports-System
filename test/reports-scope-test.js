@@ -170,5 +170,23 @@ function post(ctx, tok, body) {
   ok('supervision is not given the whole feed', post(ctx, sup, { action: 'findAll', kind: 'daily' }).error === 'not-admin');
 }
 
+/* ---- the pickers: only the names each person is actually linked to ---- */
+{
+  const ctx = fixture();
+  const teacher = ctx.saveToken('Menna Nour', 'teacher').token;
+  const student = ctx.saveToken('Haroun Alqirsh', 'student').token;
+  const admin = ctx.saveToken('Mimona Elsagher', 'admin').token;
+  const support = ctx.saveToken('Rabab', 'support').token;
+  const list = (tok, kind) => JSON.parse(ctx.doGet({ parameter: { action: 'list', kind: kind, token: tok } }).getContent()).names || [];
+  ok('a teacher\'s student picker is his own students', JSON.stringify(list(teacher, 'student')) === JSON.stringify(['Haroun Alqirsh', 'Salma Adel']), JSON.stringify(list(teacher, 'student')));
+  ok('a teacher\'s teacher picker is only himself', JSON.stringify(list(teacher, 'teacher')) === JSON.stringify(['Menna Nour']), JSON.stringify(list(teacher, 'teacher')));
+  ok('a student\'s teacher picker is his own teachers', JSON.stringify(list(student, 'teacher')) === JSON.stringify(['Aziza Elnelly', 'Menna Nour']), JSON.stringify(list(student, 'teacher')));
+  ok('a student\'s student picker is only himself', JSON.stringify(list(student, 'student')) === JSON.stringify(['Haroun Alqirsh']), JSON.stringify(list(student, 'student')));
+  ok('administration keeps the whole student list', list(admin, 'student').length === 2, JSON.stringify(list(admin, 'student')));
+  ok('administration keeps the whole teacher list', list(admin, 'teacher').length === 2, JSON.stringify(list(admin, 'teacher')));
+  ok('support keeps the whole student list', list(support, 'student').length === 2, JSON.stringify(list(support, 'student')));
+  ok('support keeps the whole teacher list', list(support, 'teacher').length === 2, JSON.stringify(list(support, 'teacher')));
+}
+
 console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');
 process.exit(fails ? 1 : 0);

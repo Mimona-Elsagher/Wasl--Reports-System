@@ -116,19 +116,27 @@
   }
 
   function load(kind) {
+    /* a teacher's and a student's pickers carry only their own names, and those come from the
+       bridge alone: the sheet's own feed would hand them the whole list, and a list cached on
+       this phone may belong to another role, so neither is used for them */
+    var selfOnly = isSelfOnly();
     var primary = CFG.SCRIPT_URL ? fromScript(kind) : fromSheet(kind);
     return primary
       .catch(function () {
+        if (selfOnly) return Promise.reject(new Error('unavailable'));
         return CFG.SCRIPT_URL ? fromSheet(kind) : Promise.reject(new Error('unavailable'));
       })
       .then(function (list) { return clean(list); })
       .then(function (list) {
         state[kind] = list;
-        var c = readCache(); c[kind] = list; c.at = Date.now(); writeCache(c);
+        if (!selfOnly) {
+          var c = readCache(); c[kind] = list; c.at = Date.now(); writeCache(c);
+        }
         fillFields(kind, list);
         return list;
       })
       .catch(function () {
+        if (selfOnly) { state[kind] = []; fillFields(kind, []); return []; }
         var c = readCache();
         state[kind] = clean(c[kind] || []);
         fillFields(kind, state[kind]);

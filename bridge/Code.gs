@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 86;
+var VERSION = 87;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -80,7 +80,18 @@ function doGet(e) {
     }
     if (action === 'list') {
       var k = p.kind === 'student' ? 'student' : 'teacher';
-      return json({ ok: true, version: VERSION, kind: k, names: readNames(k) });
+      var listRole = String((who && who.role) || '');
+      var listMe = cleanName(who && who.name);
+      var names = readNames(k);
+      /* Her rule: the pickers carry only the names the signed-in person is entitled to.
+         A teacher sees the students he actually teaches; a student sees the teachers he
+         actually has. Administration and support keep the whole list. */
+      if (listRole === 'teacher') {
+        names = (k === 'student') ? namesLinked_('teacher', listMe) : (listMe ? [listMe] : []);
+      } else if (listRole === 'student') {
+        names = (k === 'teacher') ? namesLinked_('student', listMe) : (listMe ? [listMe] : []);
+      }
+      return json({ ok: true, version: VERSION, kind: k, names: names });
     }
   } catch (err) {
     var code = errText(err);
@@ -1373,6 +1384,47 @@ function lessonCol_(name) {
   return i < 0 ? 0 : i + 1;
 }
 var LESSON_STATUSES = ['done', 'apologized', 'absent', 'teacher-apology', 'teacher-absent'];
+
+/* the names one person is actually linked to: the students of a teacher, or the teachers of a
+   student, taken from their schedules and their lessons and nothing else */
+function namesLinked_(role, me) {
+  var out = [], seen = {};
+  function add(n) {
+    var nm = cleanName(n);
+    if (!nm) return;
+    var key = normText(nm);
+    if (seen[key]) return;
+    seen[key] = 1;
+    out.push(nm);
+  }
+  try {
+    var sch = readSchedules();
+    for (var i = 0; i < sch.length; i++) {
+      if (role === 'teacher' && normText(sch[i].teacher) === normText(me)) add(sch[i].student);
+      if (role === 'student' && normText(sch[i].student) === normText(me)) add(sch[i].teacher);
+    }
+  } catch (e) {}
+  try {
+    var les = readLessons();
+    for (var j = 0; j < les.length; j++) {
+      if (role === 'teacher' && normText(les[j].teacher) === normText(me)) add(les[j].student);
+      if (role === 'student' && normText(les[j].student) === normText(me)) add(les[j].teacher);
+    }
+  } catch (e2) {}
+  /* a report he wrote about a student links them too, so a picker is never empty for a
+     teacher whose lessons were added by hand */
+  try {
+    ['daily', 'monthly'].forEach(function (kind) {
+      var rows = allReports(kind);
+      for (var i = 0; i < rows.length; i++) {
+        if (role === 'teacher' && normText(rows[i].teacher) === normText(me)) add(rows[i].student);
+        if (role === 'student' && normText(rows[i].student) === normText(me)) add(rows[i].teacher);
+      }
+    });
+  } catch (e3) {}
+  out.sort(function (a, b) { return String(a).localeCompare(String(b), 'ar'); });
+  return out;
+}
 
 /* the students a teacher is linked to: from their schedules and their lessons.
    A teacher's student field is a list to pick from, never typing. */
