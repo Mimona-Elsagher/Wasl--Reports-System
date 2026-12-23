@@ -59,11 +59,18 @@
         /* a control that is not meant to be there is not there, whatever its display is */
         .pdf-btn[hidden] { display: none; }
         .pdf-btn:active { background: #fffbeb; }
-        .print-row { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 0; }
+        /* one receipt is one block: the paper, then exactly two small controls at its end */
+        .paper-wrap { margin: 0 0 18px; }
+        .acts { display: flex; gap: 8px; justify-content: flex-end; margin: 10px 0 0; }
+        .mini { padding: 8px 13px; border-radius: 999px; border: 1.5px solid var(--gold); background: #fff;
+                color: var(--dark-gold); font-family: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; }
+        .mini:active { background: #f4ecdc; }
+        .mini.pay { border-color: #2f7a4d; color: #2f7a4d; }
+        .mini:disabled { opacity: .5; }
         @media print {
             body { background: #fff; }
             .app-shell { padding: 0; max-width: none; }
-            .top-row, .card, .msg, .print-row { display: none !important; }
+            .top-row, .card, .msg, .acts { display: none !important; }
             .paper { border: 0; border-radius: 0; padding: 0; }
         }
     </style>
@@ -108,13 +115,7 @@
 
         <p class="msg" id="msg"></p>
 
-        <div class="paper" id="paper" hidden></div>
-
-        <div class="print-row">
-            <button type="button" class="pdf-btn" id="share" disabled></button>
-            <button type="button" class="pdf-btn" id="print"></button>
-            <button type="button" class="pdf-btn" id="settle" hidden></button>
-        </div>
+        <div id="paper" hidden></div>
     </div>
 
     <script src="wasl-lang.js"></script>
@@ -180,14 +181,12 @@
             document.documentElement.dir = isAr() ? 'rtl' : 'ltr';
             document.title = 'Wasl Academy · ' + L('Receipt', 'إيصال');
             document.getElementById('title').textContent = L('Receipt', 'إيصال');
-            document.getElementById('sub').textContent = L('One month, one person.', 'شهر واحد، شخص واحد.');
+            document.getElementById('sub').textContent = L('One month, one person or every teacher.', 'شهر واحد، شخص واحد أو كل المعلمين.');
             document.getElementById('lbl-month').textContent = L('Month', 'الشهر');
             document.getElementById('lbl-who').textContent = L('Who', 'لمن');
             document.getElementById('lbl-name').textContent = L('Name', 'الاسم');
             document.getElementById('f-show').textContent = L('Show', 'اعرض');
-            document.getElementById('print').textContent = L('\uD83D\uDCC4 Print or save as PDF', '\uD83D\uDCC4 اطبع أو احفظ PDF');
-            document.getElementById('share').textContent = L('\uD83D\uDCE4 Share', '\uD83D\uDCE4 مشاركة');
-            document.getElementById('settle').textContent = L('\u2705 Mark paid', '\u2705 تم الدفع');
+
             document.getElementById('back').textContent = L('← Back', '→ رجوع');
             document.getElementById('lang-btn').textContent = L('العربية', 'English');
             var who = document.getElementById('f-who');
@@ -202,6 +201,13 @@
             var want = document.getElementById('f-who').value;
             var keep = el.value;
             el.innerHTML = '';
+            if (want === 'teacher') {
+                var all = document.createElement('option');
+                all.value = ALL;
+                all.textContent = L('All teachers', 'كل المعلمين');
+                if (keep === ALL) all.selected = true;
+                el.appendChild(all);
+            }
             people.filter(function (p) { return p.role === want; }).forEach(function (p) {
                 var o = document.createElement('option');
                 o.value = p.name;
@@ -233,8 +239,7 @@
                 });
         }
 
-        var current = null;   /* the receipt on the page, so share sends the same one */
-        var currentData = null;   /* the numbers behind it, so a language change can redraw it */
+        var lastList = [];   /* the receipts on the page, so a language change can redraw them */
 
         /* the teacher's receipt: the pay, the cut named, and the counts behind it.
            the student's: the payment only, no attendance counts. One list feeds the page and
@@ -242,8 +247,6 @@
         function receiptRows(j) {
             var rows = [];
             if (j.who === 'teacher') {
-                /* the same lines, in the same order, as the teacher's accounting page: every one
-                   of them, even at zero, so the receipt and the page can be read side by side */
                 rows.push({ label: L('Attended', 'حضرها'), value: String(Number(j.done || 0)) });
                 rows.push({ label: L('Absent', 'غياب'), value: String(Number(j.absent || 0)) });
                 rows.push({ label: L('Apology', 'اعتذار'), value: String(Number(j.apologies || 0)) });
@@ -259,7 +262,6 @@
                             kind: Number(j.deductions_manual || 0) ? 'cut' : '' });
                 if (j.deductions_reason) rows.push({ label: L('Deduction reason', 'سبب الخصم'), value: String(j.deductions_reason) });
                 rows.push({ label: L('The pay', 'المبلغ'), value: pounds(j.amount), kind: 'total' });
-                /* once she settles the month, the receipt says so, with the day */
                 if (j.settled) rows.push({ label: L('Paid', 'مدفوع'), value: dateText(String(j.paid_at || '').slice(0, 10)), kind: 'paid' });
             } else {
                 rows.push({ label: L('Payment day', 'يوم الدفع'), value: dateText(j.due_date) });
@@ -274,52 +276,67 @@
                      file: 'Wasl-' + String(j.month || '') + '-' + String(j.name || '').replace(/\s+/g, '-') + '.pdf' };
         }
 
-        function draw(j) {
-            currentData = j;
-            current = receiptRows(j);
-            var paper = document.getElementById('paper');
-            var html = current.rows.map(function (r) {
-                var cls = 'line' + (r.kind === 'total' ? ' total' : (r.kind === 'cut' ? ' cut' : (r.kind === 'paid' ? ' paid' : '')));
-                return '<div class="' + cls + '"><span>' + esc(r.label) + '</span><b>' + esc(r.value) + '</b></div>';
+        function paperHtml(r) {
+            var lines = r.rows.map(function (row) {
+                var cls = 'line' + (row.kind === 'total' ? ' total' : (row.kind === 'cut' ? ' cut' : (row.kind === 'paid' ? ' paid' : '')));
+                return '<div class="' + cls + '"><span>' + esc(row.label) + '</span><b>' + esc(row.value) + '</b></div>';
             }).join('');
-            paper.innerHTML = '<div class="paper-head">'
-                + '<div class="brand">' + esc(current.brand) + '</div>'
-                + '<div class="what">' + esc(current.what) + '</div>'
-                + '<div class="who">' + esc(current.name) + '</div>'
-                + '</div>' + html
-                + '<div class="foot">' + esc(current.foot) + '</div>';
-            paper.hidden = false;
-            var sh = document.getElementById('share');
-            if (sh) sh.disabled = false;
-            /* the month is settled from here, with the receipt she is about to send */
-            var st = document.getElementById('settle');
-            if (st) {
-                var canSettle = (j.who === 'teacher' && role.role === 'admin' && !j.settled);
-                st.hidden = !canSettle;
-            }
+            return '<div class="paper"><div class="paper-head">'
+                + '<div class="brand">' + esc(r.brand) + '</div>'
+                + '<div class="what">' + esc(r.what) + '</div>'
+                + '<div class="who">' + esc(r.name) + '</div>'
+                + '</div>' + lines
+                + '<div class="foot">' + esc(r.foot) + '</div></div>';
         }
 
-        function settleHere() {
-            if (!currentData || currentData.who !== 'teacher') return;
-            var btn = document.getElementById('settle');
+        /* every receipt is its own block, with exactly two controls at its end: mark it paid,
+           and the one share control that also saves (the phone's own sheet offers both) */
+        function renderAll(list) {
+            lastList = list || [];
+            var box = document.getElementById('paper');
+            box.innerHTML = '';
+            if (!lastList.length) { box.hidden = true; return; }
+            lastList.forEach(function (j) {
+                var r = receiptRows(j);
+                var wrap = document.createElement('div');
+                wrap.className = 'paper-wrap';
+                wrap.innerHTML = paperHtml(r);
+                var acts = document.createElement('div');
+                acts.className = 'acts';
+                if (j.who === 'teacher' && role.role === 'admin' && !j.settled) {
+                    var pay = document.createElement('button');
+                    pay.type = 'button';
+                    pay.className = 'mini pay';
+                    pay.textContent = L('\u2705 Mark paid', '\u2705 تم الدفع');
+                    pay.addEventListener('click', function () { settleOne(j, pay); });
+                    acts.appendChild(pay);
+                }
+                var sh = document.createElement('button');
+                sh.type = 'button';
+                sh.className = 'mini share';
+                sh.textContent = L('\uD83D\uDCE4 Share', '\uD83D\uDCE4 مشاركة');
+                sh.addEventListener('click', function () { shareOne(r); });
+                acts.appendChild(sh);
+                wrap.appendChild(acts);
+                box.appendChild(wrap);
+            });
+            box.hidden = false;
+        }
+
+        function settleOne(j, btn) {
             if (btn) btn.disabled = true;
             setMsg(L('Saving…', 'جارٍ الحفظ…'));
-            post({ action: 'settleSet', teacher: currentData.name, month: currentData.month,
+            post({ action: 'settleSet', teacher: j.name, month: j.month,
                    __role: role.role, __staff: role.name || '' })
-                .then(function (j) {
-                    if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                .then(function (r) {
+                    if (!r || !r.ok) throw new Error((r && r.error) || 'failed');
                     setMsg(L('Saved.', 'تم الحفظ.'), true);
-                    return post({ action: 'receipt', who: 'teacher', name: currentData.name,
-                                  month: currentData.month, __role: role.role, __staff: role.name || '' });
-                })
-                .then(function (j) {
-                    if (!j || !j.ok) return;
-                    draw(j);   /* the receipt now says مدفوع, with the day */
+                    return show(1);
                 })
                 .catch(function () {
                     setMsg(L('Could not settle the month, try again.', 'تعذّر تسوية الشهر، حاول مرة أخرى.'), false);
-                })
-                .then(function () { if (btn) btn.disabled = false; });
+                    if (btn) btn.disabled = false;
+                });
         }
 
         /* the same receipt drawn on a canvas: that drawing is what the shared PDF holds */
@@ -399,62 +416,77 @@
             }
         } catch (e) {}
 
+        /* "all teachers" is the one list she asked for: every receipt of the month, one after
+           another, each with its own paid state and its own two controls */
+        var ALL = '__all';
+
         function show(attempt) {
             var month = String(document.getElementById('f-month').value || '');
+            var who = document.getElementById('f-who').value;
             var name = String(document.getElementById('f-name').value || '');
             if (!month) { setMsg(L('Pick the month.', 'اختاري الشهر.'), false); return; }
             if (!name) { setMsg(L('Pick a name.', 'اختاري الاسم.'), false); return; }
+            var names = (who === 'teacher' && name === ALL)
+                ? people.filter(function (p) { return p.role === 'teacher'; }).map(function (p) { return p.name; })
+                : [name];
+            if (!names.length) { setMsg(L('No names', 'لا توجد أسماء'), false); return; }
             setMsg(L('Loading…', 'جارٍ التحميل…'));
-            post({ action: 'receipt', who: document.getElementById('f-who').value, name: name, month: month,
-                   __role: role.role, __staff: role.name || '' })
-                .then(function (j) {
-                    if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
-                    draw(j);
-                    setMsg('', true);
-                })
-                .catch(function (e) {
-                    document.getElementById('paper').hidden = true;
-                    if (!attempt) { setTimeout(function () { show(1); }, 1500); return; }
-                    var code = String((e && e.message) || '');
-                    setMsg(code === 'no such student'
-                        ? L('That name is not in the students list.', 'هذا الاسم ليس في قائمة الطلاب.')
-                        : L('Could not build the receipt, try again.', 'تعذّر تجهيز الإيصال، حاول مرة أخرى.'), false);
+            var got = [];
+            var failed = null;
+            var chain = Promise.resolve();
+            names.forEach(function (n) {
+                chain = chain.then(function () {
+                    return post({ action: 'receipt', who: who, name: n, month: month,
+                                  __role: role.role, __staff: role.name || '' })
+                        .then(function (j) {
+                            if (!j || !j.ok) { if (!failed) failed = String((j && j.error) || 'failed'); return; }
+                            got.push(j);
+                        });
                 });
+            });
+            chain.then(function () {
+                if (got.length) {
+                    renderAll(got);
+                    setMsg('', true);
+                    return;
+                }
+                document.getElementById('paper').hidden = true;
+                if (!attempt) { setTimeout(function () { show(1); }, 1500); return; }
+                setMsg(failed === 'no such student'
+                    ? L('That name is not in the students list.', 'هذا الاسم ليس في قائمة الطلاب.')
+                    : L('Could not build the receipt, try again.', 'تعذّر تجهيز الإيصال، حاول مرة أخرى.'), false);
+            })['catch'](function () {
+                document.getElementById('paper').hidden = true;
+                if (!attempt) { setTimeout(function () { show(1); }, 1500); return; }
+                setMsg(L('Could not build the receipt, try again.', 'تعذّر تجهيز الإيصال، حاول مرة أخرى.'), false);
+            });
+        }
+
+        /* the one control: the phone's own share sheet with the PDF attached, built inside the
+           tap. A phone that cannot share files gets the print dialog instead of an error. */
+        function shareOne(r) {
+            var file;
+            try { file = receiptFile(r); }
+            catch (e) { window.print(); return; }
+            var canFiles = !!(navigator.canShare && navigator.share && navigator.canShare({ files: [file] }));
+            if (!canFiles) { window.print(); return; }
+            navigator.share({ files: [file], title: r.file }).catch(function (err) {
+                if (err && err.name === 'NotAllowedError') window.print();
+            });
         }
 
         document.getElementById('f-show').addEventListener('click', function () { show(0); });
         document.getElementById('f-who').addEventListener('change', function () {
             fillNames();
             document.getElementById('paper').hidden = true;
-            current = null;
-            document.getElementById('share').disabled = true;
-            document.getElementById('settle').hidden = true;
-        });
-        document.getElementById('print').addEventListener('click', function () {
-            if (!document.getElementById('paper').hidden) window.print();
-        });
-        /* the phone's own share sheet, with the PDF attached. Built inside the tap, so the
-           browser still counts it as her gesture; a browser that cannot share files gets the
-           print dialog instead of an error. */
-        document.getElementById('settle').addEventListener('click', settleHere);
-
-        document.getElementById('share').addEventListener('click', function () {
-            if (!current) return;
-            var file;
-            try { file = receiptFile(current); }
-            catch (e) { window.print(); return; }
-            var canFiles = !!(navigator.canShare && navigator.share && navigator.canShare({ files: [file] }));
-            if (!canFiles) { window.print(); return; }
-            navigator.share({ files: [file], title: current.file }).catch(function (err) {
-                if (err && err.name === 'NotAllowedError') window.print();
-            });
+            lastList = [];
         });
         document.getElementById('back').addEventListener('click', function () { location.href = 'accounting.html'; });
         document.getElementById('lang-btn').addEventListener('click', function () {
             if (window.WASL_LANG) WASL_LANG.toggle();
             paintStatic();
-            /* the receipt itself is redrawn in the other language, not left as it was */
-            if (currentData) draw(currentData);
+            /* every receipt on the page is redrawn in the other language, not left as it was */
+            if (lastList.length) renderAll(lastList);
         });
 
         paintStatic();

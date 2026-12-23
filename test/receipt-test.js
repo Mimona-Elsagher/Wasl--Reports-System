@@ -33,19 +33,20 @@ const PROBE = `<script>setTimeout(function(){
     return [].slice.call(document.getElementById('f-name').options).map(function (o) { return o.value; });
   }
   document.getElementById('f-month').value = '2026-12';
-  var s0 = document.getElementById('settle');
-  out.settleVisibleBefore = !!s0 && getComputedStyle(s0).display !== 'none';
+  out.settleVisibleBefore = !!document.querySelector('.acts .mini.pay');
   out.teacherNames = who('teacher');
   document.getElementById('f-show').click();
   setTimeout(function () {
     out.teacher = txt().replace(/\\s+/g, ' ').trim();
+    out.acts = document.querySelectorAll('.paper-wrap:first-child .acts .mini').length;
+    out.papers = document.querySelectorAll('.paper-wrap').length;
     /* the same receipt, after switching to Arabic */
     document.getElementById('lang-btn').click();
     out.switched = txt().replace(/\\s+/g, ' ').trim();
     document.getElementById('lang-btn').click();
-    var st = document.getElementById('settle');
-    out.settleShown = !!st && st.hidden === false;
-    if (st && !st.hidden) st.click();
+    var st = document.querySelector('.acts .mini.pay');
+    out.settleShown = !!st;
+    if (st) st.click();
     setTimeout(function () {
       out.afterSettle = txt().replace(/\\s+/g, ' ').trim();
       /* now the student side, which had no names at all */
@@ -54,8 +55,18 @@ const PROBE = `<script>setTimeout(function(){
       document.getElementById('f-show').click();
       setTimeout(function () {
         out.student = txt().replace(/\\s+/g, ' ').trim();
+        /* every teacher at once: one block each */
+        who('teacher');
+        var sel = document.getElementById('f-name');
+        sel.value = '__all';
+        document.getElementById('f-show').click();
+        setTimeout(function () {
+          out.allBlocks = document.querySelectorAll('.paper-wrap').length;
+          out.allText = document.getElementById('paper').innerText.replace(/\\s+/g, ' ').trim().slice(0, 400);
+          document.body.setAttribute('data-view', JSON.stringify(out));
+        }, 2000);
+        return;
         out.msg = msg();
-        document.body.setAttribute('data-view', JSON.stringify(out));
       }, 1500);
     }, 1600);
   }, 900);
@@ -71,12 +82,17 @@ const server = http.createServer((req, res) => {
     req.on('end', () => {
       let p = {};
       try { p = JSON.parse(b || '{}'); } catch (e) {}
-      if (p.action === 'receiptNames') return send(res, { ok: true, version: 76, teachers: ['Menna Nour'], students: ['Haroun Alqirsh'] });
+      if (p.action === 'receiptNames') return send(res, { ok: true, version: 76, teachers: ['Menna Nour', 'Hagar AbdulMoneam'], students: ['Haroun Alqirsh'] });
       if (p.action === 'settleSet') {
         SETTLED = true;
         return send(res, { ok: true, version: 76, settled: [], amount: 300 });
       }
       if (p.action === 'receipt') {
+        if (p.who === 'teacher' && p.name !== 'Menna Nour') {
+          return send(res, { ok: true, version: 76, who: 'teacher', name: p.name, month: '2026-12', from: '2026-12-01', to: '2026-12-31',
+            amount: 100, done: 1, absent: 0, apologies: 0, teacher_absent: 0, teacher_apologies: 0, waiting: 0,
+            unpaid_done: 0, late_report: 0, deductions: 0, deductions_manual: 0, deductions_reason: '', settled: false });
+        }
         if (p.who === 'teacher' && SETTLED) return send(res, Object.assign({}, RECEIPTS[p.who + '|' + p.name], { settled: true, paid_at: '2026-12-23 04:30:00', paid_amount: 300 }));
         const hit = RECEIPTS[p.who + '|' + p.name];
         if (!hit) return send(res, { ok: false, error: 'no such student' });
@@ -137,9 +153,11 @@ function ok(name, cond, extra) {
   await new Promise(r => server.listen(PORT, r));
 
   let v = await view('en');
-  ok('the teacher list holds teachers only', JSON.stringify(v.teacherNames) === JSON.stringify(['Menna Nour']), JSON.stringify(v.teacherNames));
+  ok('the teacher list opens with كل المعلمين and then the names',
+     JSON.stringify(v.teacherNames) === JSON.stringify(['__all', 'Menna Nour', 'Hagar AbdulMoneam']), JSON.stringify(v.teacherNames));
   ok('the student list holds students only', JSON.stringify(v.studentNames) === JSON.stringify(['Haroun Alqirsh']), JSON.stringify(v.studentNames));
   ok('no settle action before there is a receipt to settle', v.settleVisibleBefore === false, String(v.settleVisibleBefore));
+  ok('each receipt carries exactly two controls', v.acts === 2, String(v.acts));
   ok('a teacher receipt carries the settle action', v.settleShown === true, String(v.settleShown));
   ok('pressing it settles the month and the receipt says paid, with the day',
      /Paid/.test(v.afterSettle || '') && /23\/12\/2026/.test(v.afterSettle || ''), (v.afterSettle || '').slice(0, 220));
@@ -160,6 +178,8 @@ function ok(name, cond, extra) {
   ok('and carries no attendance counts at all',
      !/Attended/.test(v.student || '') && !/apologies/i.test(v.student || '') && !/Absent/.test(v.student || ''), (v.student || '').slice(0, 200));
   ok('switching who clears the old receipt', v.hiddenOnSwitch === true);
+  ok('كل المعلمين draws every teacher, one block each', v.allBlocks === 2, String(v.allBlocks));
+  ok('and each block is a full receipt', /Menna Nour/.test(v.allText || '') && /Hagar AbdulMoneam/.test(v.allText || ''), (v.allText || '').slice(0, 200));
 
   v = await view('ar');
   ok('Arabic: the receipt is إيصال', /إيصال/.test(v.teacher || ''), (v.teacher || '').slice(0, 120));

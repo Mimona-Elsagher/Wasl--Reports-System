@@ -31,26 +31,31 @@ try {
     } });
 } catch (e) { window.__stubError = String(e); }
 window.print = function () { window.__printed++; };
+window.__err = '';
+window.addEventListener('error', function (e) { window.__err += String(e.message) + ' | '; });
 </script>`;
 
 const PROBE = `<script>setTimeout(function(){
   var out = {};
-  out.stubError = window.__stubError || '';
-  out.label = (document.getElementById('share') || {}).textContent || '';
-  out.disabledBefore = (document.getElementById('share') || {}).disabled;
+  out.stubError = (window.__stubError || '') + ' ERR:' + (window.__err || '');
+  out.label = '';
+  out.disabledBefore = !document.querySelector('.acts .mini.share');
   document.getElementById('f-month').value = '2026-12';
   document.getElementById('f-who').value = 'teacher';
   document.getElementById('f-who').dispatchEvent(new Event('change', { bubbles: true }));
   document.getElementById('f-show').click();
   setTimeout(function () {
-    out.enabledAfter = (document.getElementById('share') || {}).disabled === false;
-    document.getElementById('share').click();
+    var shBtn = document.querySelector('.acts .mini.share');
+    out.label = shBtn ? shBtn.textContent : '';
+    out.enabledAfter = !!shBtn && shBtn.disabled === false;
+    if (shBtn) shBtn.click();
     setTimeout(function () {
       out.shared = window.__shared;
       /* now a browser that cannot share files: it must print, not fail */
       window.__noShare = true;
       window.__printed = 0;
-      document.getElementById('share').click();
+      var sb = document.querySelector('.acts .mini.share');
+      if (sb) sb.click();
       setTimeout(function () {
         out.printed = window.__printed;
         document.body.setAttribute('data-view', JSON.stringify(out));
@@ -141,7 +146,7 @@ function ok(name, cond, extra) {
   ok('the share label is two words at most, with the reports icon',
      /\uD83D\uDCE4/.test(v.label || '') && /مشاركة/.test(v.label || '')
        && (v.label || '').replace(/[\u{1F300}-\u{1FAFF}]/gu, '').trim().split(/\s+/).length <= 2, v.label);
-  ok('it is dead until there is a receipt to share', v.disabledBefore === true, String(v.disabledBefore));
+  ok('no share control before there is a receipt', v.disabledBefore === true, String(v.disabledBefore));
   ok('and alive once the receipt is drawn', v.enabledAfter === true, String(v.enabledAfter));
   ok('a real PDF file goes to the share sheet',
      !!v.shared && v.shared.type === 'application/pdf' && /^Wasl-2026-12-Menna-Nour\.pdf$/.test(v.shared.name || ''),
