@@ -256,6 +256,19 @@
 
         /* the same set of counts the teacher's receipt carries, in the same order: one shape for
            the total at the top and for each student's block */
+        /* the lesson's own instant decides, in the reader's clock: a lesson whose time has not
+           come yet is never counted as missing a record */
+        function lessonPassed(x) {
+            var iso = String((x && x.start_utc) || '').trim();
+            if (iso) {
+                var t = Date.parse(iso);
+                if (!isNaN(t)) return t < Date.now();
+            }
+            var d = String((x && x.date) || '').trim();
+            if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return d < dayKey(new Date());
+            return true;
+        }
+
         function blankCounts(name) {
             return { name: name || '', lessons: 0, done: 0, absent: 0, apology: 0,
                      teacherAbsent: 0, teacherApology: 0, unmarked: 0 };
@@ -267,7 +280,7 @@
                 [L('Apology', 'اعتذار'), s.apology, ''],
                 [L('Teacher absence', 'غياب من المعلم'), s.teacherAbsent, ''],
                 [L('Teacher apology', 'اعتذار من المعلم'), s.teacherApology, ''],
-                [L('Not recorded', 'بلا حالة بعد'), s.unmarked, ''],
+                [L('Not recorded', 'لم يتم التسجيل'), s.unmarked, ''],
                 [L('Total lessons', 'إجمالي الحصص'), s.lessons, 'sum'],
                 [L('Total attended', 'إجمالي الحضور'), s.done, 'sum']
             ].map(function (c) {
@@ -293,7 +306,8 @@
                 else if (st === 'teacher-absent') by[n].teacherAbsent++;
                 else if (st === 'teacher-apology') by[n].teacherApology++;
                 else if (st) by[n].apology++;
-                else by[n].unmarked++;
+                /* a lesson still to come is not "not recorded": only the past can be */
+                else if (lessonPassed(x)) by[n].unmarked++;
             });
             var names = Object.keys(by).sort(function (a, b) { return by[b].lessons - by[a].lessons || a.localeCompare(b, 'ar'); });
             if (!names.length) {

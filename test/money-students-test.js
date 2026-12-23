@@ -186,7 +186,7 @@ function ok(name, cond, extra) {
   ok('Arabic: the list reads كل الطلاب first', /كل الطلاب/.test((v.options || [])[0] || ''), JSON.stringify(v.options));
   ok('Arabic: the total block carries the same lines', /إجمالي الحصص/.test(v.total || '')
      && /غياب من المعلم/.test(v.total || '') && /اعتذار من المعلم/.test(v.total || '')
-     && /بلا حالة بعد/.test(v.total || ''), String(v.total).slice(0, 200));
+     && /لم يتم التسجيل/.test(v.total || ''), String(v.total).slice(0, 200));
   ok('Arabic: the breakdown is Arabic', /حضرها/.test((v.blocks || [])[0] || '') && /إجمالي الحصص/.test((v.blocks || [])[0] || '')
      && /غياب من المعلم/.test((v.blocks || [])[0] || ''), (v.blocks || [])[0]);
   ok('Arabic: the amount reads الشهري', /الشهري: 40 \$/.test((v.feeRows || [])[0] || ''), JSON.stringify(v.feeRows));

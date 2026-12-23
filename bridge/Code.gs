@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 80;
+var VERSION = 81;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -2826,6 +2826,18 @@ function reportIsLate_(l, nowMs) {
   return (nowMs || Date.now()) > start + LATE_REPORT_HOURS * 3600 * 1000;
 }
 
+/* a lesson that has not happened yet is not "not recorded": only the past can be unrecorded */
+function lessonPassed(l) {
+  var iso = String((l && l.start_utc) || '').trim();
+  if (iso) {
+    var t = Date.parse(iso);
+    if (!isNaN(t)) return t < Date.now();
+  }
+  var d = String((l && l.date) || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return d < cairoToday();
+  return true;
+}
+
 function earningsOf(lessons, rates, teacher, places, deductions) {
   var withReport = {};
   try {
@@ -2846,7 +2858,7 @@ function earningsOf(lessons, rates, teacher, places, deductions) {
   for (var j = 0; j < lessons.length; j++) {
     var l = lessons[j];
     if (l.trial) { out.trial++; continue; }
-    if (!l.status) { out.waiting++; continue; }
+    if (!l.status) { if (lessonPassed(l)) out.waiting++; continue; }
     var pays = false;
     var late = false;
     var nowMs = Date.now();
@@ -3117,7 +3129,7 @@ function lessonSummary(body) {
     var l = all[j];
     /* a trial lesson is never paid: not for done, not for a report, not for absent */
     if (l.trial) { out.trial++; continue; }
-    if (!l.status) { out.waiting++; continue; }
+    if (!l.status) { if (lessonPassed(l)) out.waiting++; continue; }
     out.marked++;
     if (l.status === 'done') {
       out.done++;

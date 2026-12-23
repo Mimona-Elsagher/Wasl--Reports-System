@@ -269,7 +269,7 @@
                 rows.push({ label: L('Apology', 'اعتذار'), value: String(Number(j.apologies || 0)) });
                 rows.push({ label: L('Teacher absence', 'غياب من المعلم'), value: String(Number(j.teacher_absent || 0)) });
                 rows.push({ label: L('Teacher apology', 'اعتذار من المعلم'), value: String(Number(j.teacher_apologies || 0)) });
-                rows.push({ label: L('Not recorded', 'بلا حالة بعد'), value: String(Number(j.waiting || 0)) });
+                rows.push({ label: L('Not recorded', 'لم يتم التسجيل'), value: String(Number(j.waiting || 0)) });
                 rows.push({ label: L('Done without a report', 'تمت من غير تقرير'), value: String(Number(j.unpaid_done || 0)) });
                 rows.push({ label: L('Late reports (10% cut)', 'تقارير متأخرة (خصم ١٠٪)'),
                             value: String(Number(j.late_report || 0)) + (Number(j.deductions || 0) ? ' \u00b7 \u2212 ' + pounds(j.deductions) : ''),
