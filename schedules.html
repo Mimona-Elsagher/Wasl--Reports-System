@@ -875,7 +875,7 @@
             if (m === 'row changed') return L('Someone changed that row a moment ago, reload and try again.', 'غيّر أحدهم هذا الصف قبل لحظات، حدّث الصفحة وحاول مرة أخرى.');
             if (m === 'not-your-lesson') return L('That lesson belongs to another teacher.', 'هذه الحصة لمعلّم آخر.');
             if (m === 'only-admin-deletes') return L('Only administration can delete that.', 'الإدارة وحدها تحذف ده.');
-            if (m === 'duplicate-name') return L('That name is already there.', 'الاسم ده موجود بالفعل.');
+            if (m === 'duplicate-name') return L('That name is already there.', 'هذا الاسم موجود بالفعل.');
             if (m === 'no names') return L('The names list is empty.', 'قائمة الأسماء فاضية.');
             /* the save never reached the server, so nothing was written */
             if (m === 'failed' || /Failed to fetch|NetworkError|Unexpected token|JSON/.test(String(m))) {
@@ -1828,12 +1828,12 @@
         function askTemp(base, body) {
             var card = document.getElementById('temp-card');
             document.getElementById('temp-title').textContent =
-                L('This student already has a schedule in this period', 'هذا الطالب عنده جدول في الفترة دي');
+                L('This student already has a schedule in this period', 'هذا الطالب عنده جدول في هذه الفترة');
             document.getElementById('temp-note').textContent =
                 L('The new one runs ' + body.start_date + ' to ' + (body.end_date || body.start_date) +
                   '. Replace the base schedule for that period, or keep it and make these extra lessons?',
                   'الجدول الجديد من ' + body.start_date + ' إلى ' + (body.end_date || body.start_date) +
-                  '. أستبدل الجدول الأساسي في الفترة دي، ولا أسيبه والجديد يبقى حصص زيادة؟');
+                  '. أستبدل الجدول الأساسي في هذه الفترة، أم أتركه ويصبح الجديد حصصًا إضافية؟');
             document.getElementById('temp-replace').textContent = L('Replace for the period', 'استبدال للفترة');
             document.getElementById('temp-extra').textContent = L('Extra lessons', 'حصص زيادة');
             document.getElementById('temp-cancel').textContent = L('Cancel', 'إلغاء');
