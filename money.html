@@ -51,6 +51,13 @@
         .ded { flex: 0 0 auto; padding: 5px 10px; border-radius: 999px; border: 1.5px solid var(--gold);
                background: #fff; color: var(--dark-gold); font-family: inherit; font-size: 12px;
                font-weight: 800; cursor: pointer; }
+        /* each deduction she made: its reason and its money on one line, and the line opens it */
+        .dedline { display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+                   width: 100%; margin: 3px 0 0; padding: 7px 9px; border-radius: 10px;
+                   border: 1px dashed #e2d6bd; background: #fffdf8; font-family: inherit;
+                   font-size: 12px; font-weight: 700; color: #8a5a2b; cursor: pointer; text-align: start; }
+        .dedline b { color: #b07a12; font-weight: 800; white-space: nowrap; }
+        .dedline .dl-why { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .ded-box { display: flex; flex-direction: column; gap: 8px; margin-top: 10px;
                    padding-top: 10px; border-top: 1px dashed #efe4cf; }
         .ded-box input { width: 100%; padding: 9px 11px; border-radius: 11px; border: 1.5px solid #e2d6bd;
@@ -292,10 +299,11 @@
                     /* a cut in pay is never invisible: the count and the money taken, on its own line */
                     [L('late reports (10% cut)', 'تقارير متأخرة (خصم ١٠٪)'), num(t.late_report),
                      num(t.late_deduction) ? L('−' + money(t.late_deduction) + ' taken off', '−' + money(t.late_deduction) + ' مخصومة') : ''],
-                    /* what she took off herself, with the reason she typed */
+                    /* what she took off herself: the total on one line, and each cut below it as
+                       its own line she can open, change or cancel */
                     [L('deduction', 'خصم'),
                      num(t.deductions_manual) ? '−' + money(t.deductions_manual) : money(0),
-                     (isAdmin && t.deductions_reason) ? String(t.deductions_reason) : '']
+                     '']
                 ];
                 var countsHtml = counts.map(function (c) {
                     return '<div class="cnt"><span class="cn">' + esc(c[0]) + (c[2] ? ' <i>· ' + esc(c[2]) + '</i>' : '') + '</span><b>' + c[1] + '</b></div>';
@@ -310,7 +318,7 @@
                     + (isAdmin ? '<button type="button" class="ded" data-ded="' + esc(t.teacher || '') + '">'
                         + esc(L('Deduct', 'خصم')) + '</button>' : '')
                     + '</div>'
-                    + '<div class="counts">' + countsHtml + '</div>' + warn + '</div></div>';
+                    + '<div class="counts">' + countsHtml + dedLines(t) + '</div>' + warn + '</div></div>';
             }).join('');
             document.getElementById('lines').innerHTML = lines || '<div class="empty">' + L('Nothing in that period.', 'لا يوجد شيء في هذه الفترة.') + '</div>';
             /* trials are outside the money: a count on its own line, never inside a total */
@@ -339,6 +347,19 @@
                 trialEl.style.display = 'none';
                 trialEl.textContent = '';
             }
+        }
+
+        /* every deduction she made in this period, one line each: the amount, the reason, and the
+           whole line opens it so she can change either or cancel it */
+        function dedLines(t) {
+            if (!isAdmin) return '';
+            var list = (t && t.deductions_list) || [];
+            return list.map(function (d) {
+                return '<button type="button" class="dedline" data-dedrow="' + esc(String(d.row || '')) + '"'
+                    + ' data-amt="' + esc(String(d.amount || '')) + '" data-why="' + esc(String(d.reason || '')) + '">'
+                    + '<span class="dl-why">' + esc(String(d.reason || '')) + '</span>'
+                    + '<b>−' + esc(money(d.amount)) + '</b></button>';
+            }).join('');
         }
 
         /* she adds a deduction in place: the amount and the reason, in the month she is reading.
@@ -382,11 +403,63 @@
         }
 
         document.getElementById('lines').addEventListener('click', function (ev) {
+            var line = ev.target.closest ? ev.target.closest('[data-dedrow]') : null;
+            if (line) {
+                openDedRow(line);
+                return;
+            }
             var b = ev.target.closest ? ev.target.closest('[data-ded]') : null;
             if (!b) return;
             var card = b.closest ? b.closest('.tcard') : null;
             openDedEditor(card, b.getAttribute('data-ded'));
         });
+
+        /* a cut already made: the same two fields, filled in, plus the way to cancel it */
+        function openDedRow(line) {
+            if (!line || line.parentNode.querySelector('.ded-box')) return;
+            var row = line.getAttribute('data-dedrow');
+            var box = document.createElement('div');
+            box.className = 'ded-box';
+            box.innerHTML = '<input type="text" inputmode="decimal" class="ded-amt" value="' + esc(line.getAttribute('data-amt')) + '">'
+                + '<input type="text" class="ded-why" value="' + esc(line.getAttribute('data-why')) + '">'
+                + '<div class="ded-actions"><button type="button" class="ded-save">' + esc(L('Save', 'حفظ')) + '</button>'
+                + '<button type="button" class="ded-remove">' + esc(L('Cancel the deduction', 'إلغاء الخصم')) + '</button>'
+                + '<button type="button" class="ded-cancel">' + esc(L('Close', 'إغلاق')) + '</button></div>';
+            line.parentNode.insertBefore(box, line.nextSibling);
+            box.querySelector('.ded-cancel').addEventListener('click', function () {
+                if (box.parentNode) box.parentNode.removeChild(box);
+            });
+            box.querySelector('.ded-save').addEventListener('click', function () {
+                var raw = String(box.querySelector('.ded-amt').value || '').replace(',', '.').trim();
+                var why = String(box.querySelector('.ded-why').value || '').replace(/\s+/g, ' ').trim();
+                if (!/^\d+(\.\d{1,2})?$/.test(raw) || Number(raw) <= 0) {
+                    setMsg(L('Type the amount in numbers.', 'اكتبي المبلغ بالأرقام.'), false); return;
+                }
+                if (!why) { setMsg(L('Type the reason.', 'اكتبي السبب.'), false); return; }
+                setMsg(L('Saving…', 'جارٍ الحفظ…'));
+                post({ action: 'deductionUpdate', row: row, amount: raw, reason: why })
+                    .then(function (j) {
+                        if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                        setMsg(L('Saved.', 'تم الحفظ.'), true);
+                        loadEarnings(0);
+                    })
+                    .catch(function () {
+                        setMsg(L('Could not save the deduction, try again.', 'تعذّر حفظ الخصم، حاول مرة أخرى.'), false);
+                    });
+            });
+            box.querySelector('.ded-remove').addEventListener('click', function () {
+                setMsg(L('Cancelling…', 'جارٍ الإلغاء…'));
+                post({ action: 'deductionDelete', row: row })
+                    .then(function (j) {
+                        if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                        setMsg(L('The deduction is cancelled.', 'تم إلغاء الخصم.'), true);
+                        loadEarnings(0);
+                    })
+                    .catch(function () {
+                        setMsg(L('Could not cancel the deduction, try again.', 'تعذّر إلغاء الخصم، حاول مرة أخرى.'), false);
+                    });
+            });
+        }
 
         /* a load clears what the one before it painted, so an old number never sits under an
            error and a total never reads 0 before anything has loaded */

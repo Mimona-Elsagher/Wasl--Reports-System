@@ -707,21 +707,24 @@
                 zl.textContent = zoneName();
                 var dur = document.createElement('div');
                 dur.className = 'time-dur';
-                dur.textContent = les.length + ' ' + L('min', 'دقيقة');
+                /* a lesson with no length written down says nothing, never "undefined" */
+                var mins = Number(les.length);
+                dur.textContent = (mins > 0) ? (mins + ' ' + L('min', 'دقيقة')) : '';
                 var tch = document.createElement('div');
                 tch.className = 'time-tchr';
                 tch.textContent = les.teacher || '';
                 box.appendChild(big);
                 if (zl.textContent) box.appendChild(zl);
-                box.appendChild(dur);
+                if (dur.textContent) box.appendChild(dur);
                 box.appendChild(tch);
                 body.appendChild(box);
             } else {
                 var when = document.createElement('div');
                 when.className = 'when';
                 var itsDay = lessonDay(les);
+                var mins2 = Number(les.length);
                 when.textContent = (itsDay === today ? '' : prettyDate(itsDay) + ' · ')
-                    + lessonTime(les) + ' · ' + les.length + ' ' + L('min', 'دقيقة');
+                    + lessonTime(les) + ((mins2 > 0) ? (' · ' + mins2 + ' ' + L('min', 'دقيقة')) : '');
                 body.appendChild(when);
             }
 

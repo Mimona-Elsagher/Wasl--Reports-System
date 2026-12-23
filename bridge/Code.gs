@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 77;
+var VERSION = 78;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -132,6 +132,8 @@ function doPost(e) {
     if (action === 'feesDue') return json(feesDue(body));
     if (action === 'receipt') return json(receipt(body));
     if (action === 'deductionSet') return json(deductionSet(body));
+    if (action === 'deductionUpdate') return json(deductionUpdate(body));
+    if (action === 'deductionDelete') return json(deductionDelete(body));
     if (action === 'deductionList') return json(deductionList(body));
     if (action === 'settleSet') return json(settleSet(body));
     if (action === 'settleList') return json(settleList(body));
@@ -2374,6 +2376,53 @@ function deductionList(body) {
   return { ok: true, version: VERSION, deductions: readDeductions() };
 }
 
+/* one deduction, found by its own row: she changes the amount or the reason of a cut she already
+   made, not only the newest one */
+function deductionUpdate(body) {
+  checkTeacherEdit(body);
+  var row = Number(body && body.row);
+  var raw = (body && body.amount === undefined) ? '' : body.amount;
+  var amount = Number(String(raw).replace(',', '.'));
+  var reason = String((body && body.reason) || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (!(row >= 2)) throw new Error('missing row');
+  if (String(raw).trim() === '' || !(amount > 0)) throw new Error('bad amount');
+  if (!reason) throw new Error('missing reason');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = dedTab();
+    if (row > sh.getLastRow()) throw new Error('no such deduction');
+    var teacher = cleanName(sh.getRange(row, 1).getDisplayValue());
+    if (!teacher) throw new Error('no such deduction');
+    sh.getRange(row, 2).setNumberFormat('@').setValue(String(amount));
+    sh.getRange(row, 3).setValue(reason);
+    var date = normDate(body && body.date);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date)) sh.getRange(row, 4).setValue(date);
+    return { ok: true, version: VERSION, deductions: readDeductions() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* cancelled outright: the row goes, so the pay goes back up by what it took */
+function deductionDelete(body) {
+  checkTeacherEdit(body);
+  var row = Number(body && body.row);
+  if (!(row >= 2)) throw new Error('missing row');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = dedTab();
+    if (row > sh.getLastRow()) throw new Error('no such deduction');
+    var teacher = cleanName(sh.getRange(row, 1).getDisplayValue());
+    if (!teacher) throw new Error('no such deduction');
+    sh.deleteRow(row);
+    return { ok: true, version: VERSION, deductions: readDeductions() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 /* ---------- money: settling a teacher's month ---------- */
 /* The month closes for him: what was paid is written down with the day, so the receipt can say
    مدفوع, and he is told once inside the app. */
@@ -2730,7 +2779,9 @@ function earningsOf(lessons, rates, teacher, places, deductions) {
   var mine = deductions || [];
   out.deductions_manual = Math.round(mine.reduce(function (sum, d) { return sum + Number(d.amount || 0); }, 0) * 100) / 100;
   out.deductions_reason = mine.map(function (d) { return String(d.reason || ''); }).filter(function (x) { return !!x; }).join(' · ');
-  out.deductions_list = mine.map(function (d) { return { amount: d.amount, reason: d.reason, date: d.date }; });
+  out.deductions_list = mine.map(function (d) {
+    return { row: d.row, amount: d.amount, reason: d.reason, date: d.date };
+  });
   out.amount = Math.round((out.amount - out.deductions_manual) * 100) / 100;
   /* flagged, not silently paid at one rate: she teaches both languages with a single price */
   out.needs_two_rates = !!(out.arabic && out.english) && singleRate(rates, teacher);

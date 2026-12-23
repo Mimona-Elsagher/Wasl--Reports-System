@@ -261,7 +261,11 @@
                             value: Number(j.deductions_manual || 0) ? '\u2212 ' + pounds(j.deductions_manual) : pounds(0),
                             kind: Number(j.deductions_manual || 0) ? 'cut' : '' });
                 if (j.deductions_reason) rows.push({ label: L('Deduction reason', 'سبب الخصم'), value: String(j.deductions_reason) });
-                rows.push({ label: L('The pay', 'المبلغ'), value: pounds(j.amount), kind: 'total' });
+                /* a cut bigger than the pay leaves her owing: the receipt says so in words, so a
+                   minus figure is never read as a typo */
+                var owed = Number(j.amount) < 0;
+                rows.push({ label: owed ? L('Owed by the teacher', 'مستحق عليه') : L('The pay', 'المبلغ'),
+                            value: pounds(Math.abs(Number(j.amount) || 0)), kind: 'total' });
                 if (j.settled) rows.push({ label: L('Paid', 'مدفوع'), value: dateText(String(j.paid_at || '').slice(0, 10)), kind: 'paid' });
             } else {
                 /* a receipt she sends to a student never shows an empty value: a day nobody set
