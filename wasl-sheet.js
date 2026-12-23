@@ -40,6 +40,9 @@
   function isSelfOnly() { return ROLE.role === 'student' || ROLE.role === 'teacher'; }
 
   function isAr() {
+    /* the shared switch first: a label on the page may still be in the old language when this
+       is asked, and reading it made the saved-reports label stay English */
+    if (window.WASL_LANG && window.WASL_LANG.get) return window.WASL_LANG.get() === 'ar';
     var lbl = document.getElementById('lbl-teacher') || document.getElementById('lbl-student');
     if (lbl && lbl.textContent) return /[\u0600-\u06FF]/.test(lbl.textContent);
     return (document.documentElement.lang || '').toLowerCase().indexOf('ar') === 0;
