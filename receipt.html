@@ -61,6 +61,10 @@
         .pdf-btn:active { background: #fffbeb; }
         /* one receipt is one block: the paper, then exactly two small controls at its end */
         .paper-wrap { margin: 0 0 18px; }
+        /* a receipt already paid wears a faint green wash, so a paid one is seen at a glance
+           beside one still waiting; the text keeps its own colour and stays readable */
+        .paper-wrap.is-paid .paper { background: #f2faf4; border-color: #cbe4d3; }
+        .paper-wrap.is-paid .paper-head .brand { color: #2f7a4d; }
         .acts { display: flex; gap: 8px; justify-content: flex-end; margin: 10px 0 0; }
         /* who paid and who did not, above the students' receipts */
         .payfilter { display: flex; gap: 8px; margin: 0 0 12px; }
@@ -358,7 +362,7 @@
             shown.forEach(function (j) {
                 var r = receiptRows(j);
                 var wrap = document.createElement('div');
-                wrap.className = 'paper-wrap';
+                wrap.className = 'paper-wrap' + (j.settled ? ' is-paid' : '');
                 wrap.innerHTML = paperHtml(r);
                 var acts = document.createElement('div');
                 acts.className = 'acts';
