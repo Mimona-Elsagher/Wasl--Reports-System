@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 73;
+var VERSION = 74;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -131,6 +131,8 @@ function doPost(e) {
     if (action === 'feeList') return json(feeList(body));
     if (action === 'feesDue') return json(feesDue(body));
     if (action === 'receipt') return json(receipt(body));
+    if (action === 'deductionSet') return json(deductionSet(body));
+    if (action === 'deductionList') return json(deductionList(body));
     if (action === 'earnings') return json(earnings(body));
     if (action === 'lessonMark') return json(lessonMark(body));
     if (action === 'lessonEdit') return json(lessonEdit(body));
@@ -2289,6 +2291,80 @@ function feesDue(body) {
   return { ok: true, version: VERSION, date: day, due: due };
 }
 
+/* ---------- money: a deduction she adds herself, with the reason it is there ---------- */
+/* A mistake, a fine, anything the counts cannot see: one row per deduction, dated, so it lands
+   in the month she was looking at and shows on that month's receipt. */
+var DED_TAB = 'Deductions';
+var DED_HEADERS = ['teacher', 'amount', 'reason', 'date', 'created_at', 'created_by'];
+
+function dedTab() {
+  var ss = openSettings();
+  var sh = ss.getSheetByName(DED_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(DED_TAB);
+    sh.getRange(1, 1, 1, DED_HEADERS.length).setValues([DED_HEADERS]);
+    sh.getRange(1, 1, 1, DED_HEADERS.length).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setFrozenRows(1);
+    sh.getRange('B:B').setNumberFormat('@');
+  }
+  return sh;
+}
+
+function readDeductions() {
+  var sh = dedTab();
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var v = sh.getRange(2, 1, last - 1, DED_HEADERS.length).getDisplayValues();
+  var out = [];
+  for (var i = 0; i < v.length; i++) {
+    var teacher = cleanName(v[i][0]);
+    var amount = Number(String(v[i][1] || '').replace(',', '.'));
+    var date = String(v[i][3] || '').trim();
+    if (!teacher || isNaN(amount) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    out.push({ row: i + 2, teacher: teacher, amount: amount,
+               reason: String(v[i][2] || '').trim(), date: date,
+               created_at: String(v[i][4] || '').trim(), created_by: cleanName(v[i][5]) });
+  }
+  return out;
+}
+
+/* only the rows inside the period being read, and only this teacher's */
+function deductionsFor(list, teacher, from, to) {
+  return (list || []).filter(function (d) {
+    return normText(d.teacher) === normText(teacher) && d.date >= from && d.date <= to;
+  });
+}
+
+function deductionSet(body) {
+  checkTeacherEdit(body);
+  var teacher = cleanName(body && body.teacher);
+  var raw = (body && body.amount === undefined) ? '' : body.amount;
+  var amount = Number(String(raw).replace(',', '.'));
+  var reason = String((body && body.reason) || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  var date = normDate(body && body.date);
+  if (!teacher) throw new Error('missing teacher');
+  if (String(raw).trim() === '' || !(amount > 0)) throw new Error('bad amount');
+  if (!reason) throw new Error('missing reason');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) date = cairoToday();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = dedTab();
+    var last = sh.getLastRow();
+    var row = [teacher, amount, reason, date, nowStamp(), cleanName(body.__staff) || cleanName(body.actor)];
+    if (last < 2) sh.getRange(2, 1, 1, DED_HEADERS.length).setValues([row]);
+    else sh.getRange(last + 1, 1, 1, DED_HEADERS.length).setValues([row]);
+    return { ok: true, version: VERSION, deductions: readDeductions() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function deductionList(body) {
+  checkTeacherEdit(body);
+  return { ok: true, version: VERSION, deductions: readDeductions() };
+}
+
 /* ---------- the end-of-month receipt: one teacher, or one student, for one month ---------- */
 /* The teacher's receipt is the pay with its deduction named; the student's is the payment only,
    with no attendance counts. Administration and support only. */
@@ -2324,15 +2400,20 @@ function receipt(body) {
   var lessons = readLessons().filter(function (x) {
     return x.date >= from && x.date <= to && normText(x.teacher) === normText(name);
   });
-  var e = earningsOf(lessons, rates, name, places);
+  var deds = readDeductions().filter(function (d) { return d.date >= from && d.date <= to; });
+  var e = earningsOf(lessons, rates, name, places, deductionsFor(deds, name, from, to));
+  /* every count the accounting page shows, sent even when it is zero, so the receipt can carry
+     the same lines as the page instead of hiding the empty ones */
   return { ok: true, version: VERSION, who: 'teacher', name: name, month: month, from: from, to: to,
            amount: e.amount,
-           deductions: Math.round(Number(e.late_deduction || 0) * 100) / 100,
+           done: e.done, absent: e.absent, apologies: e.apologized,
+           teacher_absent: e.teacher_absent, teacher_apologies: e.teacher_apology,
+           waiting: e.waiting, unpaid_done: e.unpaid_done, trial: e.trial,
            late_report: e.late_report,
-           lessons: e.done + e.absent,   /* the lessons that were counted in the month */
-           done: e.done, paid: e.paid, absent: e.absent,
-           apologies: e.apologized,
-           teacher_apologies: e.teacher_apology, teacher_absent: e.teacher_absent,
+           deductions: Math.round(Number(e.late_deduction || 0) * 100) / 100,
+           deductions_manual: e.deductions_manual,
+           deductions_reason: e.deductions_reason,
+           paid: e.paid, paid_minutes: e.paid_minutes,
            no_rate: e.no_rate, needs_two_rates: e.needs_two_rates };
 }
 
@@ -2389,7 +2470,7 @@ function reportIsLate_(l, nowMs) {
   return (nowMs || Date.now()) > start + LATE_REPORT_HOURS * 3600 * 1000;
 }
 
-function earningsOf(lessons, rates, teacher, places) {
+function earningsOf(lessons, rates, teacher, places, deductions) {
   var withReport = {};
   try {
     var d = findReports('daily', {});
@@ -2449,6 +2530,12 @@ function earningsOf(lessons, rates, teacher, places) {
     out.amount += worth;
   }
   out.amount = Math.round(out.amount * 100) / 100;
+  /* what she added herself, with its reason, comes off the pay and is named on its own line */
+  var mine = deductions || [];
+  out.deductions_manual = Math.round(mine.reduce(function (sum, d) { return sum + Number(d.amount || 0); }, 0) * 100) / 100;
+  out.deductions_reason = mine.map(function (d) { return String(d.reason || ''); }).filter(function (x) { return !!x; }).join(' · ');
+  out.deductions_list = mine.map(function (d) { return { amount: d.amount, reason: d.reason, date: d.date }; });
+  out.amount = Math.round((out.amount - out.deductions_manual) * 100) / 100;
   /* flagged, not silently paid at one rate: she teaches both languages with a single price */
   out.needs_two_rates = !!(out.arabic && out.english) && singleRate(rates, teacher);
   return out;
@@ -2466,9 +2553,10 @@ function earnings(body) {
   var rates = readRates();
   var places = readPlaces();
   var lessons = readLessons().filter(function (x) { return x.date >= from && x.date <= to; });
+  var deds = readDeductions().filter(function (d) { return d.date >= from && d.date <= to; });
   if (role === 'teacher') {
     lessons = lessons.filter(function (x) { return normText(x.teacher) === normText(me); });
-    var mine = earningsOf(lessons, rates, me, readPlaces());
+    var mine = earningsOf(lessons, rates, me, readPlaces(), deductionsFor(deds, me, from, to));
     return { ok: true, version: VERSION, from: from, to: to, teachers: [mine],
              total: { paid: mine.paid, paid_minutes: mine.paid_minutes, amount: mine.amount } };
   }
@@ -2486,17 +2574,19 @@ function earnings(body) {
   var rows = [];
   /* the grand total carries the two teacher-side counts too, so the page can show them for the
      whole period as well as per teacher. They are never part of the amount. */
-  var total = { paid: 0, paid_minutes: 0, amount: 0, teacher_absent: 0, teacher_apology: 0 };
+  var total = { paid: 0, paid_minutes: 0, amount: 0, teacher_absent: 0, teacher_apology: 0, deductions_manual: 0 };
   for (var n = 0; n < names.length; n++) {
     var mineLessons = lessons.filter(function (x) { return normText(x.teacher) === normText(names[n]); });
-    var e = earningsOf(mineLessons, rates, names[n], places);
+    var e = earningsOf(mineLessons, rates, names[n], places, deductionsFor(deds, names[n], from, to));
     rows.push(e);
     total.paid += e.paid;
     total.paid_minutes += e.paid_minutes;
     total.amount += e.amount;
     total.teacher_absent += Number(e.teacher_absent || 0);
     total.teacher_apology += Number(e.teacher_apology || 0);
+    total.deductions_manual += Number(e.deductions_manual || 0);
   }
+  total.deductions_manual = Math.round(total.deductions_manual * 100) / 100;
   total.amount = Math.round(total.amount * 100) / 100;
   return { ok: true, version: VERSION, from: from, to: to, teachers: rows, total: total, rates: rates,
            students: places.filter(function (p) { return p.role === 'student'; }) };

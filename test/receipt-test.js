@@ -12,11 +12,12 @@ const PEOPLE = [
   { name: 'Mimona Elsagher', role: 'admin' }
 ];
 const RECEIPTS = {
-  'teacher|Menna Nour': { ok: true, version: 73, who: 'teacher', name: 'Menna Nour', month: '2026-12',
-    from: '2026-12-01', to: '2026-12-31', amount: 320.5, deductions: 12.5, late_report: 2,
-    lessons: 9, done: 7, paid: 8, absent: 1, apologies: 1, teacher_apologies: 1, teacher_absent: 0,
+  'teacher|Menna Nour': { ok: true, version: 74, who: 'teacher', name: 'Menna Nour', month: '2026-12',
+    from: '2026-12-01', to: '2026-12-31', amount: 300, deductions: 12.5, late_report: 2,
+    done: 7, paid: 8, absent: 1, apologies: 1, teacher_apologies: 0, teacher_absent: 1,
+    waiting: 0, unpaid_done: 3, deductions_manual: 20, deductions_reason: 'خطأ في الموعد',
     no_rate: 0, needs_two_rates: false },
-  'student|Haroun Alqirsh': { ok: true, version: 73, who: 'student', name: 'Haroun Alqirsh', month: '2026-12',
+  'student|Haroun Alqirsh': { ok: true, version: 74, who: 'student', name: 'Haroun Alqirsh', month: '2026-12',
     from: '2026-12-01', to: '2026-12-31', amount: 40, since: '2026-12-31', due_date: '2026-12-31' }
 };
 
@@ -117,21 +118,26 @@ function ok(name, cond, extra) {
   ok('the teacher list holds teachers only', JSON.stringify(v.teacherNames) === JSON.stringify(['Menna Nour']), JSON.stringify(v.teacherNames));
   ok('the student list holds students only', JSON.stringify(v.studentNames) === JSON.stringify(['Haroun Alqirsh']), JSON.stringify(v.studentNames));
   ok('the teacher receipt names the person and the month', /Menna Nour/.test(v.teacher || '') && /December 2026/.test(v.teacher || ''), (v.teacher || '').slice(0, 160));
-  ok('it carries the pay', /320\.5 \$/.test(v.teacher || ''), (v.teacher || '').slice(0, 200));
-  ok('the late-report cut is named on its own line', /Late report cut/.test(v.teacher || '') && /12\.5 \$/.test(v.teacher || ''), (v.teacher || '').slice(0, 260));
-  ok('it carries the lesson count, the student absences and the apologies',
-     /Lessons/.test(v.teacher || '') && /Missed by the student/.test(v.teacher || '') && /Student apologies/.test(v.teacher || ''), (v.teacher || '').slice(0, 300));
+  ok('it carries the pay', /300 \$/.test(v.teacher || ''), (v.teacher || '').slice(0, 200));
+  ok('the late-report cut is named on its own line', /Late reports \(10% cut\)/.test(v.teacher || '') && /12\.5 \$/.test(v.teacher || ''), (v.teacher || '').slice(0, 300));
+  ok('every line of the accounting page is there, in its order',
+     ['Attended', 'Absent', 'Apology', 'Teacher absence', 'Teacher apology', 'Not recorded', 'Done without a report']
+       .every(function (t) { return (v.teacher || '').indexOf(t) > -1; }), (v.teacher || '').slice(0, 400));
+  ok('a zero line is shown, not hidden', /Not recorded 0/.test((v.teacher || '').replace(/\s+/g, ' ')), (v.teacher || '').slice(0, 400));
+  ok('the deduction is its own line with its reason',
+     /Deduction/.test(v.teacher || '') && /20 \$/.test(v.teacher || '') && /Deduction reason/.test(v.teacher || ''), (v.teacher || '').slice(0, 400));
   ok('the student receipt is the payment only', /40 \$/.test(v.student || '') && /The payment/.test(v.student || ''), (v.student || '').slice(0, 200));
   ok('and carries no attendance counts at all',
-     !/Lessons/.test(v.student || '') && !/apologies/i.test(v.student || '') && !/Missed/.test(v.student || ''), (v.student || '').slice(0, 200));
+     !/Attended/.test(v.student || '') && !/apologies/i.test(v.student || '') && !/Absent/.test(v.student || ''), (v.student || '').slice(0, 200));
   ok('switching who clears the old receipt', v.hiddenOnSwitch === true);
 
   v = await view('ar');
   ok('Arabic: the receipt is إيصال', /إيصال/.test(v.teacher || ''), (v.teacher || '').slice(0, 120));
-  ok('Arabic: the pay reads المبلغ', /المبلغ/.test(v.teacher || '') && /320\.5 \$/.test(v.teacher || ''), (v.teacher || '').slice(0, 200));
-  ok('Arabic: the cut reads خصم التقارير المتأخرة', /خصم التقارير المتأخرة/.test(v.teacher || ''), (v.teacher || '').slice(0, 260));
+  ok('Arabic: the pay reads المبلغ', /المبلغ/.test(v.teacher || '') && /300 \$/.test(v.teacher || ''), (v.teacher || '').slice(0, 200));
+  ok('Arabic: the cut reads تقارير متأخرة', /تقارير متأخرة/.test(v.teacher || ''), (v.teacher || '').slice(0, 300));
+  ok('Arabic: the deduction line reads خصم with its reason', /خصم/.test(v.teacher || '') && /سبب الخصم/.test(v.teacher || ''), (v.teacher || '').slice(0, 400));
   ok('Arabic: the student receipt reads الدفعة with no counts',
-     /الدفعة/.test(v.student || '') && !/الحصص/.test(v.student || ''), (v.student || '').slice(0, 200));
+     /الدفعة/.test(v.student || '') && !/حضرها/.test(v.student || '') && !/غياب/.test(v.student || ''), (v.student || '').slice(0, 200));
 
   server.close();
   console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');

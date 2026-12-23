@@ -93,11 +93,47 @@ const S = { __role: 'support', __staff: 'Rabab' };
      st.done === undefined && st.absent === undefined && st.lessons === undefined && st.apologies === undefined, JSON.stringify(st));
   const tr = c.receipt(Object.assign({}, A, { who: 'teacher', name: 'Menna Nour', month: '2026-02' }));
   ok('the teacher receipt comes back with the pay fields',
-     tr.ok === true && tr.amount === 0 && tr.lessons === 0 && tr.deductions === 0, JSON.stringify(tr));
+     tr.ok === true && tr.amount === 0 && tr.done === 0 && tr.deductions === 0 && tr.deductions_manual === 0, JSON.stringify(tr));
   ok('a month must be named', err(() => c.receipt(Object.assign({}, A, { who: 'student', name: 'Haroun Alqirsh', month: '' }))) === 'missing month');
   ok('a name that is not a student is refused',
      err(() => c.receipt(Object.assign({}, A, { who: 'student', name: 'Nobody Here', month: '2026-02' }))) === 'no such student');
   ok('a teacher cannot build a receipt', err(() => c.receipt({ __role: 'teacher', __staff: 'Menna Nour', who: 'teacher', name: 'Menna Nour', month: '2026-02' })) === 'not-admin');
+}
+
+/* --- a deduction she adds herself --- */
+{
+  const c = fixture();
+  c.rateSet(Object.assign({}, A, { teacher: 'Menna Nour', rate: 60, lang: 'ar', from_date: '2026-12-01' }));
+  const one = c.lessonAdd(Object.assign({}, A, { date: '2026-12-20', time: '11:00', length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh' }));
+  c.lessonMark(Object.assign({}, A, { name: 'Menna Nour', lesson_id: one.lesson_id, status: 'done' }));
+  c.saveReport(Object.assign({}, A, { kind: 'daily', date: '2026-12-20', teacher: 'Menna Nour', student: 'Haroun Alqirsh', report: 'a report', lesson_id: one.lesson_id }));
+  const before = c.earnings(Object.assign({}, A, { from: '2026-12-01', to: '2026-12-31' }));
+  ok('a done lesson with a report pays its rate', before.teachers[0].amount === 60, JSON.stringify(before.teachers[0].amount));
+
+  ok('she adds a deduction with its reason',
+     c.deductionSet(Object.assign({}, A, { teacher: 'Menna Nour', amount: '10', reason: 'خطأ في الموعد', date: '2026-12-10' })).ok === true);
+  const after = c.earnings(Object.assign({}, A, { from: '2026-12-01', to: '2026-12-31' }));
+  ok('the deduction comes off the pay', after.teachers[0].amount === 50, JSON.stringify(after.teachers[0].amount));
+  ok('and is named, with its reason', after.teachers[0].deductions_manual === 10 && /خطأ في الموعد/.test(after.teachers[0].deductions_reason), JSON.stringify(after.teachers[0].deductions_reason));
+  ok('the period total carries it too', after.total.deductions_manual === 10, JSON.stringify(after.total));
+
+  const r = c.receipt(Object.assign({}, A, { who: 'teacher', name: 'Menna Nour', month: '2026-12' }));
+  ok('the receipt carries the deduction as its own line', r.deductions_manual === 10 && /خطأ/.test(r.deductions_reason), JSON.stringify([r.deductions_manual, r.deductions_reason]));
+  ok('and the receipt pay is the net', r.amount === 50, String(r.amount));
+  ok('every count the accounting page shows is sent, even at zero',
+     r.waiting === 0 && r.unpaid_done === 0 && r.teacher_absent === 0 && r.teacher_apologies === 0 && r.late_report === 0,
+     JSON.stringify(r));
+  ok('the attended count is the lessons that happened', r.done === 1, String(r.done));
+
+  ok('a deduction outside the period does not touch it',
+     c.deductionSet(Object.assign({}, A, { teacher: 'Menna Nour', amount: '5', reason: 'قديم', date: '2026-11-05' })).ok === true &&
+     c.earnings(Object.assign({}, A, { from: '2026-12-01', to: '2026-12-31' })).teachers[0].amount === 50);
+  ok('a deduction with no reason is refused',
+     err(() => c.deductionSet(Object.assign({}, A, { teacher: 'Menna Nour', amount: '5', reason: '' }))) === 'missing reason');
+  ok('a zero deduction is refused',
+     err(() => c.deductionSet(Object.assign({}, A, { teacher: 'Menna Nour', amount: '0', reason: 'x' }))) === 'bad amount');
+  ok('a teacher cannot deduct from himself',
+     err(() => c.deductionSet({ __role: 'teacher', __staff: 'Menna Nour', teacher: 'Menna Nour', amount: '5', reason: 'x' })) === 'not-admin');
 }
 
 console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');

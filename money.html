@@ -47,6 +47,20 @@
         .line { display: flex; justify-content: space-between; gap: 8px; padding: 10px 2px; font-size: 13.5px; }
         .line .who { font-weight: 800; }
         .line .num { font-weight: 800; color: var(--dark-gold); white-space: nowrap; }
+        /* the deduction she adds herself: a pill beside the teacher, and its fields in place */
+        .ded { flex: 0 0 auto; padding: 5px 10px; border-radius: 999px; border: 1.5px solid var(--gold);
+               background: #fff; color: var(--dark-gold); font-family: inherit; font-size: 12px;
+               font-weight: 800; cursor: pointer; }
+        .ded-box { display: flex; flex-direction: column; gap: 8px; margin-top: 10px;
+                   padding-top: 10px; border-top: 1px dashed #efe4cf; }
+        .ded-box input { width: 100%; padding: 9px 11px; border-radius: 11px; border: 1.5px solid #e2d6bd;
+                         font-family: inherit; font-size: 13.5px; background: #fff; color: var(--brown); }
+        .ded-actions { display: flex; gap: 8px; }
+        .ded-actions .mini { flex: 1 1 0; padding: 9px; border-radius: 11px; border: 1.5px solid var(--gold);
+                             background: #fff; color: var(--dark-gold); font-family: inherit; font-size: 13px;
+                             font-weight: 800; cursor: pointer; }
+        .ded-actions .mini:first-child { background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%);
+                                         color: #fff; border-color: #8e733f; }
         .line .small { font-size: 11.5px; color: #a08a5f; font-weight: 600; }
         .line .who-row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
         .counts { margin-top: 6px; }
@@ -112,7 +126,7 @@
     <script src="wasl-ar-face.js?v=1"></script>
     <script src="wasl-nav.js?v=7"></script>
     <script src="wasl-session.js?v=2"></script>
-    <script src="wasl-token.js?v=2"></script>
+    <script src="wasl-token.js?v=3"></script>
     <script src="wasl-config.js"></script>
     <script>
     (function () {
@@ -277,7 +291,11 @@
                     [L('done without a report', 'تمت من غير تقرير'), num(t.unpaid_done), ''],
                     /* a cut in pay is never invisible: the count and the money taken, on its own line */
                     [L('late reports (10% cut)', 'تقارير متأخرة (خصم ١٠٪)'), num(t.late_report),
-                     num(t.late_deduction) ? L('−' + money(t.late_deduction) + ' taken off', '−' + money(t.late_deduction) + ' مخصومة') : '']
+                     num(t.late_deduction) ? L('−' + money(t.late_deduction) + ' taken off', '−' + money(t.late_deduction) + ' مخصومة') : ''],
+                    /* what she took off herself, with the reason she typed */
+                    [L('deduction', 'خصم'),
+                     num(t.deductions_manual) ? '−' + money(t.deductions_manual) : money(0),
+                     (isAdmin && t.deductions_reason) ? String(t.deductions_reason) : '']
                 ];
                 var countsHtml = counts.map(function (c) {
                     return '<div class="cnt"><span class="cn">' + esc(c[0]) + (c[2] ? ' <i>· ' + esc(c[2]) + '</i>' : '') + '</span><b>' + c[1] + '</b></div>';
@@ -288,7 +306,10 @@
                     : '';
                 return '<div class="tcard"><div style="flex:1 1 auto">'
                     + '<div class="who-row"><div class="who">' + esc(rowName(t, i, rows.length, pick)) + '</div>'
-                    + '<div class="num">' + money(t.amount) + '</div></div>'
+                    + '<div class="num">' + money(t.amount) + '</div>'
+                    + (isAdmin ? '<button type="button" class="ded" data-ded="' + esc(t.teacher || '') + '">'
+                        + esc(L('Deduct', 'خصم')) + '</button>' : '')
+                    + '</div>'
                     + '<div class="counts">' + countsHtml + '</div>' + warn + '</div></div>';
             }).join('');
             document.getElementById('lines').innerHTML = lines || '<div class="empty">' + L('Nothing in that period.', 'لا يوجد شيء في هذه الفترة.') + '</div>';
@@ -319,6 +340,53 @@
                 trialEl.textContent = '';
             }
         }
+
+        /* she adds a deduction in place: the amount and the reason, in the month she is reading.
+           It comes off that month's pay and shows as its own line here and on the receipt. */
+        function openDedEditor(card, teacher) {
+            if (!card || card.querySelector('.ded-box')) return;
+            var from = String(document.getElementById('f-from').value || '');
+            var to = String(document.getElementById('f-to').value || '');
+            var box = document.createElement('div');
+            box.className = 'ded-box';
+            box.innerHTML = '<input type="text" inputmode="decimal" class="ded-amt" placeholder="'
+                + esc(L('Amount', 'المبلغ')) + '">'
+                + '<input type="text" class="ded-why" placeholder="' + esc(L('Reason', 'السبب')) + '">'
+                + '<div class="ded-actions"><button type="button" class="ded-save">' + esc(L('Save', 'حفظ')) + '</button>'
+                + '<button type="button" class="ded-cancel">' + esc(L('Cancel', 'إلغاء')) + '</button></div>';
+            card.appendChild(box);
+            box.querySelector('.ded-cancel').addEventListener('click', function () {
+                if (box.parentNode) box.parentNode.removeChild(box);
+            });
+            box.querySelector('.ded-save').addEventListener('click', function () {
+                var raw = String(box.querySelector('.ded-amt').value || '').replace(',', '.').trim();
+                var why = String(box.querySelector('.ded-why').value || '').replace(/\s+/g, ' ').trim();
+                if (!/^\d+(\.\d{1,2})?$/.test(raw) || Number(raw) <= 0) {
+                    setMsg(L('Type the amount in numbers.', 'اكتبي المبلغ بالأرقام.'), false); return;
+                }
+                if (!why) { setMsg(L('Type the reason.', 'اكتبي السبب.'), false); return; }
+                /* it lands inside the period she is reading, never outside it */
+                var today = dayKey(new Date());
+                var date = (from && today < from) ? from : ((to && today > to) ? to : today);
+                setMsg(L('Saving…', 'جارٍ الحفظ…'));
+                post({ action: 'deductionSet', teacher: teacher, amount: raw, reason: why, date: date })
+                    .then(function (j) {
+                        if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                        setMsg(L('Saved.', 'تم الحفظ.'), true);
+                        loadEarnings(0);
+                    })
+                    .catch(function () {
+                        setMsg(L('Could not save the deduction, try again.', 'تعذّر حفظ الخصم، حاول مرة أخرى.'), false);
+                    });
+            });
+        }
+
+        document.getElementById('lines').addEventListener('click', function (ev) {
+            var b = ev.target.closest ? ev.target.closest('[data-ded]') : null;
+            if (!b) return;
+            var card = b.closest ? b.closest('.tcard') : null;
+            openDedEditor(card, b.getAttribute('data-ded'));
+        });
 
         /* a load clears what the one before it painted, so an old number never sits under an
            error and a total never reads 0 before anything has loaded */

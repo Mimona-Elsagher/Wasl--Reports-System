@@ -49,7 +49,14 @@
         .line.total b { font-size: 22px; color: #2f7a4d; }
         .line.cut b { color: #b07a12; }
         .foot { text-align: center; font-size: 11.5px; color: #a08a5f; margin-top: 14px; font-weight: 600; }
-        .print-row { display: flex; gap: 10px; margin: 0 0 14px; }
+        /* the same control the monthly and daily reports use: a white button with the PDF icon
+           and an amber edge, full width, one above the other */
+        .pdf-btn { width: 100%; padding: 11px 14px; border-radius: 16px; border: 2px solid #92400e;
+            background: #fff; color: #78350f; font-family: inherit; font-size: 14px; font-weight: 800;
+            display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
+        .pdf-btn:disabled { opacity: .5; }
+        .pdf-btn:active { background: #fffbeb; }
+        .print-row { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 0; }
         @media print {
             body { background: #fff; }
             .app-shell { padding: 0; max-width: none; }
@@ -98,12 +105,12 @@
 
         <p class="msg" id="msg"></p>
 
-        <div class="print-row">
-            <button type="button" class="btn" id="print"></button>
-            <button type="button" class="btn" id="share" disabled></button>
-        </div>
-
         <div class="paper" id="paper" hidden></div>
+
+        <div class="print-row">
+            <button type="button" class="pdf-btn" id="share" disabled></button>
+            <button type="button" class="pdf-btn" id="print"></button>
+        </div>
     </div>
 
     <script src="wasl-lang.js"></script>
@@ -167,8 +174,8 @@
             document.getElementById('lbl-who').textContent = L('Who', 'لمن');
             document.getElementById('lbl-name').textContent = L('Name', 'الاسم');
             document.getElementById('f-show').textContent = L('Show', 'اعرض');
-            document.getElementById('print').textContent = L('Print or save as PDF', 'اطبع أو احفظ PDF');
-            document.getElementById('share').textContent = L('Share', 'مشاركة');
+            document.getElementById('print').textContent = L('\uD83D\uDCC4 Print or save as PDF', '\uD83D\uDCC4 اطبع أو احفظ PDF');
+            document.getElementById('share').textContent = L('\uD83D\uDCE4 Share', '\uD83D\uDCE4 مشاركة');
             document.getElementById('back').textContent = L('← Back', '→ رجوع');
             document.getElementById('lang-btn').textContent = L('العربية', 'English');
             var who = document.getElementById('f-who');
@@ -219,14 +226,23 @@
         function receiptRows(j) {
             var rows = [];
             if (j.who === 'teacher') {
-                rows.push({ label: L('Lessons', 'الحصص'), value: String(Number(j.lessons || 0)) });
-                rows.push({ label: L('Missed by the student', 'غياب الطالب'), value: String(Number(j.absent || 0)) });
-                rows.push({ label: L('Student apologies', 'اعتذارات الطلاب'), value: String(Number(j.apologies || 0)) });
-                if (Number(j.teacher_apologies || 0)) rows.push({ label: L('Teacher apologies', 'اعتذارات المعلم'), value: String(Number(j.teacher_apologies)) });
-                if (Number(j.teacher_absent || 0)) rows.push({ label: L('Teacher absence', 'غياب المعلم'), value: String(Number(j.teacher_absent)) });
-                if (Number(j.deductions || 0)) rows.push({ label: L('Late report cut', 'خصم التقارير المتأخرة'), value: '\u2212 ' + money(j.deductions), kind: 'cut' });
+                /* the same lines, in the same order, as the teacher's accounting page: every one
+                   of them, even at zero, so the receipt and the page can be read side by side */
+                rows.push({ label: L('Attended', 'حضرها'), value: String(Number(j.done || 0)) });
+                rows.push({ label: L('Absent', 'غياب'), value: String(Number(j.absent || 0)) });
+                rows.push({ label: L('Apology', 'اعتذار'), value: String(Number(j.apologies || 0)) });
+                rows.push({ label: L('Teacher absence', 'غياب من المعلم'), value: String(Number(j.teacher_absent || 0)) });
+                rows.push({ label: L('Teacher apology', 'اعتذار من المعلم'), value: String(Number(j.teacher_apologies || 0)) });
+                rows.push({ label: L('Not recorded', 'بلا حالة بعد'), value: String(Number(j.waiting || 0)) });
+                rows.push({ label: L('Done without a report', 'تمت من غير تقرير'), value: String(Number(j.unpaid_done || 0)) });
+                rows.push({ label: L('Late reports (10% cut)', 'تقارير متأخرة (خصم ١٠٪)'),
+                            value: String(Number(j.late_report || 0)) + (Number(j.deductions || 0) ? ' \u00b7 \u2212 ' + money(j.deductions) : ''),
+                            kind: Number(j.deductions || 0) ? 'cut' : '' });
+                rows.push({ label: L('Deduction', 'خصم'),
+                            value: Number(j.deductions_manual || 0) ? '\u2212 ' + money(j.deductions_manual) : money(0),
+                            kind: Number(j.deductions_manual || 0) ? 'cut' : '' });
+                if (j.deductions_reason) rows.push({ label: L('Deduction reason', 'سبب الخصم'), value: String(j.deductions_reason) });
                 rows.push({ label: L('The pay', 'المبلغ'), value: money(j.amount), kind: 'total' });
-                if (j.no_rate) rows.push({ label: L('Lessons with no rate', 'حصص بلا سعر'), value: String(Number(j.no_rate)) });
             } else {
                 rows.push({ label: L('Payment day', 'يوم الدفع'), value: dateText(j.due_date) });
                 if (j.since) rows.push({ label: L('Started on', 'بدأ من'), value: dateText(j.since) });
@@ -286,6 +302,14 @@
             g.strokeStyle = '#e6d9be';
             g.lineWidth = 1.5;
             g.beginPath(); g.moveTo(pad, 136); g.lineTo(PAGE_W - pad, 136); g.stroke();
+            /* a value too long for its half of the page is shortened, never run under the label */
+            function fit(text, maxW, font) {
+                g.font = font;
+                var t = String(text);
+                if (g.measureText(t).width <= maxW) return t;
+                while (t.length > 1 && g.measureText(t + '\u2026').width > maxW) t = t.slice(0, -1);
+                return t + '\u2026';
+            }
             var y = headH - 6;
             r.rows.forEach(function (row) {
                 var isTotal = row.kind === 'total';
@@ -300,8 +324,9 @@
                 g.fillText(row.label, PAGE_W - pad, y);
                 g.textAlign = 'left';
                 g.fillStyle = isTotal ? '#2f7a4d' : (isCut ? '#b07a12' : '#3d2c1d');
-                g.font = (isTotal ? '800 22px ' : '700 15px ') + FONT;
-                g.fillText(row.value, pad, y);
+                var vFont = (isTotal ? '800 22px ' : '700 15px ') + FONT;
+                g.font = vFont;
+                g.fillText(fit(row.value, PAGE_W - pad * 2 - 150, vFont), pad, y);
                 y += lineH;
             });
             g.textAlign = 'center';
