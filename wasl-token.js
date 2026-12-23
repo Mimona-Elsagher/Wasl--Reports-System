@@ -11,6 +11,15 @@
     function tok() {
         try { return (window.WASL_SESSION && WASL_SESSION.token && WASL_SESSION.token()) || ''; } catch (e) { return ''; }
     }
+    /* the accounting door's own token, once support has typed the accounting password on this
+       phone: every money call carries it, and the bridge refuses the money without it */
+    function accTok() {
+        try {
+            var v = JSON.parse(sessionStorage.getItem('wasl_acc') || 'null');
+            if (v && v.token && Number(v.exp) > new Date().getTime()) return v.token;
+        } catch (e) {}
+        return '';
+    }
     function onIndex() {
         return /index\.html$/.test(location.pathname) || /\/$/.test(location.pathname);
     }
@@ -32,6 +41,8 @@
                         var b = JSON.parse(init.body);
                         if (b && typeof b === 'object' && !b.token) {
                             b.token = t;
+                            var a = accTok();
+                            if (a && !b.acc) b.acc = a;
                             var copy = {};
                             for (var k in init) { if (Object.prototype.hasOwnProperty.call(init, k)) copy[k] = init[k]; }
                             copy.body = JSON.stringify(b);
@@ -47,6 +58,10 @@
             if (res && res.ok && res.clone) {
                 res.clone().json().then(function (j) {
                     if (j && j.error === 'unauthorized') kick();
+                    /* the accounting door closed under this phone: it asks for the password again */
+                    if (j && j.error === 'accounting-locked' && !/accounting\.html$/.test(location.pathname)) {
+                        location.href = 'accounting.html';
+                    }
                 })['catch'](function () {});
             }
             return res;

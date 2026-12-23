@@ -133,13 +133,16 @@
     <script src="wasl-ar-face.js?v=1"></script>
     <script src="wasl-nav.js?v=8"></script>
     <script src="wasl-session.js?v=2"></script>
-    <script src="wasl-token.js?v=3"></script>
+    <script src="wasl-token.js?v=4"></script>
+    <script src="wasl-acc.js?v=1"></script>
     <script src="wasl-config.js"></script>
     <script>
     (function () {
         var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
         var OK = { admin: 1, support: 1, teacher: 1 };
         if (!role || !OK[role.role]) { location.replace('hub.html'); return; }
+        /* support reaches the money only after the accounting password: back to the door */
+        if (window.WASL_ACC && WASL_ACC.locked()) { location.replace('accounting.html'); return; }
         var CFG = window.WASL_CONFIG || {};
         /* the totals are administration's; a teacher's own rate lives on the teacher's record,
            in the teachers list, and is never shown or set on this page */

@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 82;
+var VERSION = 83;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -96,6 +96,7 @@ function doPost(e) {
     var action = body.action || 'add';
     if (action === 'login') return json(staffLogin(body));
     if (action === 'checkRole') return json(checkRole(body));
+    if (action === 'accountUnlock') return json(accountUnlock(body));
     requireToken(body, null);
     ensureSplit();
     if (action === 'save') {
@@ -337,6 +338,10 @@ var ADMIN_LABEL = 'Admin password';
 var ADMIN_CELL = 'B3';
 var STAFF_LABEL = 'Support & supervision password';
 var STAFF_CELL = 'B4';
+/* the accounting section's own door: support holds the money screens only while the
+   accounting manager's password has been typed on this phone, never by default */
+var ACC_LABEL = 'Accounting password';
+var ACC_CELL = 'B5';
 
 function settingsTab() {
   var ss = openSettings();
@@ -351,6 +356,8 @@ function settingsTab() {
     sh.getRange('B3').setValue('');
     sh.getRange('A4').setValue(STAFF_LABEL);
     sh.getRange('B4').setValue('');
+    sh.getRange('A5').setValue(ACC_LABEL);
+    sh.getRange('B5').setValue('');
     sh.getRange('A1:B1').setFontWeight('bold').setBackground('#f4ecdc');
     sh.setColumnWidth(1, 180);
     sh.setColumnWidth(2, 220);
@@ -367,6 +374,7 @@ function cellPass(cell) {
 function deletePass() { return cellPass(PASSWORD_CELL); }
 function adminPass() { return cellPass(ADMIN_CELL); }
 function staffPass() { return cellPass(STAFF_CELL); }
+function accPass() { return cellPass(ACC_CELL); }
 
 function same(typed, real) {
   return !!real && String(typed === null || typed === undefined ? '' : typed) === real;
@@ -585,7 +593,7 @@ function checkAdmin(body) {
 
 /* a teacher's record is administration's and technical support's alike: the two roles
    see the same screen and may do the same things on a teacher. Every other gate keeps
-   its own rule, so support still never reaches the money totals or a recorded lesson. */
+   its own rule: the money screens have their own door, below. */
 function checkTeacherEdit(body) {
   if (body && body.__role) {
     if (body.__role !== 'admin' && body.__role !== 'support') throw new Error('not-admin');
@@ -598,6 +606,36 @@ function checkTeacherEdit(body) {
     return true;
   }
   return checkAdmin(body);
+}
+
+/* ---------------- the accounting door ---------------- */
+/* Her rule: support does get the money side, but the accounting section never opens on its
+   own for support. It opens only after the accounting manager's password is typed on that
+   phone. Administration does not need it; the section is already theirs.
+   The password lives in the Settings tab, cell B5, apart from the admin one. */
+
+/* the password check itself: a support phone turns it into a short-lived accounting token,
+   and every money call below carries that token back */
+function accountUnlock(body) {
+  var role = String((body && body.__role) || '');
+  if (role !== 'admin' && role !== 'support') throw new Error('not-admin');
+  var real = accPass();
+  if (!real) throw new Error('no-password');
+  if (!same(body && body.pass, real)) throw new Error('wrong-password');
+  var made = saveToken(cleanName(body && body.__staff) || cleanName(body && body.actor), 'accounting');
+  return { ok: true, version: VERSION, token: made.token, exp: made.exp };
+}
+
+/* the money screens' own gate. Administration is already through it. A support phone is
+   through it only while it holds an accounting token; a bare support token is refused,
+   so a support phone that never typed the password cannot read or change the money. */
+function requireMoney(body) {
+  var role = String((body && body.__role) || '');
+  if (role === 'admin') return 'admin';
+  if (role !== 'support') throw new Error('not-admin');
+  var who = readToken(body && body.acc);
+  if (!who || who.role !== 'accounting') throw new Error('accounting-locked');
+  return 'support';
 }
 
 /* the sign-in screen asks which names exist for a role: names only, no passwords */
@@ -2233,7 +2271,7 @@ function feeOn(fees, student, date) {
 
 /* administration and support set a student's monthly amount, with the date it takes effect */
 function feeSet(body) {
-  checkTeacherEdit(body);
+  requireMoney(body);
   var student = cleanName(body.student);
   var raw = (body.monthly_usd === undefined || body.monthly_usd === null) ? '' : body.monthly_usd;
   var amount = Number(String(raw).replace(',', '.'));
@@ -2349,6 +2387,7 @@ function deductionsFor(list, teacher, from, to) {
 }
 
 function deductionSet(body) {
+  requireMoney(body);
   checkTeacherEdit(body);
   var teacher = cleanName(body && body.teacher);
   var raw = (body && body.amount === undefined) ? '' : body.amount;
@@ -2419,6 +2458,7 @@ function paidFor(list, name, month) {
 
 /* every student of the month with his state: paid or not, and the day he is due */
 function feePaidList(body) {
+  requireMoney(body);
   checkTeacherEdit(body);
   var month = String((body && body.month) || '').trim();
   if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('missing month');
@@ -2442,6 +2482,7 @@ function feePaidList(body) {
 
 /* she presses it on the student's own receipt */
 function feePay(body) {
+  requireMoney(body);
   checkTeacherEdit(body);
   var student = cleanName(body && body.student);
   var month = String((body && body.month) || '').trim();
@@ -2474,6 +2515,7 @@ function feePay(body) {
 }
 
 function deductionList(body) {
+  requireMoney(body);
   checkTeacherEdit(body);
   return { ok: true, version: VERSION, deductions: readDeductions() };
 }
@@ -2481,6 +2523,7 @@ function deductionList(body) {
 /* one deduction, found by its own row: she changes the amount or the reason of a cut she already
    made, not only the newest one */
 function deductionUpdate(body) {
+  requireMoney(body);
   checkTeacherEdit(body);
   var row = Number(body && body.row);
   var raw = (body && body.amount === undefined) ? '' : body.amount;
@@ -2508,6 +2551,7 @@ function deductionUpdate(body) {
 
 /* cancelled outright: the row goes, so the pay goes back up by what it took */
 function deductionDelete(body) {
+  requireMoney(body);
   checkTeacherEdit(body);
   var row = Number(body && body.row);
   if (!(row >= 2)) throw new Error('missing row');
@@ -2570,9 +2614,10 @@ function settledFor(list, teacher, month) {
   return hit;
 }
 
-/* administration settles it: the amount is worked out here, at that moment, and kept */
+/* administration settles it, and support once the accounting door is open: the amount is
+   worked out here, at that moment, and kept */
 function settleSet(body) {
-  checkAdmin(body);
+  requireMoney(body);
   var teacher = cleanName(body && body.teacher);
   var month = String((body && body.month) || '').trim();
   if (!teacher) throw new Error('missing teacher');
@@ -2702,6 +2747,7 @@ function noticeList(body) {
 
 /* the two name lists the receipt page offers: from the names file, where the students are */
 function receiptNames(body) {
+  requireMoney(body);
   checkTeacherEdit(body);
   var places = readPlaces();
   var out = { teachers: [], students: [] };
@@ -2719,6 +2765,7 @@ function receiptNames(body) {
 /* The teacher's receipt is the pay with its deduction named; the student's is the payment only,
    with no attendance counts. Administration and support only. */
 function receipt(body) {
+  requireMoney(body);
   checkTeacherEdit(body);
   var who = String((body && body.who) || '') === 'student' ? 'student' : 'teacher';
   var name = cleanName(body && body.name);
@@ -2778,9 +2825,8 @@ function receipt(body) {
 
 /* the money of the students is administration's and support's, like the teacher rates */
 function feeList(body) {
-  var role = String((body && body.__role) || '');
-  if (role === 'admin' || role === 'support') return { ok: true, version: VERSION, fees: readFees() };
-  throw new Error('not-admin');
+  requireMoney(body);
+  return { ok: true, version: VERSION, fees: readFees() };
 }
 
 /* what a set of lessons is worth: a done lesson pays only with its report, an absence pays,
@@ -2935,7 +2981,7 @@ function earnings(body) {
   }
   /* the pay belongs to administration and to support; a teacher was answered above with his
      own row and his own total, and can never reach anyone else's through this call */
-  if (role !== 'admin' && role !== 'support') throw new Error('not-admin');
+  requireMoney(body);
   if (want) lessons = lessons.filter(function (x) { return normText(x.teacher) === normText(want); });
   var names = [];
   var seen = {};

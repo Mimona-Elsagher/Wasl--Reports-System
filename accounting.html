@@ -129,9 +129,11 @@
 
     <script src="wasl-lang.js"></script>
     <script src="wasl-ar-face.js?v=1"></script>
-    <script src="wasl-nav.js?v=7"></script>
+    <script src="wasl-nav.js?v=8"></script>
     <script src="wasl-session.js?v=2"></script>
-    <script src="wasl-token.js?v=3"></script>
+    <script src="wasl-token.js?v=4"></script>
+    <script src="wasl-config.js"></script>
+    <script src="wasl-acc.js?v=1"></script>
     <script>
     (function () {
         var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
@@ -139,6 +141,8 @@
         /* a teacher's own pay page is one tap away, exactly as before */
         if (role.role === 'teacher') { location.replace('money.html'); return; }
         if (role.role !== 'admin' && role.role !== 'support') { location.replace('hub.html'); return; }
+        /* support reaches this section only through the accounting password */
+        if (window.WASL_ACC && WASL_ACC.gate()) return;
 
         function isAr() { return !!(window.WASL_LANG && WASL_LANG.get() === 'ar'); }
         function L(en, ar) { return isAr() ? ar : en; }
