@@ -142,7 +142,7 @@ function ok(name, cond, extra) {
   ok('no settle action before there is a receipt to settle', v.settleVisibleBefore === false, String(v.settleVisibleBefore));
   ok('a teacher receipt carries the settle action', v.settleShown === true, String(v.settleShown));
   ok('pressing it settles the month and the receipt says paid, with the day',
-     /Paid/.test(v.afterSettle || '') && /12\/23\/2026/.test(v.afterSettle || ''), (v.afterSettle || '').slice(0, 220));
+     /Paid/.test(v.afterSettle || '') && /23\/12\/2026/.test(v.afterSettle || ''), (v.afterSettle || '').slice(0, 220));
   ok('switching to Arabic redraws the receipt itself, not only its labels',
      /إيصال/.test(v.switched || '') && /المبلغ/.test(v.switched || '') && !/The pay/.test(v.switched || ''), (v.switched || '').slice(0, 200));
   ok('the teacher receipt names the person and the month', /Menna Nour/.test(v.teacher || '') && /December 2026/.test(v.teacher || ''), (v.teacher || '').slice(0, 160));
@@ -155,6 +155,7 @@ function ok(name, cond, extra) {
   ok('the deduction is its own line with its reason',
      /Deduction/.test(v.teacher || '') && /20 EGP/.test(v.teacher || '') && /Deduction reason/.test(v.teacher || ''), (v.teacher || '').slice(0, 400));
   ok('the student amount stays in dollars', /40 \$/.test(v.student || ''), (v.student || '').slice(0, 160));
+  ok('English dates are day first too, as the rest of the app', /31\/12\/2026/.test(v.student || ''), (v.student || '').slice(0, 200));
   ok('the student receipt is the payment only', /40 \$/.test(v.student || '') && /The payment/.test(v.student || ''), (v.student || '').slice(0, 200));
   ok('and carries no attendance counts at all',
      !/Attended/.test(v.student || '') && !/apologies/i.test(v.student || '') && !/Absent/.test(v.student || ''), (v.student || '').slice(0, 200));

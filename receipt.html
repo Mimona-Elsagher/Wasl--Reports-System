@@ -165,12 +165,12 @@
             if (v === '' || v === null || v === undefined || isNaN(n)) return L('not set', 'غير محدد');
             return (Math.round(n * 100) / 100) + ' ' + L('EGP', 'ج.م');
         }
-        /* a date she reads: the same order as the rest of the app */
+        /* a date she reads: day first in both languages, the order the rest of the app uses,
+           so 3 December is never read as 12 March */
         function dateText(d) {
             var s = String(d || '');
             if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-            return isAr() ? (s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4))
-                          : (s.slice(5, 7) + '/' + s.slice(8, 10) + '/' + s.slice(0, 4));
+            return s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4);
         }
 
         var people = [];
