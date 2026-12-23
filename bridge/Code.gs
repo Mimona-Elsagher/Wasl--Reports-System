@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 74;
+var VERSION = 75;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -133,6 +133,8 @@ function doPost(e) {
     if (action === 'receipt') return json(receipt(body));
     if (action === 'deductionSet') return json(deductionSet(body));
     if (action === 'deductionList') return json(deductionList(body));
+    if (action === 'settleSet') return json(settleSet(body));
+    if (action === 'settleList') return json(settleList(body));
     if (action === 'earnings') return json(earnings(body));
     if (action === 'lessonMark') return json(lessonMark(body));
     if (action === 'lessonEdit') return json(lessonEdit(body));
@@ -2274,6 +2276,8 @@ function cairoToday() { return Utilities.formatDate(new Date(), 'Africa/Cairo', 
 /* who pays today: each student whose payment day falls on this date, with the amount in force */
 function feesDue(body) {
   checkTeacherEdit(body);   /* administration and support, the same people who set the amounts */
+  var role = String((body && body.__role) || '');
+  if (!role) { var who = staffByPass(body && body.pass); role = who ? who.role : ''; }
   var day = normDate(body && body.date);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) day = cairoToday();
   var y = Number(day.slice(0, 4)), m = Number(day.slice(5, 7));
@@ -2285,7 +2289,9 @@ function feesDue(body) {
     if (p.role !== 'student' || !p.since) continue;
     if (payDayIn(p.since, y, m) !== day) continue;
     var f = feeOn(fees, p.name, day);
-    due.push({ student: p.name, amount: (f && f.monthly_usd !== '') ? f.monthly_usd : '', since: p.since });
+    /* support is told the day came and nothing about the money: the amount never leaves here */
+    var amount = (role === 'support') ? '' : ((f && f.monthly_usd !== '') ? f.monthly_usd : '');
+    due.push({ student: p.name, amount: amount, since: p.since });
   }
   due.sort(function (a, b) { return String(a.student).localeCompare(String(b.student), 'ar'); });
   return { ok: true, version: VERSION, date: day, due: due };
@@ -2365,6 +2371,100 @@ function deductionList(body) {
   return { ok: true, version: VERSION, deductions: readDeductions() };
 }
 
+/* ---------- money: settling a teacher's month ---------- */
+/* The month closes for him: what was paid is written down with the day, so the receipt can say
+   مدفوع, and he is told once inside the app. */
+var SETTLE_TAB = 'Settled';
+var SETTLE_HEADERS = ['teacher', 'month', 'amount', 'paid_at', 'created_at', 'created_by'];
+
+function settleTab() {
+  var ss = openSettings();
+  var sh = ss.getSheetByName(SETTLE_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(SETTLE_TAB);
+    sh.getRange(1, 1, 1, SETTLE_HEADERS.length).setValues([SETTLE_HEADERS]);
+    sh.getRange(1, 1, 1, SETTLE_HEADERS.length).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setFrozenRows(1);
+    sh.getRange('C:C').setNumberFormat('@');
+  }
+  return sh;
+}
+
+function readSettled() {
+  var sh = settleTab();
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var v = sh.getRange(2, 1, last - 1, SETTLE_HEADERS.length).getDisplayValues();
+  var out = [];
+  for (var i = 0; i < v.length; i++) {
+    var teacher = cleanName(v[i][0]);
+    var month = String(v[i][1] || '').trim();
+    if (!teacher || !/^\d{4}-\d{2}$/.test(month)) continue;
+    out.push({ row: i + 2, teacher: teacher, month: month,
+               amount: Number(String(v[i][2] || '').replace(',', '.')) || 0,
+               paid_at: String(v[i][3] || '').trim(),
+               created_at: String(v[i][4] || '').trim(), created_by: cleanName(v[i][5]) });
+  }
+  return out;
+}
+
+function settledFor(list, teacher, month) {
+  var hit = null;
+  (list || []).forEach(function (x) {
+    if (normText(x.teacher) === normText(teacher) && x.month === month) hit = x;
+  });
+  return hit;
+}
+
+/* administration settles it: the amount is worked out here, at that moment, and kept */
+function settleSet(body) {
+  checkAdmin(body);
+  var teacher = cleanName(body && body.teacher);
+  var month = String((body && body.month) || '').trim();
+  if (!teacher) throw new Error('missing teacher');
+  if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('missing month');
+  var y = Number(month.slice(0, 4)), m = Number(month.slice(5, 7));
+  var from = month + '-01';
+  var to = month + '-' + pad2(daysInMonth(y, m));
+  var lessons = readLessons().filter(function (x) {
+    return x.date >= from && x.date <= to && normText(x.teacher) === normText(teacher);
+  });
+  var deds = readDeductions().filter(function (d) { return d.date >= from && d.date <= to; });
+  var e = earningsOf(lessons, readRates(), teacher, readPlaces(), deductionsFor(deds, teacher, from, to));
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = settleTab();
+    var rows = readSettled();
+    var hit = settledFor(rows, teacher, month);
+    var stamp = nowStamp();
+    if (hit) {
+      /* settling the same month again keeps one record and moves the day */
+      sh.getRange(hit.row, 3, 1, 2).setValues([[e.amount, stamp]]);
+    } else {
+      var last = sh.getLastRow();
+      var row = [teacher, month, e.amount, stamp, stamp, cleanName(body.__staff) || cleanName(body.actor)];
+      if (last < 2) sh.getRange(2, 1, 1, SETTLE_HEADERS.length).setValues([row]);
+      else sh.getRange(last + 1, 1, 1, SETTLE_HEADERS.length).setValues([row]);
+    }
+    return { ok: true, version: VERSION, settled: readSettled(), amount: e.amount };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function settleList(body) {
+  var role = String((body && body.__role) || '');
+  var me = cleanName(body && body.__staff);
+  if (role === 'admin' || role === 'support') return { ok: true, version: VERSION, settled: readSettled() };
+  if (role === 'teacher') {
+    /* a teacher reads only his own settled months, and only that they were sent */
+    return { ok: true, version: VERSION,
+             settled: readSettled().filter(function (x) { return normText(x.teacher) === normText(me); }) };
+  }
+  throw new Error('not-admin');
+}
+
 /* ---------- the end-of-month receipt: one teacher, or one student, for one month ---------- */
 /* The teacher's receipt is the pay with its deduction named; the student's is the payment only,
    with no attendance counts. Administration and support only. */
@@ -2404,8 +2504,12 @@ function receipt(body) {
   var e = earningsOf(lessons, rates, name, places, deductionsFor(deds, name, from, to));
   /* every count the accounting page shows, sent even when it is zero, so the receipt can carry
      the same lines as the page instead of hiding the empty ones */
+  var settled = settledFor(readSettled(), name, month);
   return { ok: true, version: VERSION, who: 'teacher', name: name, month: month, from: from, to: to,
            amount: e.amount,
+           settled: !!settled,
+           paid_at: settled ? settled.paid_at : '',
+           paid_amount: settled ? settled.amount : '',
            done: e.done, absent: e.absent, apologies: e.apologized,
            teacher_absent: e.teacher_absent, teacher_apologies: e.teacher_apology,
            waiting: e.waiting, unpaid_done: e.unpaid_done, trial: e.trial,

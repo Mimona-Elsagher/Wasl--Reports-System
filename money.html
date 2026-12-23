@@ -61,6 +61,8 @@
                              font-weight: 800; cursor: pointer; }
         .ded-actions .mini:first-child { background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%);
                                          color: #fff; border-color: #8e733f; }
+        .ded.pay { border-color: #2f7a4d; color: #2f7a4d; }
+        .ded.pay.on { background: #f2f8f3; border-color: #bfe0c8; color: #2f7a4d; opacity: 1; }
         .line .small { font-size: 11.5px; color: #a08a5f; font-weight: 600; }
         .line .who-row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
         .counts { margin-top: 6px; }
@@ -309,6 +311,8 @@
                     + '<div class="num">' + money(t.amount) + '</div>'
                     + (isAdmin ? '<button type="button" class="ded" data-ded="' + esc(t.teacher || '') + '">'
                         + esc(L('Deduct', 'خصم')) + '</button>' : '')
+                    /* settling a month is administration's alone: it writes down what was paid */
+                    + ((role.role === 'admin' && isAdmin) ? payPill(t.teacher || '') : '')
                     + '</div>'
                     + '<div class="counts">' + countsHtml + '</div>' + warn + '</div></div>';
             }).join('');
@@ -339,6 +343,55 @@
                 trialEl.style.display = 'none';
                 trialEl.textContent = '';
             }
+        }
+
+        /* the month she is reading, when it is one month */
+        function shownMonth() {
+            var from = String(document.getElementById('f-from').value || '');
+            var to = String(document.getElementById('f-to').value || '');
+            if (!from || !to) return '';
+            return from.slice(0, 7) === to.slice(0, 7) ? from.slice(0, 7) : '';
+        }
+
+        var settledMap = {};   /* teacher|month -> the day it was settled */
+
+        function payPill(teacher) {
+            var month = shownMonth();
+            var done = month && settledMap[teacher + '|' + month];
+            return '<button type="button" class="ded pay' + (done ? ' on' : '') + '" data-pay="' + esc(teacher) + '"'
+                + (done ? ' disabled' : '') + '>' + esc(done ? L('Paid', 'مدفوع') : L('Mark paid', 'تم الدفع'))
+                + '</button>';
+        }
+
+        function loadSettled(attempt) {
+            var month = shownMonth();
+            if (!isAdmin) return Promise.resolve();
+            return post({ action: 'settleList' })
+                .then(function (j) {
+                    if (!j || !j.ok) throw new Error('settle');
+                    settledMap = {};
+                    (j.settled || []).forEach(function (x) {
+                        settledMap[String(x.teacher) + '|' + String(x.month)] = String(x.paid_at || '');
+                    });
+                })
+                .catch(function () {
+                    if (!attempt) { setTimeout(function () { loadSettled(1); }, 1500); }
+                });
+        }
+
+        function settleMonth(teacher) {
+            var month = shownMonth();
+            if (!month) { setMsg(L('Pick one month to settle.', 'اختاري شهرًا واحدًا للتسوية.'), false); return; }
+            setMsg(L('Saving…', 'جارٍ الحفظ…'));
+            post({ action: 'settleSet', teacher: teacher, month: month })
+                .then(function (j) {
+                    if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                    setMsg(L('Saved.', 'تم الحفظ.'), true);
+                    return loadSettled(0).then(function () { loadEarnings(0); });
+                })
+                .catch(function () {
+                    setMsg(L('Could not settle the month, try again.', 'تعذّر تسوية الشهر، حاول مرة أخرى.'), false);
+                });
         }
 
         /* she adds a deduction in place: the amount and the reason, in the month she is reading.
@@ -382,6 +435,8 @@
         }
 
         document.getElementById('lines').addEventListener('click', function (ev) {
+            var paid = ev.target.closest ? ev.target.closest('[data-pay]') : null;
+            if (paid) { settleMonth(paid.getAttribute('data-pay')); return; }
             var b = ev.target.closest ? ev.target.closest('[data-ded]') : null;
             if (!b) return;
             var card = b.closest ? b.closest('.tcard') : null;
@@ -418,6 +473,7 @@
                     }
                     renderEarnings(j);
                     setMsg(rangeLine(j), true);
+                    loadSettled(0).then(function () { if (isAdmin) renderEarnings(j); });
                 })
                 .catch(function (e) {
                     /* no answer, or an error page instead of the bridge's reply, is the server

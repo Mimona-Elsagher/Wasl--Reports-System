@@ -136,5 +136,40 @@ const S = { __role: 'support', __staff: 'Rabab' };
      err(() => c.deductionSet({ __role: 'teacher', __staff: 'Menna Nour', teacher: 'Menna Nour', amount: '5', reason: 'x' })) === 'not-admin');
 }
 
+/* --- settling a teacher's month --- */
+{
+  const c = fixture();
+  c.rateSet(Object.assign({}, A, { teacher: 'Menna Nour', rate: 60, lang: 'ar', from_date: '2026-12-01' }));
+  const one = c.lessonAdd(Object.assign({}, A, { date: '2026-12-20', time: '11:00', length: 60, teacher: 'Menna Nour', student: 'Haroun Alqirsh' }));
+  c.lessonMark(Object.assign({}, A, { name: 'Menna Nour', lesson_id: one.lesson_id, status: 'done' }));
+  c.saveReport(Object.assign({}, A, { kind: 'daily', date: '2026-12-20', teacher: 'Menna Nour', student: 'Haroun Alqirsh', report: 'r', lesson_id: one.lesson_id }));
+  c.deductionSet(Object.assign({}, A, { teacher: 'Menna Nour', amount: '10', reason: 'خطأ', date: '2026-12-10' }));
+
+  const before = c.receipt(Object.assign({}, A, { who: 'teacher', name: 'Menna Nour', month: '2026-12' }));
+  ok('before settling the receipt says nothing about payment', before.settled === false && before.paid_at === '', JSON.stringify([before.settled, before.paid_at]));
+
+  const set = c.settleSet(Object.assign({}, A, { teacher: 'Menna Nour', month: '2026-12' }));
+  ok('administration settles the month, and the amount is what it was worth', set.ok === true && set.amount === 50, JSON.stringify(set.amount));
+  const after = c.receipt(Object.assign({}, A, { who: 'teacher', name: 'Menna Nour', month: '2026-12' }));
+  ok('the receipt then says paid, with the day', after.settled === true && /^\d{4}-\d{2}-\d{2}/.test(after.paid_at), JSON.stringify([after.settled, after.paid_at]));
+  ok('and keeps the amount that was paid', after.paid_amount === 50, String(after.paid_amount));
+  ok('settling again keeps one record', c.settleSet(Object.assign({}, A, { teacher: 'Menna Nour', month: '2026-12' })).settled.length === 1,
+     JSON.stringify(c.settleList(A).settled.length));
+  ok('the teacher reads only his own settled months',
+     c.settleList({ __role: 'teacher', __staff: 'Menna Nour' }).settled.length === 1);
+  ok('support cannot settle a month',
+     err(() => c.settleSet({ __role: 'support', __staff: 'Rabab', teacher: 'Menna Nour', month: '2026-12' })) === 'not-admin');
+}
+
+/* --- what support is told on a payment day --- */
+{
+  const c = fixture();
+  c.feeSet(Object.assign({}, A, { student: 'Haroun Alqirsh', monthly_usd: '40', from_date: '2026-12-01' }));
+  const adminDue = c.feesDue(Object.assign({}, A, { date: '2026-12-31' })).due;
+  ok('administration is told the amount', adminDue.length === 1 && adminDue[0].amount === 40, JSON.stringify(adminDue));
+  const supDue = c.feesDue({ __role: 'support', __staff: 'Rabab', date: '2026-12-31' }).due;
+  ok('support is told the day came and never the amount', supDue.length === 1 && supDue[0].amount === '', JSON.stringify(supDue));
+}
+
 console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');
 process.exit(fails ? 1 : 0);

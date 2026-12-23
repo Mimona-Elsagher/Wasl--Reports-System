@@ -14,7 +14,11 @@
 (function () {
     var CFG = window.WASL_CONFIG || {};
     var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
-    if (!role || (role.role !== 'admin' && role.role !== 'support')) return;
+    if (!role) return;
+    /* administration and support read the day's gaps and the payments of the day; a teacher
+       reads only his own settled months */
+    var isStaff = role.role === 'admin' || role.role === 'support';
+    if (!isStaff && role.role !== 'teacher') return;
     if (!CFG.SCRIPT_URL) return;
 
     var row = document.querySelector('.top-row');
@@ -149,22 +153,111 @@
         return box;
     }
 
+    /* ---------- the payments of today, and a settled month ---------- */
+    var MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+    var MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    function monthName(key) {
+        var m = Number(String(key || '').slice(5, 7));
+        var y = String(key || '').slice(0, 4);
+        if (!(m >= 1 && m <= 12)) return String(key || '');
+        return isAr() ? (MONTHS_AR[m - 1] + ' ' + y) : (MONTHS_EN[m - 1] + ' ' + y);
+    }
+    function moneyText(v) {
+        if (v === '' || v === null || v === undefined) return L('not set', 'غير محدد');
+        return (Math.round(Number(v) * 100) / 100) + ' $';
+    }
+
+    function paymentsToday() {
+        if (!isStaff) return Promise.resolve([]);
+        return post({ action: 'feesDue', pass: String(role.pass || '') })
+            .then(function (r) { return (r && r.ok && r.due) || []; })
+            .catch(function () { return []; });
+    }
+
+    function mySettled() {
+        if (role.role !== 'teacher') return Promise.resolve([]);
+        return post({ action: 'settleList', pass: String(role.pass || '') })
+            .then(function (r) { return (r && r.ok && r.settled) || []; })
+            .catch(function () { return []; });
+    }
+
+    /* administration reads the amount; support is told only that the renewal day has come */
+    function payBlock(rows) {
+        var box = document.createElement('div');
+        box.className = 'bell-missing';
+        var head = document.createElement('div');
+        head.className = 'bell-missing-head';
+        head.textContent = L('Payments today', 'دفعات اليوم');
+        box.appendChild(head);
+        rows.forEach(function (x) {
+            var line = document.createElement('div');
+            line.className = 'bell-missing-row';
+            var who = document.createElement('div');
+            who.className = 'bell-who';
+            who.textContent = x.student || '—';
+            var meta = document.createElement('div');
+            meta.className = 'bell-meta';
+            /* administration reads the money; support is told only that the day has come */
+            meta.textContent = (role.role === 'admin') ? moneyText(x.amount) : L('Renewal due', 'موعد التجديد');
+            line.appendChild(who);
+            line.appendChild(meta);
+            box.appendChild(line);
+        });
+        return box;
+    }
+
+    function settledBlock(rows) {
+        var box = document.createElement('div');
+        box.className = 'bell-missing';
+        var head = document.createElement('div');
+        head.className = 'bell-missing-head';
+        head.textContent = L('Pay sent', 'الرواتب المرسلة');
+        box.appendChild(head);
+        rows.forEach(function (x) {
+            var line = document.createElement('div');
+            line.className = 'bell-missing-row';
+            var who = document.createElement('div');
+            who.className = 'bell-who';
+            who.textContent = L('Pay for ' + monthName(x.month) + ' was sent', 'تم إرسال راتب شهر ' + monthName(x.month));
+            var meta = document.createElement('div');
+            meta.className = 'bell-meta';
+            meta.textContent = String(x.paid_at || '').slice(0, 10);
+            line.appendChild(who);
+            line.appendChild(meta);
+            box.appendChild(line);
+        });
+        return box;
+    }
+
     /* ---------- open, close, and whether there is a bell at all ---------- */
-    function render(day, rows) {
+    function collect() {
+        var day = dayToReport();
+        return Promise.all([
+            paymentsToday(),
+            mySettled(),
+            isStaff ? missingOfDay(day) : Promise.resolve([])
+        ]).then(function (all) {
+            return { due: all[0], settled: all[1], missing: all[2], day: day };
+        });
+    }
+
+    /* every block that has something in it, and whether any of them does */
+    function render(state) {
         listEl.innerHTML = '';
-        if (!rows.length) return;
-        bellStyles();
-        listEl.appendChild(missingBlock(day, rows));
+        var any = false;
+        if (state.due.length) { listEl.appendChild(payBlock(state.due)); any = true; }
+        if (state.settled.length) { listEl.appendChild(settledBlock(state.settled)); any = true; }
+        if (state.missing.length) { listEl.appendChild(missingBlock(state.day, state.missing)); any = true; }
+        if (any) bellStyles();
+        return any;
     }
 
     function open() {
         wrap.hidden = false;
         document.body.classList.add('bell-open');
         listEl.innerHTML = '<p class="bell-empty">' + L('Loading…', 'جارٍ التحميل…') + '</p>';
-        var day = dayToReport();
-        missingOfDay(day).then(function (rows) {
-            if (!rows.length) { close(); btn.hidden = true; return; }
-            render(day, rows);
+        collect().then(function (state) {
+            if (!render(state)) { close(); btn.hidden = true; }
         });
     }
     function close() {
@@ -174,11 +267,11 @@
 
     /* on opening the page: the bell is there only when the finished day has a lesson with no report */
     function check() {
-        var day = dayToReport();
-        return missingOfDay(day).then(function (rows) {
-            btn.hidden = !rows.length;
-            if (!rows.length && !wrap.hidden) close();
-            return rows;
+        return collect().then(function (state) {
+            var any = !!(state.due.length || state.settled.length || state.missing.length);
+            btn.hidden = !any;
+            if (!any && !wrap.hidden) close();
+            return state;
         });
     }
 
@@ -190,7 +283,7 @@
     if (window.WASL_LANG && WASL_LANG.onChange) {
         WASL_LANG.onChange(function () {
             paintLabels();
-            check().then(function (rows) { if (!wrap.hidden) render(dayToReport(), rows); });
+            check().then(function (state) { if (!wrap.hidden) render(state); });
         });
     }
 

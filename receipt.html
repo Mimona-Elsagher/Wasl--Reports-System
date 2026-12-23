@@ -48,6 +48,7 @@
         .line.total { border-top: 1.5px solid #e6d9be; margin-top: 8px; padding-top: 12px; font-size: 16px; }
         .line.total b { font-size: 22px; color: #2f7a4d; }
         .line.cut b { color: #b07a12; }
+        .line.paid b { color: #2f7a4d; }
         .foot { text-align: center; font-size: 11.5px; color: #a08a5f; margin-top: 14px; font-weight: 600; }
         /* the same control the monthly and daily reports use: a white button with the PDF icon
            and an amber edge, full width, one above the other */
@@ -243,6 +244,8 @@
                             kind: Number(j.deductions_manual || 0) ? 'cut' : '' });
                 if (j.deductions_reason) rows.push({ label: L('Deduction reason', 'سبب الخصم'), value: String(j.deductions_reason) });
                 rows.push({ label: L('The pay', 'المبلغ'), value: money(j.amount), kind: 'total' });
+                /* once she settles the month, the receipt says so, with the day */
+                if (j.settled) rows.push({ label: L('Paid', 'مدفوع'), value: dateText(String(j.paid_at || '').slice(0, 10)), kind: 'paid' });
             } else {
                 rows.push({ label: L('Payment day', 'يوم الدفع'), value: dateText(j.due_date) });
                 if (j.since) rows.push({ label: L('Started on', 'بدأ من'), value: dateText(j.since) });
@@ -260,7 +263,7 @@
             current = receiptRows(j);
             var paper = document.getElementById('paper');
             var html = current.rows.map(function (r) {
-                var cls = 'line' + (r.kind === 'total' ? ' total' : (r.kind === 'cut' ? ' cut' : ''));
+                var cls = 'line' + (r.kind === 'total' ? ' total' : (r.kind === 'cut' ? ' cut' : (r.kind === 'paid' ? ' paid' : '')));
                 return '<div class="' + cls + '"><span>' + esc(r.label) + '</span><b>' + esc(r.value) + '</b></div>';
             }).join('');
             paper.innerHTML = '<div class="paper-head">'
@@ -323,7 +326,7 @@
                 g.font = (isTotal ? '700 17px ' : '600 15px ') + FONT;
                 g.fillText(row.label, PAGE_W - pad, y);
                 g.textAlign = 'left';
-                g.fillStyle = isTotal ? '#2f7a4d' : (isCut ? '#b07a12' : '#3d2c1d');
+                g.fillStyle = isTotal ? '#2f7a4d' : (isCut ? '#b07a12' : (row.kind === 'paid' ? '#2f7a4d' : '#3d2c1d'));
                 var vFont = (isTotal ? '800 22px ' : '700 15px ') + FONT;
                 g.font = vFont;
                 g.fillText(fit(row.value, PAGE_W - pad * 2 - 150, vFont), pad, y);
