@@ -201,10 +201,12 @@
             var want = document.getElementById('f-who').value;
             var keep = el.value;
             el.innerHTML = '';
-            if (want === 'teacher') {
+            /* the same first choice on both sides: every receipt of the month in one list */
+            if (want === 'teacher' || want === 'student') {
                 var all = document.createElement('option');
                 all.value = ALL;
-                all.textContent = L('All teachers', 'كل المعلمين');
+                all.textContent = (want === 'student') ? L('All students', 'كل الطلاب')
+                                                       : L('All teachers', 'كل المعلمين');
                 if (keep === ALL) all.selected = true;
                 el.appendChild(all);
             }
@@ -438,8 +440,8 @@
             var name = String(document.getElementById('f-name').value || '');
             if (!month) { setMsg(L('Pick the month.', 'اختاري الشهر.'), false); return; }
             if (!name) { setMsg(L('Pick a name.', 'اختاري الاسم.'), false); return; }
-            var names = (who === 'teacher' && name === ALL)
-                ? people.filter(function (p) { return p.role === 'teacher'; }).map(function (p) { return p.name; })
+            var names = (name === ALL)
+                ? people.filter(function (p) { return p.role === who; }).map(function (p) { return p.name; })
                 : [name];
             if (!names.length) { setMsg(L('No names', 'لا توجد أسماء'), false); return; }
             setMsg(L('Loading…', 'جارٍ التحميل…'));
