@@ -143,9 +143,8 @@ function ok(name, cond, extra) {
   await new Promise(r => server.listen(PORT, r));
 
   let v = await view('ar');
-  ok('the share label is two words at most, with the reports icon',
-     /\uD83D\uDCE4/.test(v.label || '') && /مشاركة/.test(v.label || '')
-       && (v.label || '').replace(/[\u{1F300}-\u{1FAFF}]/gu, '').trim().split(/\s+/).length <= 2, v.label);
+  ok('the control is named for both saving and sharing, with the reports icon',
+     /\uD83D\uDCE4/.test(v.label || '') && /حفظ أو مشاركة/.test(v.label || ''), v.label);
   ok('no share control before there is a receipt', v.disabledBefore === true, String(v.disabledBefore));
   ok('and alive once the receipt is drawn', v.enabledAfter === true, String(v.enabledAfter));
   ok('a real PDF file goes to the share sheet',
@@ -161,7 +160,7 @@ function ok(name, cond, extra) {
   try { fs.copyFileSync(OUT, '/tmp/share-receipt-ar.pdf'); } catch (e) {}
 
   v = await view('en');
-  ok('English: the label is Share with the icon', /Share/.test(v.label || '') && /\uD83D\uDCE4/.test(v.label || ''), v.label);
+  ok('English: the label names both actions', /Save or share/.test(v.label || '') && /\uD83D\uDCE4/.test(v.label || ''), v.label);
 
   server.close();
   console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');

@@ -171,5 +171,23 @@ const S = { __role: 'support', __staff: 'Rabab' };
   ok('support is told the day came and never the amount', supDue.length === 1 && supDue[0].amount === '', JSON.stringify(supDue));
 }
 
+/* --- the renewal reminder she sends --- */
+{
+  const c = fixture();
+  /* the student record says which language he reads */
+  ok('a reminder is written with the student own language',
+     c.noticeSend(Object.assign({}, A, { student: 'Haroun Alqirsh' })).ok === true &&
+     c.noticeList(A).notices[0].lang === 'ar', JSON.stringify(c.noticeList(A).notices[0]));
+  const other = c.noticeSend(Object.assign({}, A, { student: 'Salem KSA' }));
+  ok('a second reminder is a second row', other.ok === true && c.noticeList(A).notices.length === 2);
+  ok('the student reads only his own',
+     c.noticeList({ __role: 'student', __staff: 'Haroun Alqirsh' }).notices.length === 1 &&
+     c.noticeList({ __role: 'student', __staff: 'Haroun Alqirsh' }).notices[0].student === 'Haroun Alqirsh');
+  ok('a name that is not a student is refused',
+     err(() => c.noticeSend(Object.assign({}, A, { student: 'Nobody Here' }))) === 'no such student');
+  ok('a teacher cannot send one',
+     err(() => c.noticeSend({ __role: 'teacher', __staff: 'Menna Nour', student: 'Haroun Alqirsh' })) === 'not-admin');
+}
+
 console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');
 process.exit(fails ? 1 : 0);

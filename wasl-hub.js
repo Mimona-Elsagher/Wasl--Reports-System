@@ -438,15 +438,44 @@
         }).sort(function (a, b) { return Number(b.report_ms) - Number(a.report_ms); });
     }
 
+    /* the renewal reminder the office sent him: one line, in the language his record says */
+    var studentNotices = [];
+    function loadStudentNotices() {
+        if (role.role !== 'student') return Promise.resolve();
+        return post({ action: 'noticeList' }).then(function (j) {
+            studentNotices = (j && j.ok && j.notices) || [];
+        }).catch(function () { studentNotices = []; });
+    }
+    function noticeText(n) {
+        var ar = String(n.lang || '') !== 'en';
+        if (n.kind === 'renewal') {
+            /* her own wording, exactly as she wrote it, line breaks and all */
+            return ar
+                ? 'السلام عليكم\nعساكم بخير 🌹\n\nتذكير بتجديد الإشتراك بإذن الله\nوكل شهر وانتوا بخير وسعداء بوجودكم معنا ضمن عائلة أكاديمية وَصْل🥰'
+                : "Alsalam Alaikum \nHope you're well insha'Allah🌹\n\nA reminder to renew your subscription\nWishing you a blessed month, and we are happy to have you with us in the Wasl Academy family 🥰";
+        }
+        return ar ? 'تنبيه' : 'Notice';
+    }
+
     function paintStudentNotifs() {
         var items = studentNotifs();
-        if (!items.length) { paintBellCount(0); return; }
+        var notes = studentNotices || [];
+        if (!items.length && !notes.length) { paintBellCount(0); return; }
         var box = document.createElement('div');
         box.id = 'hub-missing';
         box.className = 'missing-card';
         var h = document.createElement('h2');
         h.textContent = L('Notifications', 'التنبيهات');
         box.appendChild(h);
+        notes.forEach(function (n) {
+            var note = document.createElement('div');
+            note.className = 'notif-read';
+            /* the student's own language, written down when it was sent; her reminder keeps
+               its own lines, so it reads as a letter and not one long run */
+            note.textContent = noticeText(n);
+            if (n.kind === 'renewal') note.style.whiteSpace = 'pre-line';
+            box.appendChild(note);
+        });
         items.forEach(function (les) {
             var a = document.createElement('a');
             a.className = 'lesson-link';
@@ -456,7 +485,7 @@
             box.appendChild(a);
         });
         todayBox.parentNode.insertBefore(box, todayBox);
-        paintBellCount(items.length);
+        paintBellCount(items.length + notes.length);
         var tabNow = 'dash';
         try { tabNow = localStorage.getItem(TAB_KEY) || 'dash'; } catch (e) {}
         if (tabNow === 'menu' || !notifOpen) box.style.display = 'none';
@@ -968,6 +997,7 @@
     loadStudentZone();
     /* the pay notice is read with the rest, and the card is painted again with it */
     loadSettledNotices().then(function () { paintMissing(); });
+    loadStudentNotices().then(function () { paintMissing(); });
 
     var bellBtn = document.getElementById('teacher-bell');
     if (bellBtn) {

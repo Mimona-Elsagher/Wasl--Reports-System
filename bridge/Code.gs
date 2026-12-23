@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 76;
+var VERSION = 77;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -136,6 +136,8 @@ function doPost(e) {
     if (action === 'settleSet') return json(settleSet(body));
     if (action === 'settleList') return json(settleList(body));
     if (action === 'receiptNames') return json(receiptNames(body));
+    if (action === 'noticeSend') return json(noticeSend(body));
+    if (action === 'noticeList') return json(noticeList(body));
     if (action === 'earnings') return json(earnings(body));
     if (action === 'lessonMark') return json(lessonMark(body));
     if (action === 'lessonEdit') return json(lessonEdit(body));
@@ -2462,6 +2464,80 @@ function settleList(body) {
     /* a teacher reads only his own settled months, and only that they were sent */
     return { ok: true, version: VERSION,
              settled: readSettled().filter(function (x) { return normText(x.teacher) === normText(me); }) };
+  }
+  throw new Error('not-admin');
+}
+
+/* ---------- a renewal reminder she sends into the student's own notifications ---------- */
+/* One row per press, with the student's own language written down at that moment, so the note he
+   reads is the language his record says, whatever language the office is using. */
+var NOTICE_TAB = 'StudentNotices';
+var NOTICE_HEADERS = ['student', 'kind', 'lang', 'month', 'created_at', 'created_by'];
+
+function noticeTab() {
+  var ss = openSettings();
+  var sh = ss.getSheetByName(NOTICE_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(NOTICE_TAB);
+    sh.getRange(1, 1, 1, NOTICE_HEADERS.length).setValues([NOTICE_HEADERS]);
+    sh.getRange(1, 1, 1, NOTICE_HEADERS.length).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function readNotices() {
+  var sh = noticeTab();
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var v = sh.getRange(2, 1, last - 1, NOTICE_HEADERS.length).getDisplayValues();
+  var out = [];
+  for (var i = 0; i < v.length; i++) {
+    var student = cleanName(v[i][0]);
+    if (!student) continue;
+    out.push({ row: i + 2, student: student, kind: String(v[i][1] || '').trim(),
+               lang: String(v[i][2] || '').trim() === 'en' ? 'en' : 'ar',
+               month: String(v[i][3] || '').trim(),
+               created_at: String(v[i][4] || '').trim(), created_by: cleanName(v[i][5]) });
+  }
+  return out;
+}
+
+/* administration and support press it for one student */
+function noticeSend(body) {
+  checkTeacherEdit(body);
+  var student = cleanName(body && body.student);
+  if (!student) throw new Error('missing student');
+  var places = readPlaces();
+  var mine = null;
+  for (var i = 0; i < places.length; i++) {
+    if (places[i].role === 'student' && normText(places[i].name) === normText(student)) mine = places[i];
+  }
+  if (!mine) throw new Error('no such student');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = noticeTab();
+    var last = sh.getLastRow();
+    var row = [mine.name, 'renewal', mine.lang || 'ar', cairoToday().slice(0, 7), nowStamp(),
+               cleanName(body.__staff) || cleanName(body.actor)];
+    if (last < 2) sh.getRange(2, 1, 1, NOTICE_HEADERS.length).setValues([row]);
+    else sh.getRange(last + 1, 1, 1, NOTICE_HEADERS.length).setValues([row]);
+    return { ok: true, version: VERSION, notices: readNotices() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* a student reads only his own, newest first; staff read them all */
+function noticeList(body) {
+  var role = String((body && body.__role) || '');
+  var me = cleanName(body && body.__staff);
+  var all = readNotices().reverse();
+  if (role === 'admin' || role === 'support') return { ok: true, version: VERSION, notices: all };
+  if (role === 'student') {
+    return { ok: true, version: VERSION,
+             notices: all.filter(function (x) { return normText(x.student) === normText(me); }).slice(0, 5) };
   }
   throw new Error('not-admin');
 }

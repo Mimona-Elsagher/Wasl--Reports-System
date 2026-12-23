@@ -15,9 +15,10 @@ let ROLE = 'admin';
 let DUE = [{ student: 'Haroun Alqirsh', amount: 40, since: '2026-12-31' },
            { student: 'Salem KSA', amount: '', since: '2026-12-31' }];
 let SETTLED = [];
+let NOTICES = [];
 
 const PROBE = `<script>setTimeout(function(){
-  if ("${'${ROLE}'}" === 'teacher') {
+  if ("${'${ROLE}'}" === 'teacher' || "${'${ROLE}'}" === 'student') {
     var card = document.getElementById('hub-missing');
     document.body.setAttribute('data-view', JSON.stringify({
       hidden: !card,
@@ -53,6 +54,7 @@ const server = http.createServer((req, res) => {
         return send({ ok: true, version: 75, date: '2026-12-31', due: due });
       }
       if (p.action === 'settleList') return send({ ok: true, version: 75, settled: SETTLED });
+      if (p.action === 'noticeList') return send({ ok: true, version: 77, notices: NOTICES });
       if (p.action === 'lessonList') return send({ ok: true, version: 75, lessons: [] });
       return send({ ok: true, version: 75 });
     });
@@ -73,7 +75,7 @@ const server = http.createServer((req, res) => {
       + 'document.documentElement.lang="ar";document.documentElement.dir="rtl";');
   }
   if (u.pathname === '/hub.html') {
-    const html = fs.readFileSync(path.join(ROOT, 'hub.html'), 'utf8').replace('</body>', PROBE.replace('${ROLE}', ROLE));
+    const html = fs.readFileSync(path.join(ROOT, 'hub.html'), 'utf8').replace('</body>', PROBE.split('${ROLE}').join(ROLE));
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     return res.end(html);
   }
@@ -123,6 +125,22 @@ function view() {
   SETTLED = [];
   v = await view();
   ok('a teacher with nothing settled and no lesson waiting has no card', v.hidden === true, String(v.hidden));
+
+  /* a student's own reminder, in the language his record says */
+  ROLE = 'student';
+  NOTICES = [{ student: 'Haroun Alqirsh', kind: 'renewal', lang: 'ar', month: '2026-12', created_at: '2026-12-23 04:40:00' }];
+  v = await view();
+  ok('a student sees her own renewal wording, opening as a letter',
+     /السلام عليكم/.test(v.list || '') && /عساكم بخير/.test(v.list || '') && /تذكير بتجديد الإشتراك بإذن الله/.test(v.list || '')
+     && /عائلة أكاديمية وَصْل/.test(v.list || ''), (v.list || '').slice(0, 160));
+  NOTICES = [{ student: 'Haroun Alqirsh', kind: 'renewal', lang: 'en', month: '2026-12', created_at: '2026-12-23 04:40:00' }];
+  v = await view();
+  ok('an English student gets her English wording',
+     /Alsalam Alaikum/.test(v.list || '') && /insha'Allah/.test(v.list || '') && /A reminder to renew your subscription/.test(v.list || '')
+     && /Wasl Academy family/.test(v.list || ''), (v.list || '').slice(0, 160));
+  NOTICES = [];
+  v = await view();
+  ok('and with nothing to tell him there is no card', v.hidden === true, String(v.hidden));
 
   server.close();
   console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');

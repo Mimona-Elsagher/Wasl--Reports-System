@@ -10,13 +10,15 @@ const LESSONS = [
   { lesson_id: '1', student: 'Haroun Alqirsh', teacher: 'Menna Nour', status: 'done', date: '2026-12-21', start_utc: '2026-12-21T17:00:00Z' },
   { lesson_id: '2', student: 'Haroun Alqirsh', teacher: 'Menna Nour', status: 'absent', date: '2026-12-22', start_utc: '2026-12-21T22:00:00Z' },
   { lesson_id: '3', student: 'Haroun Alqirsh', teacher: 'Aziza Elnelly', status: 'done', date: '2026-12-23', start_utc: '2026-12-23T17:00:00Z' },
-  { lesson_id: '4', student: 'Salem KSA', teacher: 'Hagar AbdulMoneam', status: 'done', date: '2026-12-22', start_utc: '2026-12-22T14:00:00Z' }
+  { lesson_id: '4', student: 'Salem KSA', teacher: 'Hagar AbdulMoneam', status: 'done', date: '2026-12-22', start_utc: '2026-12-22T14:00:00Z' },
+  { lesson_id: '5', student: 'Salem KSA', teacher: 'Hagar AbdulMoneam', status: 'teacher-absent', date: '2026-12-23', start_utc: '2026-12-23T14:00:00Z' }
 ];
 
 const BASE_FEES = [
   { student: 'Haroun Alqirsh', monthly_usd: 40, from_date: '2026-12-01' }
 ];
 let FEES = BASE_FEES.slice();
+let NOTICES = [];
 
 const PROBE = `<script>setTimeout(function(){
   var out = {};
@@ -25,11 +27,11 @@ const PROBE = `<script>setTimeout(function(){
   out.blocks = [].slice.call(document.querySelectorAll('#lines .scard')).map(function (b) {
     return b.innerText.replace(/\\s+/g, ' ').trim();
   });
-  out.total = (document.getElementById('total-count') || {}).textContent;
+  out.total = ((document.getElementById('total-body') || {}).innerText || '').replace(/\\s+/g, ' ').trim();
   out.sub = (document.getElementById('sub') || {}).textContent;
   out.hasDates = !!(document.getElementById('f-from') && document.getElementById('f-to'));
   out.text = document.body.innerText.replace(/\\s+/g, ' ').trim();
-  out.feeRows = [].slice.call(document.querySelectorAll('#lines .mrow')).map(function (b) {
+  out.feeRows = [].slice.call(document.querySelectorAll('#lines .mrow:not(.remind)')).map(function (b) {
     return b.innerText.replace(/\\s+/g, ' ').trim();
   });
   /* choosing one student narrows the list and the total with it */
@@ -37,7 +39,7 @@ const PROBE = `<script>setTimeout(function(){
     sel.value = 'Salem KSA';
     sel.dispatchEvent(new Event('change', { bubbles: true }));
     out.one = [].slice.call(document.querySelectorAll('#lines .scard')).map(function (b) { return b.innerText.replace(/\\s+/g, ' ').trim(); });
-    out.oneTotal = (document.getElementById('total-count') || {}).textContent;
+    out.oneTotal = ((document.getElementById('total-body') || {}).innerText || '').replace(/\\s+/g, ' ').trim();
     sel.value = '';
     sel.dispatchEvent(new Event('change', { bubbles: true }));
   }
@@ -52,11 +54,22 @@ const PROBE = `<script>setTimeout(function(){
     if (box) { box.value = '25'; document.getElementById('fee-save').click(); }
   }
   setTimeout(function () {
-    out.afterRows = [].slice.call(document.querySelectorAll('#lines .mrow')).map(function (b) {
+    out.afterRows = [].slice.call(document.querySelectorAll('#lines .mrow:not(.remind)')).map(function (b) {
       return b.innerText.replace(/\\s+/g, ' ').trim();
     });
     out.msg = (document.getElementById('msg') || {}).textContent;
-    document.body.setAttribute('data-view', JSON.stringify(out));
+    /* the reminder she presses for one student, on a fresh button */
+    var rem = [].slice.call(document.querySelectorAll('#lines [data-remind]')).filter(function (b) {
+      return /Salem/.test(b.getAttribute('data-remind'));
+    })[0];
+    if (rem) rem.click();
+    setTimeout(function () {
+      out.afterRemind = [].slice.call(document.querySelectorAll('#lines .mrow.remind')).map(function (b) {
+        return b.innerText.replace(/\\s+/g, ' ').trim();
+      });
+      out.reminded = document.querySelectorAll('#lines [data-remind][disabled]').length;
+      document.body.setAttribute('data-view', JSON.stringify(out));
+    }, 1200);
   }, 1200);
 }, 2600);</script></body>`;
 
@@ -72,6 +85,10 @@ const server = http.createServer((req, res) => {
       try { p = JSON.parse(b || '{}'); } catch (e) {}
       if (p.action === 'lessonList') return send(res, { ok: true, version: 69, lessons: LESSONS });
       if (p.action === 'feeList') return send(res, { ok: true, version: 70, fees: FEES });
+      if (p.action === 'noticeSend') {
+        NOTICES.push({ student: p.student });
+        return send(res, { ok: true, version: 77, notices: NOTICES });
+      }
       if (p.action === 'feeSet') {
         /* only a real amount, with the role the page holds, is accepted */
         const good = p.student && String(p.monthly_usd).trim() !== '' && p.__role === 'admin';
@@ -110,6 +127,7 @@ const server = http.createServer((req, res) => {
 function view(lang) {
   LANG = lang;
   FEES = BASE_FEES.slice();   /* each run starts from the same sheet */
+  NOTICES = [];
   return new Promise(resolve => {
     execFile('/usr/bin/google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars',
       '--window-size=390,1200', '--virtual-time-budget=14000', '--dump-dom',
@@ -137,19 +155,40 @@ function ok(name, cond, extra) {
      JSON.stringify(v.options));
   ok('every student is a block of his own', (v.blocks || []).length === 2, JSON.stringify(v.blocks));
   ok('the counts are the lessons in the range',
-     /Haroun Alqirsh 3/.test((v.blocks || [])[0] || '') && /Salem KSA 1/.test((v.blocks || [])[1] || ''), JSON.stringify(v.blocks));
-  ok('the block also says how many were done', /Done 2/.test((v.blocks || [])[0] || '') && !/Other/.test((v.blocks || [])[0] || ''), (v.blocks || [])[0]);
-  ok('the total across all students is right', v.total === '4', String(v.total));
+     /Haroun Alqirsh 3/.test((v.blocks || [])[0] || '') && /Salem KSA 2/.test((v.blocks || [])[1] || ''), JSON.stringify(v.blocks));
+  ok('the block carries the whole breakdown, not one number',
+     /Attended 2/.test((v.blocks || [])[0] || '') && /Absent 1/.test((v.blocks || [])[0] || '')
+       && /Apology 0/.test((v.blocks || [])[0] || '') && /Total lessons 3/.test((v.blocks || [])[0] || '')
+       && /Total attended 2/.test((v.blocks || [])[0] || ''), (v.blocks || [])[0]);
+  ok('the block names the teacher side too, as the receipt does',
+     /Teacher absence 0/.test((v.blocks || [])[0] || '') && /Teacher apology 0/.test((v.blocks || [])[0] || '')
+       && /Not recorded 0/.test((v.blocks || [])[0] || ''), (v.blocks || [])[0]);
+  ok('a teacher absence is counted apart, not as an unrecorded lesson',
+     /Teacher absence 1/.test((v.blocks || [])[1] || '') && /Not recorded 0/.test((v.blocks || [])[1] || '')
+       && /Total attended 1/.test((v.blocks || [])[1] || ''), (v.blocks || [])[1]);
+  ok('the total at the top is the same full breakdown, not one number',
+     /Attended 3/.test(v.total) && /Absent 1/.test(v.total) && /Apology 0/.test(v.total)
+       && /Teacher absence 1/.test(v.total) && /Teacher apology 0/.test(v.total)
+       && /Not recorded 0/.test(v.total) && /Total lessons 5/.test(v.total) && /Total attended 3/.test(v.total),
+     String(v.total));
   ok('the amount she set sits beside the name', /Monthly: 40 \$/.test((v.feeRows || [])[0] || ''), JSON.stringify(v.feeRows));
   ok('a student with no amount says so plainly', /Monthly: not set/.test((v.feeRows || [])[1] || ''), JSON.stringify(v.feeRows));
   ok('the amount opens a field in place', v.editOpened === true);
   ok('the new amount saves and shows at once', /Monthly: 25 \$/.test((v.afterRows || [])[1] || ''), JSON.stringify(v.afterRows));
+  ok('a reminder can be sent to one student from here', v.reminded === 1, String(v.reminded));
+  ok('and the line says it was sent', /Reminder sent/.test((v.afterRemind || []).join(' ')), JSON.stringify(v.afterRemind));
   ok('choosing one student narrows the list', (v.one || []).length === 1 && /Salem KSA/.test((v.one || [])[0] || ''), JSON.stringify(v.one));
-  ok('and the total follows what is shown', v.oneTotal === '1', String(v.oneTotal));
+  ok('and the total follows what is shown, in the same shape',
+     /Total lessons 2/.test(v.oneTotal) && /Teacher absence 1/.test(v.oneTotal) && !/Haroun/.test(v.oneTotal),
+     String(v.oneTotal));
 
   v = await view('ar');
   ok('Arabic: the list reads كل الطلاب first', /كل الطلاب/.test((v.options || [])[0] || ''), JSON.stringify(v.options));
-  ok('Arabic: the total is حصة', /حصة/.test(v.sub || ''), v.sub);
+  ok('Arabic: the total block carries the same lines', /إجمالي الحصص/.test(v.total || '')
+     && /غياب من المعلم/.test(v.total || '') && /اعتذار من المعلم/.test(v.total || '')
+     && /بلا حالة بعد/.test(v.total || ''), String(v.total).slice(0, 200));
+  ok('Arabic: the breakdown is Arabic', /حضرها/.test((v.blocks || [])[0] || '') && /إجمالي الحصص/.test((v.blocks || [])[0] || '')
+     && /غياب من المعلم/.test((v.blocks || [])[0] || ''), (v.blocks || [])[0]);
   ok('Arabic: the amount reads الشهري', /الشهري: 40 \$/.test((v.feeRows || [])[0] || ''), JSON.stringify(v.feeRows));
   ok('Arabic: no amount set reads غير محدد', /غير محدد/.test((v.feeRows || [])[1] || ''), JSON.stringify(v.feeRows));
 

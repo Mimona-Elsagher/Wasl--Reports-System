@@ -46,8 +46,10 @@
             padding: 12px 14px; margin: 0 0 14px; }
         .total-card h3 { margin: 0 0 4px; font-size: 15px; }
         .total { display: flex; align-items: baseline; justify-content: space-between; padding: 2px 0; }
-        .total b { font-size: 26px; color: #2f7a4d; }
-        .total span { font-size: 12.5px; color: #4a7a58; font-weight: 700; }
+        .total-card .cnt b { color: #2f7a4d; }
+        .total-card .cnt span { color: #4a7a58; }
+        .total-card .cnt.sum { border-top-color: #cfe4d4; }
+        .total-card .cnt.sum span { color: #2f7a4d; font-weight: 800; }
         /* each student is a block of their own, not a row in one long list */
         .scard { background: #fffdf8; border: 1.5px solid #ece0c8; border-radius: 14px;
             padding: 11px 12px; margin: 0 0 10px; }
@@ -67,6 +69,13 @@
                 color: var(--dark-gold); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
         .mrow input { width: 92px; padding: 7px 9px; border-radius: 10px; border: 1.5px solid #e2d6bd;
                       font-family: inherit; font-size: 13px; text-align: center; }
+        /* the breakdown she reads for each student: one line per count, its number on the other side */
+        .cnts { margin: 8px 0 0; }
+        .cnt { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px;
+               font-weight: 700; color: #6b5a3c; padding: 2px 0; }
+        .cnt b { color: var(--brown); font-weight: 800; }
+        .cnt.sum { border-top: 1px dashed #efe4cf; margin-top: 4px; padding-top: 5px; }
+        .cnt.sum span { color: #8e733f; }
     </style>
     <link rel="stylesheet" href="wasl-dark.css?v=8">
 </head>
@@ -105,7 +114,7 @@
 
         <div class="total-card">
             <h3 id="total-title"></h3>
-            <div class="total"><b id="total-count">0</b><span id="total-sub"></span></div>
+            <div class="cnts" id="total-body"></div>
         </div>
 
         <div class="card">
@@ -117,7 +126,7 @@
 
     <script src="wasl-lang.js"></script>
     <script src="wasl-ar-face.js?v=1"></script>
-    <script src="wasl-nav.js?v=7"></script>
+    <script src="wasl-nav.js?v=8"></script>
     <script src="wasl-session.js?v=2"></script>
     <script src="wasl-token.js?v=3"></script>
     <script src="wasl-config.js"></script>
@@ -160,7 +169,6 @@
             fillStudents();
             document.getElementById('f-show').textContent = L('Show', 'اعرض');
             document.getElementById('total-title').textContent = L('The total', 'الإجمالي');
-            document.getElementById('total-sub').textContent = L('lessons', 'حصة');
             document.getElementById('back').textContent = L('← Back', '→ رجوع');
             document.getElementById('back-list').textContent = L('⬅️ Back to the hub', '⬅️ رجوع للقائمة');
             document.getElementById('lang-btn').textContent = L('العربية', 'English');
@@ -199,6 +207,34 @@
                 + esc(L('Edit', 'تعديل')) + '</button></div>';
         }
 
+        /* a renewal reminder she presses herself: it lands in the student's own notifications,
+           in the language his record says */
+        var reminded = {};
+        function remindLine(name) {
+            var sent = reminded[String(name || '').trim().toLowerCase()];
+            return '<div class="mrow remind"><span class="fee' + (sent ? '' : ' miss') + '">'
+                + esc(sent ? L('Reminder sent', 'تم إرسال التذكير') : L('Renewal reminder', 'تذكير بالتجديد'))
+                + '</span><button type="button" class="mini" data-remind="' + esc(name) + '"'
+                + (sent ? ' disabled' : '') + '>' + esc(sent ? L('Sent', 'أُرسل') : L('Remind', 'تذكير'))
+                + '</button></div>';
+        }
+
+        function sendReminder(name, btn) {
+            if (btn) btn.disabled = true;
+            setMsg(L('Sending…', 'جارٍ الإرسال…'));
+            post({ action: 'noticeSend', student: name, __role: role.role, __staff: role.name || '' })
+                .then(function (j) {
+                    if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                    reminded[String(name).trim().toLowerCase()] = true;
+                    render();
+                    setMsg(L('Sent.', 'تم الإرسال.'), true);
+                })
+                .catch(function () {
+                    if (btn) btn.disabled = false;
+                    setMsg(L('Could not send the reminder, try again.', 'تعذّر إرسال التذكير، حاول مرة أخرى.'), false);
+                });
+        }
+
         function loadFees(attempt) {
             post({ action: 'feeList', __role: role.role, __staff: role.name || '' })
                 .then(function (j) {
@@ -217,6 +253,27 @@
                 .catch(function () { if (!attempt) setTimeout(function () { loadFees(1); }, 1500); });
         }
 
+        /* the same set of counts the teacher's receipt carries, in the same order: one shape for
+           the total at the top and for each student's block */
+        function blankCounts(name) {
+            return { name: name || '', lessons: 0, done: 0, absent: 0, apology: 0,
+                     teacherAbsent: 0, teacherApology: 0, unmarked: 0 };
+        }
+        function breakdown(s) {
+            return [
+                [L('Attended', 'حضرها'), s.done, ''],
+                [L('Absent', 'غياب'), s.absent, ''],
+                [L('Apology', 'اعتذار'), s.apology, ''],
+                [L('Teacher absence', 'غياب من المعلم'), s.teacherAbsent, ''],
+                [L('Teacher apology', 'اعتذار من المعلم'), s.teacherApology, ''],
+                [L('Not recorded', 'بلا حالة بعد'), s.unmarked, ''],
+                [L('Total lessons', 'إجمالي الحصص'), s.lessons, 'sum'],
+                [L('Total attended', 'إجمالي الحضور'), s.done, 'sum']
+            ].map(function (c) {
+                return '<div class="cnt ' + c[2] + '"><span>' + esc(c[0]) + '</span><b>' + c[1] + '</b></div>';
+            }).join('');
+        }
+
         /* one block per student: the lessons he had in the range, and under it how many of them
            were recorded «تمّت», and the monthly amount she set. */
         function render() {
@@ -227,30 +284,36 @@
                 var n = String(x.student || '').trim();
                 if (!n) return;
                 if (q && n.toLowerCase().indexOf(q) < 0) return;
-                if (!by[n]) by[n] = { name: n, lessons: 0, done: 0, other: 0 };
+                if (!by[n]) by[n] = blankCounts(n);
+                var st = String(x.status || '');
                 by[n].lessons++;
-                if (String(x.status || '') === 'done') by[n].done++;
-                else if (String(x.status || '')) by[n].other++;
+                if (st === 'done') by[n].done++;
+                else if (st === 'absent') by[n].absent++;
+                else if (st === 'teacher-absent') by[n].teacherAbsent++;
+                else if (st === 'teacher-apology') by[n].teacherApology++;
+                else if (st) by[n].apology++;
+                else by[n].unmarked++;
             });
             var names = Object.keys(by).sort(function (a, b) { return by[b].lessons - by[a].lessons || a.localeCompare(b, 'ar'); });
             if (!names.length) {
                 box.innerHTML = '<div class="empty">' + esc(L('No lesson in that range.', 'لا يوجد دروس في هذه الفترة.')) + '</div>';
-                document.getElementById('total-count').textContent = '0';
+                document.getElementById('total-body').innerHTML = breakdown(blankCounts()).replace(/ class="cnt/g, ' class="cnt zero');
                 return;
             }
-            var total = 0;
+            var total = blankCounts();
             box.innerHTML = names.map(function (n) {
                 var s = by[n];
-                total += s.lessons;
-                var bits = [];
-                if (s.done) bits.push(L('Done ', 'تمّت ') + s.done);
+                ['lessons', 'done', 'absent', 'apology', 'teacherAbsent', 'teacherApology', 'unmarked']
+                    .forEach(function (k) { total[k] += s[k]; });
                 return '<div class="scard">'
                     + '<div class="srow"><span class="who">' + esc(s.name) + '</span><span class="num">' + s.lessons + '</span></div>'
-                    + (bits.length ? '<div class="small">' + esc(bits.join(' · ')) + '</div>' : '')
+                    + '<div class="cnts">' + breakdown(s) + '</div>'
                     + feeLine(s.name)
+                    + remindLine(s.name)
                     + '</div>';
             }).join('');
-            document.getElementById('total-count').textContent = String(total);
+            /* the total at the top carries the very same lines, summed over whoever is shown */
+            document.getElementById('total-body').innerHTML = breakdown(total);
         }
 
         function load(attempt) {
@@ -308,6 +371,8 @@
         }
 
         document.getElementById('lines').addEventListener('click', function (ev) {
+            var r = ev.target.closest ? ev.target.closest('[data-remind]') : null;
+            if (r) { sendReminder(r.getAttribute('data-remind'), r); return; }
             var b = ev.target.closest ? ev.target.closest('[data-fee]') : null;
             if (!b) return;
             var row = b.parentNode;
