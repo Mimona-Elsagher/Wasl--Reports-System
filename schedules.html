@@ -429,6 +429,16 @@
                 </div>
             </div>
             <div class="row">
+                <div>
+                    <label class="fld" id="lbl-find-tfrom"></label>
+                    <input type="time" id="q-time-from" step="300">
+                </div>
+                <div>
+                    <label class="fld" id="lbl-find-tto"></label>
+                    <input type="time" id="q-time-to" step="300">
+                </div>
+            </div>
+            <div class="row">
                 <button type="button" class="btn plain" id="q-clear"></button>
             </div>
             <div id="list"></div>
@@ -688,6 +698,8 @@
             document.getElementById('lbl-find-from').textContent = L('From date', 'من تاريخ');
             document.getElementById('lbl-find-to').textContent = L('To date', 'إلى تاريخ');
             document.getElementById('q-clear').textContent = L('Clear the search', 'مسح البحث');
+            document.getElementById('lbl-find-tfrom').textContent = L('From time', 'من الساعة');
+            document.getElementById('lbl-find-tto').textContent = L('To time', 'إلى الساعة');
             document.getElementById('lbl-one-student').textContent = L('Student', 'الطالب');
             document.getElementById('lbl-one-teacher').textContent = L('Teacher', 'المعلم');
             document.getElementById('lbl-one-date').textContent = L('Date', 'التاريخ');
@@ -1104,9 +1116,27 @@
             return list.concat(typed);
         }
 
+        /* a start time between the two hours she picks, in either order */
+        function timeWindow() {
+            var a = String(document.getElementById('q-time-from').value || '');
+            var b = String(document.getElementById('q-time-to').value || '');
+            if (a && b && a > b) { var t = a; a = b; b = t; }
+            return { from: a, to: b };
+        }
+        function inTimeWindow(hhmm) {
+            var w = timeWindow();
+            if (!w.from && !w.to) return true;
+            var t = String(hhmm || '');
+            if (!t) return false;
+            if (w.from && t < w.from) return false;
+            if (w.to && t > w.to) return false;
+            return true;
+        }
+
         function anyFilter() {
             return !!(chosen('q-student').length || chosen('q-teacher').length
-                || document.getElementById('q-from').value || document.getElementById('q-to').value);
+                || document.getElementById('q-from').value || document.getElementById('q-to').value
+                || document.getElementById('q-time-from').value || document.getElementById('q-time-to').value);
         }
 
         /* one filter value matches a name the way the search has always worked: any part of it, any case */
@@ -1129,6 +1159,7 @@
                 if (!matchAny(student, s.student)) return false;
                 if (!matchAny(teacher, s.teacher)) return false;
                 if (!inRange(s, from, to)) return false;
+                if (!inTimeWindow(s.time)) return false;
                 return true;
             });
         }
@@ -1205,6 +1236,7 @@
                 if (!matchAny(teacher, x.teacher)) return false;
                 if (from && x.date < from) return false;
                 if (to && x.date > to) return false;
+                if (!inTimeWindow(x.time)) return false;
                 return true;
             }).sort(function (a, b) { return String(a.date + ' ' + a.time).localeCompare(String(b.date + ' ' + b.time)); });
         }
@@ -1306,7 +1338,7 @@
                     return '<div class="sess-one">'
                         + '<div class="sess-text">'
                         + (showWho ? '<div class="sess-who">' + esc(x.student) + ' · ' + esc(x.teacher) + '</div>' : '')
-                        + '<div class="kv"><span class="k">' + esc(L('Date', 'التاريخ')) + '</span><span class="v">' + esc(dayNameOf(x.date)) + ' ' + ltr(x.date) + '</span></div>'
+                        + '<div class="kv"><span class="k">' + esc(L('Date', 'التاريخ')) + '</span><span class="v">' + esc(dayNameOf(x.date)) + ' ' + ltr(dmy(x.date)) + '</span></div>'
                         + '<div class="kv"><span class="k">' + esc(L('Time', 'الوقت')) + '</span><span class="v">' + ltr(x.time) + ' · ' + esc(String(x.length)) + ' ' + esc(L('min', 'دقيقة')) + '</span></div>'
                         + '</div>'
                         + statusCell(x)
@@ -1352,7 +1384,7 @@
                 return '<div class="sess-one">'
                     + '<div class="sess-text">'
                     + (showWho ? '<div class="sess-who">' + esc(x.student) + ' · ' + esc(x.teacher) + '</div>' : '')
-                    + '<div class="kv"><span class="k">' + esc(L('Date', 'التاريخ')) + '</span><span class="v">' + esc(dayNameOf(x.date)) + ' ' + ltr(x.date) + '</span></div>'
+                    + '<div class="kv"><span class="k">' + esc(L('Date', 'التاريخ')) + '</span><span class="v">' + esc(dayNameOf(x.date)) + ' ' + ltr(dmy(x.date)) + '</span></div>'
                     + '<div class="kv"><span class="k">' + esc(L('Time', 'الوقت')) + '</span><span class="v">' + ltr(x.time) + ' · ' + esc(String(x.length)) + ' ' + esc(L('min', 'دقيقة')) + '</span></div>'
                     + '</div>'
                     + statusCell(x)
@@ -2243,9 +2275,11 @@
             });
             document.getElementById('q-from').value = '';
             document.getElementById('q-to').value = '';
+            document.getElementById('q-time-from').value = '';
+            document.getElementById('q-time-to').value = '';
             render();
         });
-        ['q-student', 'q-teacher', 'q-from', 'q-to'].forEach(function (id) {
+        ['q-student', 'q-teacher', 'q-from', 'q-to', 'q-time-from', 'q-time-to'].forEach(function (id) {
             document.getElementById(id).addEventListener('change', function () { render(); loadForRange(); });
             document.getElementById(id).addEventListener('input', function () { render(); });
         });
@@ -2378,7 +2412,7 @@
         loadLessons(true);
     })();
     </script>
-    <script src="wasl-dateface.js?v=1"></script>
-    <script src="wasl-build.js?v=1"></script>
+    <script src="wasl-dateface.js?v=2"></script>
+    <script src="wasl-build.js?v=2"></script>
 </body>
 </html>
