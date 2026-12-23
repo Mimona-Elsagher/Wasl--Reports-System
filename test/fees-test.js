@@ -34,12 +34,19 @@ function fixture() {
   ]);
   const daily = makeSheet('Daily', [['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id']]);
   const monthly = makeSheet('Monthly', [['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id']]);
+  settings.getRange('A5').setValue('Accounting password');
+  settings.getRange('B5').setValue('accpass1');
   const ctx = boot({ Settings: settings, Staff: staff, Teacher: teacher, Student: student, Daily: daily, Monthly: monthly });
+  /* support opens the accounting door once, with the password from Settings B5 */
+  SUPPORT_ACC = ctx.saveToken('Rabab', 'accounting').token;
   return ctx;
 }
 
 const A = { __role: 'admin', __staff: 'Mimona Elsagher' };
+/* support reaches the money through the accounting door now: the same token the app holds */
+let SUPPORT_ACC = '';
 const S = { __role: 'support', __staff: 'Rabab' };
+function supportBody(extra) { return Object.assign({}, S, { acc: SUPPORT_ACC }, extra); }
 
 /* --- the day she pays, in a month too short --- */
 {
@@ -56,7 +63,7 @@ const S = { __role: 'support', __staff: 'Rabab' };
 {
   const c = fixture();
   ok('administration sets a student amount', c.feeSet(Object.assign({}, A, { student: 'Haroun Alqirsh', monthly_usd: '40', from_date: '2026-12-01' })).ok === true);
-  ok('support sets one too, as with teacher rates', c.feeSet(Object.assign({}, S, { student: 'Salem KSA', monthly_usd: '55', from_date: '2026-12-01' })).ok === true);
+  ok('support sets one too, as with teacher rates', c.feeSet(supportBody({ student: 'Salem KSA', monthly_usd: '55', from_date: '2026-12-01' })).ok === true);
   const fees = c.feeList(A).fees;
   ok('both amounts are there', fees.length === 2 && fees.filter(f => f.monthly_usd === 40).length === 1, JSON.stringify(fees));
   ok('a raised amount does not rewrite the earlier one',
@@ -158,7 +165,7 @@ const S = { __role: 'support', __staff: 'Rabab' };
   ok('the teacher reads only his own settled months',
      c.settleList({ __role: 'teacher', __staff: 'Menna Nour' }).settled.length === 1);
   ok('support cannot settle a month',
-     err(() => c.settleSet({ __role: 'support', __staff: 'Rabab', teacher: 'Menna Nour', month: '2026-12' })) === 'not-admin');
+     err(() => c.settleSet({ __role: 'support', __staff: 'Rabab', teacher: 'Menna Nour', month: '2026-12' })) === 'accounting-locked');
 }
 
 /* --- what support is told on a payment day --- */

@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 85;
+var VERSION = 86;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -72,11 +72,11 @@ function doGet(e) {
   if (action === 'staffNames') return json(staffNames(p.role));
   if (action === 'suggest') return json(suggestNames(p));
   try {
-    requireToken(null, p);
+    var who = requireToken(null, p);
     ensureSplit();
     if (action === 'find') {
       var kind = p.kind === 'monthly' ? 'monthly' : 'daily';
-      return json({ ok: true, version: VERSION, kind: kind, reports: findReports(kind, p) });
+      return json({ ok: true, version: VERSION, kind: kind, reports: findReports(kind, p, who) });
     }
     if (action === 'list') {
       var k = p.kind === 'student' ? 'student' : 'teacher';
@@ -606,6 +606,14 @@ function checkTeacherEdit(body) {
     return true;
   }
   return checkAdmin(body);
+}
+
+/* the whole-reports feed and the recent list belong to administration and support: a
+   teacher or a student reads their own reports through their own name, never the pile */
+function requireReportsAdmin(body) {
+  var r = String((body && body.__role) || '');
+  if (r === 'admin' || r === 'support') return r;
+  throw new Error('not-admin');
 }
 
 /* ---------------- the accounting door ---------------- */
@@ -3664,14 +3672,14 @@ function allReports(kind) {
 
 function findAllReports(body) {
   var kind = body.kind === 'monthly' ? 'monthly' : 'daily';
-  checkStaff(body);
+  requireReportsAdmin(body);
   var rows = allReports(kind);
   return { ok: true, kind: kind, total: rows.length, reports: rows };
 }
 
 function findManyReports(body) {
   var kind = body.kind === 'monthly' ? 'monthly' : 'daily';
-  checkStaff(body);
+  requireReportsAdmin(body);
   var students = (body.students || []).map(normText).filter(function (v) { return !!v; });
   var teachers = (body.teachers || []).map(normText).filter(function (v) { return !!v; });
   if (!students.length && !teachers.length) throw new Error('no names');
@@ -3684,7 +3692,7 @@ function findManyReports(body) {
 /* ---------------- what was added lately (the bell) ---------------- */
 /* staff only: the role password is checked before any row comes back */
 function recentAdditions(body) {
-  checkStaff(body);
+  requireReportsAdmin(body);
   var limit = Math.min(Math.max(Number(body.limit || 30) || 30, 1), 100);
   var items = [];
   ['daily', 'monthly'].forEach(function (kind) {
@@ -3747,7 +3755,19 @@ function stampOf(v) {
   return String(v).trim();
 }
 
-function findReports(kind, p) {
+function findReports(kind, p, who) {
+  /* Her rule: a teacher reads his own reports and a student reads his own, whatever the
+     request asks for. The token decides it here, not the page and not the parameters. */
+  var role = String((who && who.role) || '');
+  var me = cleanName(who && who.name);
+  if (role === 'teacher') {
+    p.teacher = me;
+    p.exactTeacher = 'true';
+  } else if (role === 'student') {
+    p.student = me;
+    p.exactStudent = 'true';
+    p.teacher = '';
+  }
   var sh = reportTab(kind);
   var last = sh.getLastRow();
   if (last < 2) return [];

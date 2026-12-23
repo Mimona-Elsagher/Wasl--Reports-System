@@ -174,7 +174,7 @@ const pick = (v, who) => (v || []).filter(r => r.who.indexOf(who) > -1)[0] || {}
 
   v = await view('ar');
   a = pick(v, 'Past Unmarked');
-  ok('Arabic: the clock and «لم تُسجل»', /not-recorded/.test(a.cls || '') && a.word === 'لم تُسجل' && a.hasIcon === true, JSON.stringify(a));
+  ok('Arabic: the clock and «لم تُسجل»', /not-recorded/.test(a.cls || '') && a.word === 'لم يتم التسجيل' && a.hasIcon === true, JSON.stringify(a));
 
   server.close();
   console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');
