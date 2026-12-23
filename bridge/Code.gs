@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 81;
+var VERSION = 82;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -2746,7 +2746,10 @@ function receipt(body) {
              amount: (f && f.monthly_usd !== '') ? f.monthly_usd : '',
              since: mine.since || '',
              due_date: mine.since ? payDayIn(mine.since, y, m) : '',
-             settled: !!paidRec, paid_at: paidRec ? paidRec.paid_at : '' };
+             settled: !!paidRec, paid_at: paidRec ? paidRec.paid_at : '',
+             /* the amount written down when the money came in, so a later fee change can never
+                rewrite a receipt she already sent */
+             paid_amount: paidRec ? paidRec.amount : '' };
   }
   var rates = readRates();
   var lessons = readLessons().filter(function (x) {

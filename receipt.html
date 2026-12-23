@@ -284,9 +284,21 @@
                 if (j.deductions_reason) rows.push({ label: L('Deduction reason', 'سبب الخصم'), value: String(j.deductions_reason) });
                 /* a cut bigger than the pay leaves her owing: the receipt says so in words, so a
                    minus figure is never read as a typo */
-                var owed = Number(j.amount) < 0;
+                /* a receipt already paid keeps the figure written down on the day it was paid: a
+                   later rate, report or deduction change never rewrites it. What changed since is
+                   its own line, so the history stays where it was. */
+                var recorded = (j.settled && j.paid_amount !== '' && j.paid_amount !== undefined && j.paid_amount !== null)
+                    ? Number(j.paid_amount) : Number(j.amount);
+                var nowAmount = Number(j.amount) || 0;
+                var owed = recorded < 0;
                 rows.push({ label: owed ? L('Owed by the teacher', 'مستحق عليه') : L('The pay', 'المبلغ'),
-                            value: pounds(Math.abs(Number(j.amount) || 0)), kind: 'total' });
+                            value: pounds(Math.abs(recorded)), kind: 'total' });
+                var diff = Math.round((nowAmount - recorded) * 100) / 100;
+                if (j.settled && diff !== 0) {
+                    rows.push({ label: L('Changed since', 'تغيّر بعد الدفع'),
+                                value: (diff > 0 ? '+' : '\u2212') + pounds(Math.abs(diff)),
+                                kind: diff < 0 ? 'cut' : '' });
+                }
                 if (j.settled) rows.push({ label: L('Paid', 'مدفوع'), value: dateText(String(j.paid_at || '').slice(0, 10)), kind: 'paid' });
             } else {
                 /* a receipt she sends to a student never shows an empty value: a day nobody set
@@ -295,7 +307,15 @@
                             value: j.due_date ? dateText(j.due_date) : L('Not set', 'غير محدد') });
                 rows.push({ label: L('Started on', 'بدأ من'),
                             value: j.since ? dateText(j.since) : L('Not set', 'غير محدد') });
-                rows.push({ label: L('The payment', 'الدفعة'), value: money(j.amount), kind: 'total' });
+                var recordedPay = (j.settled && j.paid_amount !== '' && j.paid_amount !== undefined && j.paid_amount !== null)
+                    ? String(j.paid_amount) : j.amount;
+                rows.push({ label: L('The payment', 'الدفعة'), value: money(recordedPay), kind: 'total' });
+                var payDiff = Math.round((Number(j.amount || 0) - Number(recordedPay || 0)) * 100) / 100;
+                if (j.settled && payDiff !== 0) {
+                    rows.push({ label: L('Changed since', 'تغيّر بعد الدفع'),
+                                value: (payDiff > 0 ? '+' : '\u2212') + money(Math.abs(payDiff)),
+                                kind: payDiff < 0 ? 'cut' : '' });
+                }
                 if (j.settled) rows.push({ label: L('Paid', 'مدفوع'), value: dateText(String(j.paid_at || '').slice(0, 10)), kind: 'paid' });
             }
             return { brand: L('Wasl Academy', 'أكاديمية وصل'),
