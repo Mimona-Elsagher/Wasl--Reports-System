@@ -47,7 +47,8 @@
                background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%); color: #fff;
                font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
         .msg { font-size: 12.5px; font-weight: 700; margin: 0 0 10px; min-height: 16px; }
-        .msg.ok { color: #2f7a4d; } .msg.err { color: #c0392b; }
+        .msg.ok { color: #2f7a4d; } .msg.busy { color: var(--dark-gold); }
+        .msg.err { color: #c0392b; }
         /* the headline figure: its own block, set apart and in green, as the teachers' page has it */
         .total-card { background: #f2f8f3; border: 1.5px solid #bfe0c8; border-radius: 16px;
             padding: 12px 14px; margin: 0 0 14px; }
@@ -166,7 +167,9 @@
         function setMsg(t, ok) {
             var el = document.getElementById('msg');
             el.textContent = t || '';
-            el.className = 'msg' + (t ? (ok ? ' ok' : ' err') : '');
+            /* working, done, and a failure: a line that says it is working is not an error and
+               must not read in red, and it goes the moment the data lands */
+            el.className = 'msg' + (t ? (ok === 'busy' ? ' busy' : (ok ? ' ok' : ' err')) : '');
         }
 
         var all = [];      /* every lesson of the range, as the bridge sent them */
@@ -350,7 +353,7 @@
             var from = document.getElementById('f-from').value;
             var to = document.getElementById('f-to').value;
             if (!from || !to) { setMsg(L('Pick the two dates.', 'اختاري التاريخين.'), false); return; }
-            setMsg(L('Loading…', 'جارٍ التحميل…'));
+            setMsg(L('Loading…', 'جارٍ التحميل…'), 'busy');
             post({ action: 'lessonList', from: from, to: to, acc: acc(),
                    __role: role.role, __staff: role.name || '' })
                 .then(function (j) {

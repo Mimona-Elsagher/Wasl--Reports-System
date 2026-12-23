@@ -39,7 +39,8 @@
                font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
         .btn.plain { background: #fff; color: var(--dark-gold); }
         .msg { font-size: 12.5px; font-weight: 700; margin: 0 0 10px; min-height: 16px; }
-        .msg.ok { color: #2f7a4d; } .msg.err { color: #c0392b; }
+        .msg.ok { color: #2f7a4d; } .msg.busy { color: var(--dark-gold); }
+        .msg.err { color: #c0392b; }
         /* the headline figure: its own block at the top, set apart and in green */
         .total-card { background: #f2f8f3; border: 1.5px solid #bfe0c8; border-radius: 16px;
             padding: 12px 14px; margin: 0 0 14px; }
@@ -237,7 +238,9 @@
         function setMsg(t, ok) {
             var el = document.getElementById('msg');
             el.textContent = t || '';
-            el.className = 'msg' + (t ? (ok ? ' ok' : ' err') : '');
+            /* working, done, and a failure: a line that says it is working is not an error and
+               must not read in red, and it goes the moment the data lands */
+            el.className = 'msg' + (t ? (ok === 'busy' ? ' busy' : (ok ? ' ok' : ' err')) : '');
         }
 
         var teachers = [];
@@ -496,7 +499,7 @@
             clearMoney();
             /* the bridge can take a few seconds to answer; an empty page with no word on it
                reads as broken, so it says it is working */
-            setMsg(L('Loading…', 'جارٍ التحميل…'));
+            setMsg(L('Loading…', 'جارٍ التحميل…'), 'busy');
             post(body)
                 .then(function (j) {
                     if (!j || !j.ok) {
