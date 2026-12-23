@@ -32,10 +32,17 @@
         input, select { width: 100%; padding: 10px 11px; border: 1.5px solid #e2d6bd; border-radius: 12px;
                         font-family: inherit; font-size: 14px; background: #fff; color: var(--brown); }
         input[type="month"] { min-width: 0; }
+        /* on a phone the month and the who field each take their own row: the month's own text
+           is wider than half the screen and used to run into the field beside it */
+        @media (max-width: 430px) {
+            .row { display: grid; grid-template-columns: 1fr; }
+            input[type="month"] { font-size: 15px; }
+        }
         .btn { flex: 1 1 0; padding: 12px; border-radius: 13px; border: 1.5px solid var(--gold);
                background: linear-gradient(135deg, #b4975a 0%, #8e733f 100%); color: #fff;
                font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
         .msg { font-size: 12.5px; font-weight: 700; margin: 0 0 10px; min-height: 16px; }
+        .msg.busy { color: var(--dark-gold); }
         .msg.ok { color: #2f7a4d; } .msg.err { color: #c0392b; }
         /* the receipt itself: white paper, nothing around it */
         .paper { background: #fff; border: 1.5px solid #e6d9be; border-radius: 16px; padding: 18px 16px; }
@@ -168,7 +175,9 @@
         function setMsg(t, ok) {
             var el = document.getElementById('msg');
             el.textContent = t || '';
-            el.className = 'msg' + (t ? (ok ? ' ok' : ' err') : '');
+            /* three states: working, done, and a failure. Working is not an error and must not
+               read in red while the bridge is answering */
+            el.className = 'msg' + (t ? (ok === 'busy' ? ' busy' : (ok ? ' ok' : ' err')) : '');
         }
         var MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
         var MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -549,21 +558,25 @@
                 ? people.filter(function (p) { return p.role === who; }).map(function (p) { return p.name; })
                 : [name];
             if (!names.length) { setMsg(L('No names', 'لا توجد أسماء'), false); return; }
-            setMsg(L('Loading…', 'جارٍ التحميل…'));
+            setMsg(L('Loading…', 'جارٍ التحميل…'), 'busy');
             var got = [];
             var failed = null;
-            var chain = Promise.resolve();
-            names.forEach(function (n) {
-                chain = chain.then(function () {
-                    return post({ action: 'receipt', who: who, name: n, month: month, acc: acc(),
-                                  __role: role.role, __staff: role.name || '' })
-                        .then(function (j) {
-                            if (!j || !j.ok) { if (!failed) failed = String((j && j.error) || 'failed'); return; }
-                            got.push(j);
-                        });
-                });
-            });
-            chain.then(function () {
+            /* four at a time: "all teachers" is one call per teacher, and one after another left
+               her watching the loading line far longer than the bridge needed */
+            var queue = names.slice();
+            function worker() {
+                var n = queue.shift();
+                if (!n) return Promise.resolve();
+                return post({ action: 'receipt', who: who, name: n, month: month, acc: acc(),
+                              __role: role.role, __staff: role.name || '' })
+                    .then(function (j) {
+                        if (!j || !j.ok) { if (!failed) failed = String((j && j.error) || 'failed'); return; }
+                        got.push(j);
+                    })
+                    ['catch'](function (e) { if (!failed) failed = (e && e.cause) || 'failed'; })
+                    .then(worker);
+            }
+            var chain = Promise.all([worker(), worker(), worker(), worker()]).then(function () {
                 if (who !== 'student') return null;
                 return loadPayState(month);
             }).then(function () {
@@ -574,9 +587,11 @@
                 }
                 document.getElementById('paper').hidden = true;
                 if (!attempt) { setTimeout(function () { show(1); }, 1500); return; }
-                setMsg(failed === 'no such student'
-                    ? L('That name is not in the students list.', 'هذا الاسم ليس في قائمة الطلاب.')
-                    : L('Could not build the receipt, try again.', 'تعذّر تجهيز الإيصال، حاول مرة أخرى.'), false);
+                setMsg(failed === 'no such student' || failed === 'no such teacher'
+                    ? L('That name is not in the list.', 'هذا الاسم ليس في القائمة.')
+                    : (failed === 'unauthorized' || failed === 'wrong-password')
+                        ? L('Sign in again.', 'سجّل الدخول مرة أخرى.')
+                        : L('Could not build the receipt, try again.', 'تعذّر تجهيز الإيصال، حاول مرة أخرى.'), false);
             })['catch'](function () {
                 document.getElementById('paper').hidden = true;
                 if (!attempt) { setTimeout(function () { show(1); }, 1500); return; }
