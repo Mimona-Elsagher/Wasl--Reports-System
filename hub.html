@@ -208,7 +208,11 @@
         /* her renewal reminder: a cream letter with a gold edge, unlike the red warning lines */
         .missing-card .renew-note { margin: 0 0 10px; padding: 12px 13px; border-radius: 14px;
             background: #fdf6e7; border: 1.5px solid #d8bf86; border-inline-start: 5px solid #b4975a;
-            color: #5a4523; font-size: 13px; font-weight: 700; line-height: 1.85; text-align: start; }
+            color: #5a4523; font-size: 13px; font-weight: 700; line-height: 1.85; text-align: start;
+            /* her words carry two emoji: the phone's own emoji font draws them, whatever the
+               text face is */
+            font-family: inherit, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji",
+                         "Twemoji Mozilla", "EmojiOne Color", sans-serif; }
         html.wasl-dark .missing-card .renew-note { background: #33291a; border-color: #7a6538; color: #e8d7ae; }
         html.wasl-dark .missing-card .pay-note { background: #1f3327; border-color: #3f6b4c; color: #b7e3c4; }
         /* the student's card leads with the time: the biggest thing on it, in its own box,
@@ -368,7 +372,7 @@
     <script src="wasl-zones.js?v=1"></script>
     <script src="wasl-push-config.js?v=2"></script>
     <script src="wasl-push.js?v=2"></script>
-    <script src="wasl-hub.js?v=48"></script>
+    <script src="wasl-hub.js?v=49"></script>
     <script src="wasl-bell.js?v=8"></script>
 </body>
 </html>
