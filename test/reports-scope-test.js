@@ -188,5 +188,61 @@ function post(ctx, tok, body) {
   ok('support keeps the whole teacher list', list(support, 'teacher').length === 2, JSON.stringify(list(support, 'teacher')));
 }
 
+/* ---- a teacher writes his own report only, and deletes nothing ---- */
+{
+  const ctx = fixture();
+  const teacher = ctx.saveToken('Menna Nour', 'teacher').token;
+  const other = ctx.saveToken('Aziza Elnelly', 'teacher').token;
+  const student = ctx.saveToken('Haroun Alqirsh', 'student').token;
+  const admin = ctx.saveToken('Mimona Elsagher', 'admin').token;
+  const support = ctx.saveToken('Rabab', 'support').token;
+  const daily = () => ctx.__sheets.Daily._grid.map(r => r.slice());
+
+  /* his own new report */
+  let j = post(ctx, teacher, { action: 'save', kind: 'daily', date: '2026-12-20', teacher: 'Menna Nour', student: 'Salma Adel', report: 'his own new one' });
+  ok('a teacher saves his own report', j.ok === true, JSON.stringify(j.error || j.row));
+
+  /* naming another teacher is refused, and nothing is written */
+  const before = daily().length;
+  j = post(ctx, teacher, { action: 'save', kind: 'daily', date: '2026-12-20', teacher: 'Aziza Elnelly', student: 'Salma Adel', report: 'not his' });
+  ok('a teacher cannot save under another teacher\'s name', j.ok === false && j.error === 'not-your-report', JSON.stringify(j.error));
+  ok('and nothing was written', daily().length === before, before + ' -> ' + daily().length);
+
+  /* writing into another teacher's row is refused, and that row is untouched */
+  const gridBefore = JSON.stringify(daily()[2]);
+  j = post(ctx, teacher, { action: 'save', kind: 'daily', row: 3, date: '2026-12-11', teacher: 'Menna Nour', student: 'Salma Adel', report: 'overwritten' });
+  ok('a teacher cannot write into another teacher\'s row', j.ok === false && j.error === 'not-your-report', JSON.stringify(j.error));
+  ok('and that row still reads what it read', JSON.stringify(daily()[2]) === gridBefore, gridBefore.slice(0, 40));
+
+  /* his own row he may correct */
+  j = post(ctx, teacher, { action: 'save', kind: 'daily', row: 2, date: '2026-12-10', teacher: 'Menna Nour', student: 'Haroun Alqirsh', report: 'corrected by him' });
+  ok('he may correct his own row', j.ok === true, JSON.stringify(j.error || j.row));
+  ok('and the correction landed', String(daily()[1][3]) === 'corrected by him', String(daily()[1][3]));
+
+  /* a student writes nothing */
+  j = post(ctx, student, { action: 'save', kind: 'daily', date: '2026-12-20', teacher: 'Menna Nour', student: 'Haroun Alqirsh', report: 'x' });
+  ok('a student cannot write a report', j.ok === false && j.error === 'not-admin', JSON.stringify(j.error));
+
+  /* deletes: administration only */
+  j = post(ctx, teacher, { action: 'delete', kind: 'daily', row: 2, date: '2026-12-10', teacher: 'Menna Nour', student: 'Haroun Alqirsh', pass: 'delpass1' });
+  ok('a teacher cannot delete a report even with the delete password', j.ok === false && j.error === 'only-admin-deletes', JSON.stringify(j.error));
+  j = post(ctx, support, { action: 'delete', kind: 'daily', row: 2, date: '2026-12-10', teacher: 'Menna Nour', student: 'Haroun Alqirsh', pass: 'delpass1' });
+  ok('support cannot delete a report either', j.ok === false && j.error === 'only-admin-deletes', JSON.stringify(j.error));
+  j = post(ctx, teacher, { action: 'lessonDelete', lesson_id: 'nope' });
+  ok('a teacher cannot delete a lesson', j.ok === false && j.error === 'only-admin-deletes', JSON.stringify(j.error));
+  j = post(ctx, teacher, { action: 'scheduleDeleteLessons', schedule_id: 'x', from: '2026-12-01', to: '2026-12-31' });
+  ok('a teacher cannot delete lessons in a range', j.ok === false && j.error === 'only-admin-deletes', JSON.stringify(j.error));
+  j = post(ctx, teacher, { action: 'deleteName', kind: 'student', name: 'Salma Adel' });
+  ok('a teacher cannot delete a name', j.ok === false && j.error === 'only-admin-deletes', JSON.stringify(j.error));
+  j = post(ctx, teacher, { action: 'staffDelete', row: 3 });
+  ok('a teacher cannot delete a staff member', j.ok === false && j.error === 'only-admin-deletes', JSON.stringify(j.error));
+
+  /* administration keeps its own save and delete */
+  j = post(ctx, admin, { action: 'save', kind: 'daily', date: '2026-12-21', teacher: 'Aziza Elnelly', student: 'Salma Adel', report: 'the office may write for anyone' });
+  ok('administration saves for any teacher', j.ok === true, JSON.stringify(j.error || j.row));
+  j = post(ctx, admin, { action: 'delete', kind: 'daily', row: 5, date: '2026-12-13', teacher: 'Aziza Elnelly', student: 'Haroun Alqirsh', pass: 'delpass1' });
+  ok('administration deletes a report', j.ok === true, JSON.stringify(j.error));
+}
+
 console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');
 process.exit(fails ? 1 : 0);

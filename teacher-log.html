@@ -282,9 +282,13 @@
             setMsg(rows.length ? L(rows.length + (rows.length === 1 ? ' lesson' : ' lessons'), rows.length + ' درس') : '', true);
         }
 
+        /* his own students come from the bridge, so the picker is right even before the lessons
+           arrive, and it never carries a student who is not his */
+        var myStudents = [];
         function fillStudents() {
             var sel = document.getElementById('f-student');
             var names = {};
+            myStudents.forEach(function (n) { if (n) names[n] = 1; });
             all.forEach(function (x) { if (x.student) names[x.student] = 1; });
             var html = '<option value="">' + esc(L('All students', 'كل الطلاب')) + '</option>';
             Object.keys(names).sort().forEach(function (n) {
@@ -356,6 +360,11 @@
             if (!document.getElementById('f-to').value) document.getElementById('f-to').value = dayKey(later);
             var near = dayKey(new Date(t.getTime() - 40 * 24 * 3600 * 1000));
             var ahead = dayKey(new Date(t.getTime() + 90 * 24 * 3600 * 1000));
+            post({ action: 'myStudents' })
+                .then(function (j) {
+                    if (j && j.ok && j.students) { myStudents = j.students; fillStudents(); }
+                })
+                .catch(function () {});
             post({ action: 'lessonList', from: near, to: ahead })
                 .then(function (j) {
                     if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
@@ -365,8 +374,14 @@
                     return post({ action: 'lessonList', from: '2000-01-01', to: '2100-01-01' });
                 })
                 .then(function (j) { if (j && j.ok) take(j); })
-                .catch(function () {
-                    if (!all.length) setMsg(L('Could not load, try again.', 'تعذّر التحميل، حاول مرة أخرى.'), false);
+                .catch(function (e) {
+                    if (all.length) return;
+                    var why = String((e && e.message) || '');
+                    setMsg(why === 'unauthorized'
+                        ? L('Your session ended, sign in again.', 'انتهت الجلسة، سجّل الدخول مرة أخرى.')
+                        : L('Could not load, try again.', 'تعذّر التحميل، حاول مرة أخرى.'), false);
+                    /* the list says why instead of sitting on "Loading" for ever */
+                    document.getElementById('list').innerHTML = '<div class="empty">' + esc(L('Nothing loaded yet.', 'لم يتم تحميل شيء بعد.')) + '</div>';
                 });
         }
 

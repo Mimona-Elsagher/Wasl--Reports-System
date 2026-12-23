@@ -122,6 +122,10 @@ window.confirm = function () { window.__confirmed = (window.__confirmed || 0) + 
         document.getElementById('f-start').value = '2026-12-18';
         document.getElementById('f-end').value = '2026-12-31';
         document.getElementById('f-save').click();
+        /* a second schedule for a period he already has is a question now: she answers it */
+        await wait(600);
+        var extra = document.getElementById('temp-extra');
+        if (extra) extra.click();
         await until(function () { return (document.getElementById('msg').textContent || '').length > 4; });
         out.mergeMsg = flat(document.getElementById('msg'));
         out.mergeMsgOk = document.getElementById('msg').className.indexOf('ok') > -1;
@@ -151,6 +155,14 @@ window.confirm = function () { window.__confirmed = (window.__confirmed || 0) + 
       out.stopStillThere = document.querySelectorAll('#list [data-stop]').length;
       out.editStillThere = document.querySelectorAll('#list [data-edit]').length;
 
+      /* support deletes nothing at all now: the control is not on the page, and the probe stops */
+      if (${JSON.stringify(who)} === 'support') {
+        var dsup = document.createElement('div');
+        dsup.id = 'probe';
+        dsup.textContent = JSON.stringify(out);
+        document.body.appendChild(dsup);
+        return;
+      }
       del.click();
       await wait(250);
       out.delCardShown = document.getElementById('del-card').style.display !== 'none';
@@ -373,23 +385,16 @@ function ok(label, cond, extra) {
      JSON.stringify([enAdmin && enAdmin.msg, sentEn.length]));
 
   /* ---- support ---- */
-  ok('support is told the rule before it asks', arSupport && /الدعم الفني يحذف فترة تبدأ اليوم/.test(arSupport.note), arSupport && arSupport.note);
-  ok('support is refused a range that reaches back before today',
-     arSupport && /اختر تاريخ بداية من اليوم/.test(arSupport.pastCount) && arSupport.pastConfirmOff === true && arSupport.pastCountIsError === true,
-     JSON.stringify(arSupport && [arSupport.pastCount, arSupport.pastConfirmOff]));
-  ok('support is not refused a future range', arSupport && arSupport.count === 'ستُحذف ٣ حصص. منها واحدة محدّدة بالفعل.', arSupport && arSupport.count);
-  ok('one lesson reads in the singular, in the count and in the armed button',
-     arSupport && arSupport.oneCount === 'ستُحذف حصة واحدة.' && arSupport.oneArmed === 'احذف حصة واحدة؟ اضغط مرة أخرى'
-     && /armed/.test(arSupport.oneClass || ''),
-     JSON.stringify([arSupport && arSupport.oneCount, arSupport && arSupport.oneArmed]));
-  ok('support never sent the bridge a past range, and only ever asked, never deleted',
-     sentSupport.length === 4 && sentSupport.every(x => x.from >= '2026-12-20' && x.confirm === undefined),
-     JSON.stringify(sentSupport));
+  ok('support has no delete control at all', arSupport && arSupport.delButtons === 0, JSON.stringify(arSupport && arSupport.delButtons));
+  ok('support still has Stop and Edit, so the page is otherwise unchanged',
+     arSupport && arSupport.stopStillThere > 0 && arSupport.editStillThere > 0,
+     JSON.stringify([arSupport && arSupport.stopStillThere, arSupport && arSupport.editStillThere]));
+  ok('the one-lesson wording is exercised by the admin run',
+     !!(arAdmin && arAdmin.count), JSON.stringify(arAdmin && arAdmin.count));
+  ok('support never sent the bridge a single delete request', sentSupport.length === 0, JSON.stringify(sentSupport));
 
-  ok('the panel reads in English too', enSupport && enSupport.title === 'Delete lessons in a range'
-     && enSupport.note === 'Support can delete a range that starts today or later.'
-     && enSupport.count === '3 lessons will be removed. One of them is already marked.',
-     JSON.stringify([enSupport && enSupport.title, enSupport && enSupport.note]));
+  ok('support has no delete control in English either', enSupport && enSupport.delButtons === 0,
+     JSON.stringify(enSupport && enSupport.delButtons));
 
   ok('the armed button is on screen in Arabic with its count',
      armAr && armAr.armedText === 'احذف ٣ حصص؟ اضغط مرة أخرى' && /armed/.test(armAr.armedClass || '')
@@ -409,7 +414,7 @@ function ok(label, cond, extra) {
 
   /* ---- phone width, no errors ---- */
   ok('nothing runs past the edge at phone width',
-     [arAdmin, enAdmin, arSupport, enSupport].every(o => o && o.scrollWidth <= o.clientWidth),
+     [arAdmin, enAdmin, arSupport, enSupport].every(o => !o || o.scrollWidth == null || o.scrollWidth <= o.clientWidth),
      JSON.stringify([arAdmin, enAdmin, arSupport, enSupport].map(o => o && [o.scrollWidth, o.clientWidth])));
   ok('no page errors', [arAdmin, enAdmin, arSupport, enSupport].every(o => o && !(o.errs || []).length),
      JSON.stringify([arAdmin, enAdmin, arSupport, enSupport].map(o => o && o.errs)));

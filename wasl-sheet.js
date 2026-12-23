@@ -32,7 +32,8 @@
   function isAdmin() { return ROLE.role === 'admin'; }
   function canUseAdminViews() { return isStaff(); }
   function canEdit() { return ROLE.role !== 'student'; }
-  function canDeleteReports() { return isStaff(); }
+  /* deleting a report is administration's alone: a teacher or support is never offered it */
+  function canDeleteReports() { return isAdmin(); }
   function canManageNames() { return isStaff(); }
   function rolePass() { return ROLE.pass; }
   function roleName() { return String(ROLE.name || '').trim(); }

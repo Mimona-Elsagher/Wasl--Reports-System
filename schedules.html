@@ -1402,9 +1402,12 @@
                     + '<button type="button" class="mini gold" data-edit="' + esc(s.schedule_id) + '">' + L('Edit', 'تعديل') + '</button>'
                     + '<button type="button" class="mini" data-stop="' + esc(s.schedule_id) + '">'
                     + (s.state === 'active' ? L('Stop', 'إيقاف') : L('Restart', 'تشغيل')) + '</button>'
-                    + '<button type="button" class="mini icon" data-delsched="' + esc(s.schedule_id) + '"'
-                    + ' aria-label="' + esc(L('Delete lessons in a range', 'حذف حصص في فترة')) + '"'
-                    + ' title="' + esc(L('Delete lessons in a range', 'حذف حصص في فترة')) + '">' + TRASH_ICON + '</button>'
+                    /* deleting is administration's alone: nobody else is offered it at all */
+                    + (iAm() === 'admin'
+                        ? '<button type="button" class="mini icon" data-delsched="' + esc(s.schedule_id) + '"'
+                          + ' aria-label="' + esc(L('Delete lessons in a range', 'حذف حصص في فترة')) + '"'
+                          + ' title="' + esc(L('Delete lessons in a range', 'حذف حصص في فترة')) + '">' + TRASH_ICON + '</button>'
+                        : '')
                     + '</div>'
                     + '</div>';
             });
@@ -1798,7 +1801,7 @@
         }
 
         /* the base schedule this student already has in that period, if any */
-        function baseScheduleFor(student, start, end) {
+        function baseScheduleFor(student, start, end, days, time) {
             var key = norm(student);
             var last = end || start;
             var hit = null;
@@ -1807,6 +1810,9 @@
                 if (s.kind === 'temporary') return;
                 if (s.state !== 'active') return;
                 if (!s.start_date) return;
+                /* the same days and the same time as the schedule he already has is not a second
+                   schedule: it is more lessons under the one he has, and she is not asked */
+                if (days && String(s.days || '') === String(days) && time && String(s.time || '') === String(time)) return;
                 var sEnd = s.end_date || s.start_date;
                 if (start <= sEnd && s.start_date <= last) hit = hit || s;
             });
@@ -1922,7 +1928,8 @@
             /* A student who already has a schedule in this period is a question, not a guess:
                the new one stands in for the base one for the period, or its lessons are extra. */
             if (!editing && !tempAnswer) {
-                var base = baseScheduleFor(body.student, body.start_date, body.end_date || body.start_date);
+                var base = baseScheduleFor(body.student, body.start_date, body.end_date || body.start_date,
+                                           days, dayMode === 'each' ? (times[dayKeys[0]] || oneTime) : oneTime);
                 if (base) { askTemp(base, body); return; }
             }
             if (!editing && tempAnswer) body.mode = tempAnswer;

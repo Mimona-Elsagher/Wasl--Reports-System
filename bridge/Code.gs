@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 87;
+var VERSION = 88;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -294,6 +294,17 @@ function saveReport(body) {
   if (!student) throw new Error('missing student');
   if (!report) throw new Error('missing report');
   if (report.length > 45000) report = report.slice(0, 45000);
+  /* Her rule: a teacher writes and corrects his own reports only. The token decides the teacher
+     on a save, and a save that names anyone else is refused here, before anything is written.
+     A student never writes a report at all. */
+  var saveRole = String((body && body.__role) || '');
+  var saveMe = cleanName(body && body.__staff);
+  if (saveRole === 'student') throw new Error('not-admin');
+  if (saveRole === 'teacher') {
+    if (!saveMe) throw new Error('not-admin');
+    if (teacher && normText(teacher) !== normText(saveMe)) throw new Error('not-your-report');
+    teacher = saveMe;
+  }
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -306,6 +317,11 @@ function saveReport(body) {
       row = findRow(sh, normDate(body.original.date), cleanName(body.original.teacher), cleanName(body.original.student));
     }
     if (!row) row = findRow(sh, date, teacher, student);
+    /* a teacher may only write into a row that is his own */
+    if (row && saveRole === 'teacher') {
+      var rowTeacher = cleanName(sh.getRange(row, 2).getDisplayValue());
+      if (normText(rowTeacher) !== normText(saveMe)) throw new Error('not-your-report');
+    }
     if (row) {
       /* an edit keeps the time the report was first added. A row that has no time
          yet (it was saved before the column existed) gets one now, so it can show
@@ -759,8 +775,7 @@ function staffSave(body) {
    else, so lessons, reports and rates already recorded under that name stay exactly as they
    are, and the last administration account is never removed. */
 function staffDelete(body) {
-  var caller = String((body && body.__role) || '');
-  if (caller && caller !== 'admin') throw new Error('only-admin-deletes');
+  requireDelete(body);
   try {
     checkAdmin(body);
   } catch (e) {
@@ -1320,9 +1335,9 @@ function todayInZone(tz) {
 }
 
 function scheduleDeleteLessons(body) {
+  requireDelete(body);
   var role = String((body && body.__role) || '');
   var who = cleanName(body && body.__staff);
-  if (role !== 'admin' && role !== 'support') throw new Error('not-admin');
   var id = String((body && body.schedule_id) || '').trim();
   if (!id) throw new Error('missing schedule');
   var from = normDate(body && body.from);
@@ -2724,6 +2739,7 @@ function deductionUpdate(body) {
 
 /* cancelled outright: the row goes, so the pay goes back up by what it took */
 function deductionDelete(body) {
+  requireDelete(body);
   requireMoney(body);
   checkTeacherEdit(body);
   var row = Number(body && body.row);
@@ -3310,9 +3326,9 @@ function lessonEdit(body) {
 /* the lessons a teacher still has to mark, and the money they add up to */
 /* administration removes a lesson that should not be there at all */
 function lessonDelete(body) {
+  requireDelete(body);
   var delRole = String((body && body.__role) || '');
   var delWho = cleanName(body && body.__staff);
-  if (delRole !== 'admin' && delRole !== 'support') throw new Error('not-admin');
   var id = String((body && body.lesson_id) || '').trim();
   if (!id) throw new Error('missing lesson');
   var lock = LockService.getScriptLock();
@@ -3625,6 +3641,13 @@ function passSetRole(body) {
 }
 
 /* deleting a report: the delete password, or an admin session */
+/* Her rule: a teacher deletes nothing at all, and support deletes nothing either unless she
+   says so. Every delete in the bridge is administration's alone, whatever the page shows. */
+function requireDelete(body) {
+  var r = String((body && body.__role) || '');
+  if (r !== 'admin') throw new Error('only-admin-deletes');
+}
+
 function checkDelete(body) {
   if (same(body.pass, deletePass())) return true;
   if (String(body.role || '') === 'admin' && same(body.pass, adminPass())) return true;
@@ -3644,8 +3667,7 @@ function deleteName(body) {
   var name = cleanName(body.name);
   if (!name) throw new Error('missing name');
   /* deleting a user is administration's alone: support may edit every field, never delete */
-  var caller = String((body && body.__role) || '');
-  if (caller && caller !== 'admin') throw new Error('only-admin-deletes');
+  requireDelete(body);
   try {
     checkAdmin(body);
   } catch (e) {
@@ -3680,6 +3702,7 @@ function deleteReport(body) {
   var student = cleanName(body.student);
   if (!row) throw new Error('missing row');
   if (!date || !teacher || !student) throw new Error('missing identity');
+  requireDelete(body);
   checkDelete(body);
 
   var lock = LockService.getScriptLock();
