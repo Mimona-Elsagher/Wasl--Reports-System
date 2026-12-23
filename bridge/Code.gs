@@ -917,7 +917,9 @@ function readSchedules() {
       out[k].ended = true;
     }
   }
-  return out;
+  /* it is removed from every answer the app reads, not only from the list: a save's reply
+     carries the schedules too, and a removed one must not come back through it */
+  return out.filter(function (x) { return x.state !== 'ended'; });
 }
 
 function scheduleId() {
