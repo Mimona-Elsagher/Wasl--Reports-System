@@ -491,6 +491,31 @@
         if (tabNow === 'menu' || !notifOpen) box.style.display = 'none';
     }
 
+        /* a pay notice lives 24 hours: the stamp is Cairo wall clock, so both ends are compared on
+       that same clock and the phone's own zone never moves the line */
+    function cairoStampNow() {
+        try {
+            var p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit',
+                day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date());
+            var m = p.match(/(\d{2})\/(\d{2})\/(\d{4}),?\s*(\d{2}):(\d{2}):(\d{2})/);
+            if (m) return m[3] + '-' + m[2] + '-' + m[1] + ' ' + m[4] + ':' + m[5] + ':' + m[6];
+        } catch (e) {}
+        var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; };
+        return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' '
+            + z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds());
+    }
+    function stampMs(v) {
+        var m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/);
+        if (!m) return null;
+        return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
+    }
+    function payStillFresh(x) {
+        var at = stampMs(x && x.paid_at), now = stampMs(cairoStampNow());
+        if (at === null || now === null) return true;
+        var age = now - at;
+        return age >= 0 && age <= 24 * 60 * 60 * 1000;
+    }
+
     /* the months whose pay was sent, read once and kept for the card */
     var settledNotices = [];
     function monthLabel(key) {
@@ -517,8 +542,9 @@
         if (!todayLessons || role.role !== 'teacher') return;
         var waiting = todayLessons.filter(function (x) { return timeHasPassed(x) && stillInTheWeek(x) && waitingOnTeacher(x); })
             .sort(function (a, b) { return lessonOrderMs(a) - lessonOrderMs(b); });
-        /* the pay notice sits in the same card as his lesson reminders, in the same channel */
-        var payNotices = settledNotices || [];
+        /* the pay notice sits in the same card as his lesson reminders, in the same channel, and
+           it clears itself: a day after the money was sent it is no longer news */
+        var payNotices = (settledNotices || []).filter(payStillFresh);
         if (!waiting.length && !payNotices.length) { paintBellCount(0); return; }
         var box = document.createElement('div');
         box.id = 'hub-missing';
@@ -575,9 +601,16 @@
             box.appendChild(row);
         });
         payNotices.forEach(function (x) {
+            /* its own look, so it is never lost among the lines asking for a report */
             var pay = document.createElement('div');
-            pay.className = 'notif-read';
-            pay.textContent = L('Pay sent for ' + monthLabel(x.month), 'تم إرسال راتب شهر ' + monthLabel(x.month));
+            pay.className = 'pay-note';
+            var coin = document.createElement('span');
+            coin.className = 'pay-coin';
+            coin.textContent = '\uD83D\uDCB0';
+            var txt = document.createElement('span');
+            txt.textContent = L('Pay sent for ' + monthLabel(x.month), 'تم إرسال راتب شهر ' + monthLabel(x.month));
+            pay.appendChild(coin);
+            pay.appendChild(txt);
             box.appendChild(pay);
         });
         todayBox.parentNode.insertBefore(box, todayBox);
