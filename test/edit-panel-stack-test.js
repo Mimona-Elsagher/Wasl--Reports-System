@@ -15,6 +15,7 @@ function ok(name, cond, extra) {
 
 const NAMES = ['Haroun Alqirsh'];
 let LANG = 'en';
+let ROLE = 'admin';
 
 const PROBE = `
 <script>
@@ -73,6 +74,9 @@ const server = http.createServer((req, res) => {
         if (body.action === 'zoneList') {
           return res.end(JSON.stringify({ ok: true, zones: [{ name: 'Haroun Alqirsh', zone: 'Africa/Cairo', age: 12, lang: 'ar', since: '2026-01-05' }] }));
         }
+        if (body.action === 'feeList') {
+          return res.end(JSON.stringify({ ok: true, fees: [{ student: 'Haroun Alqirsh', monthly_usd: 45, from_date: '2026-01-05' }] }));
+        }
         if (body.action === 'rateList') {
           return res.end(JSON.stringify({ ok: true, rates: [{ teacher: 'Haroun Alqirsh', rate: '100', lang: 'ar', from_date: '2026-01-01' }] }));
         }
@@ -89,7 +93,7 @@ const server = http.createServer((req, res) => {
   }
   if (u.pathname === '/wasl-session.js') {
     res.writeHead(200, { 'Content-Type': 'application/javascript' });
-    return res.end('window.WASL_SESSION={read:function(){return {role:"admin",name:"Mimona Elsagher",pass:"",token:"t",tokenExp:Date.now()+86400000};},clear:function(){}};');
+    return res.end('window.WASL_SESSION={read:function(){return {role:"' + ROLE + '",name:"Mimona Elsagher",pass:"",token:"t",tokenExp:Date.now()+86400000};},clear:function(){}};');
   }
   if (u.pathname === '/wasl-lang.js') {
     res.writeHead(200, { 'Content-Type': 'application/javascript' });
@@ -131,9 +135,9 @@ function view(lang, kind) {
 
   let v = await view('en', 'students');
   ok('the student panel is a block, not one line', v.display === 'block', v.display);
-  ok('its fields stand under one another', v.stacked === true && v.lines === 4, 'lines=' + v.lines);
+  ok('its fields stand under one another', v.stacked === true && v.lines === 6, 'lines=' + v.lines);
   ok('the fields on their own lines take the whole width',
-     Array.isArray(v.fullWidth) && v.fullWidth.length === 3 && v.fullWidth.every(w => Math.abs(w - v.boxWidth) < 3),
+     Array.isArray(v.fullWidth) && v.fullWidth.length === 5 && v.fullWidth.every(w => Math.abs(w - v.boxWidth) < 3),
      JSON.stringify([v.fullWidth, v.boxWidth]));
   ok('the pair shares one line, two halves, as designed',
      Array.isArray(v.pairWidth) && v.pairWidth.length === 2 && Math.abs(v.pairWidth[0] - v.pairWidth[1]) < 3 && v.pairWidth[0] < v.boxWidth,
@@ -141,21 +145,31 @@ function view(lang, kind) {
   ok('the page does not scroll sideways', v.pageOverflow <= 0, 'overflow=' + v.pageOverflow);
   ok('Save is there under the fields', v.saveVisible === true);
   ok('the order is name, country, age and language, started',
-     JSON.stringify(v.labels) === JSON.stringify(['Name', 'Country', 'Age', 'Language', 'Started on']), JSON.stringify(v.labels));
+     JSON.stringify(v.labels) === JSON.stringify(['Name', 'Country', 'Zoom link', 'Age', 'Language', 'Started on', 'Monthly amount']),
+     JSON.stringify(v.labels));
 
   v = await view('ar', 'students');
   ok('Arabic: stacked and full width too', v.display === 'block' && v.stacked === true);
-  ok('Arabic: the labels are Arabic', JSON.stringify(v.labels) === JSON.stringify(['الاسم', 'الدولة', 'العمر', 'اللغة', 'بدأ من']), JSON.stringify(v.labels));
+  ok('Arabic: the labels are Arabic',
+     JSON.stringify(v.labels) === JSON.stringify(['الاسم', 'الدولة', 'رابط الزوم', 'العمر', 'اللغة', 'بدأ من', 'المبلغ الشهري']),
+     JSON.stringify(v.labels));
   ok('Arabic: no sideways scroll', v.pageOverflow <= 0, 'overflow=' + v.pageOverflow);
 
   v = await view('en', 'teachers');
   ok('the teacher panel is the same block', v.display === 'block' && v.stacked === true);
   ok('the teacher panel keeps its own fields in order',
-     JSON.stringify(v.labels) === JSON.stringify(['Name', 'Country', 'Rate per hour · Arabic', 'Rate per hour · English', 'Takes effect on']), JSON.stringify(v.labels));
+     JSON.stringify(v.labels) === JSON.stringify(['Name', 'Country', 'Zoom link', 'Rate per hour · Arabic', 'Rate per hour · English', 'Takes effect on']),
+     JSON.stringify(v.labels));
 
   v = await view('ar', 'teachers');
   ok('Arabic: the teacher panel is stacked too', v.display === 'block' && v.stacked === true && v.pageOverflow <= 0,
      JSON.stringify([v.display, v.stacked, v.pageOverflow]));
+
+  /* support keeps the record but not the monthly amount: amounts are the accounting page's */
+  ROLE = 'support';
+  v = await view('en', 'students');
+  ok('support sees no monthly amount on the record', v.labels.indexOf('Monthly amount') === -1, JSON.stringify(v.labels));
+  ok('support still opens the record', v.display === 'block' && v.saveVisible === true);
 
   server.close();
   console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');

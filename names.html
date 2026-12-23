@@ -98,7 +98,7 @@
             display: block; width: 100%; box-sizing: border-box; padding: 9px 10px; border-radius: 10px;
             border: 1px solid #e2d6bd; font-family: inherit; font-size: 15px; background: #fff; color: var(--brown);
         }
-        .item .edit-box input[type="date"] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; }
+        .item .edit-box input[type="date"] { min-width: 0; max-width: 100%; box-sizing: border-box; }
         /* a date field carries its Arabic face under it: the pair fills the panel, so the field
            is as wide as every other field and the written date sits centred under it */
         .item .edit-box .ar-face-wrap, .add-form .ar-face-wrap { display: flex; width: 100%; }
@@ -130,7 +130,7 @@
             font-family: inherit; font-size: 15px; background: #fff; color: var(--brown);
         }
         .add-form input[type="date"], .add-form input[type="number"] {
-            -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%;
+            min-width: 0; max-width: 100%; box-sizing: border-box;
         }
         .add-form #add-name {
             display: block; width: 100%; box-sizing: border-box;
@@ -312,7 +312,9 @@
             if (sinceRow) sinceRow.style.display = isTeachers ? 'none' : '';
             document.getElementById('lbl-new-since').textContent = L('Started on', 'بدأ من');
             var feeRow = document.getElementById('fee-row');
-            if (feeRow) feeRow.style.display = isTeachers ? 'none' : '';
+            /* the monthly amount on a student's record is administration's: support reads amounts
+               on the accounting page, not here */
+            if (feeRow) feeRow.style.display = (isTeachers || isSupport) ? 'none' : '';
             var feeLbl = document.getElementById('lbl-new-fee');
             if (feeLbl) feeLbl.textContent = L('Monthly amount', 'المبلغ الشهري');
             var rateBox = document.getElementById('new-rates');
@@ -333,8 +335,10 @@
             document.getElementById('back-list').textContent = L('⬅️ Back to list', '⬅️ رجوع للقائمة');
         }
         paintStatic();
+        loadFees();
 
         var names = [];
+        var fees = {};    /* a student's monthly amount in force, by lower-case name */
         var zones = {};   /* a person's place, by name */
         var zooms = {};   /* that person's own Zoom room, by name */
         var zoneLabels = {};   /* the place as she typed it, which is what the person reads */
@@ -575,6 +579,9 @@
                           + '</div>'
                           + '<label class="fld">' + L('Started on', 'بدأ من') + '</label>'
                           + '<input type="date" id="es-' + i + '" value="' + esc(sinces[norm(names[i])] || '') + '">'
+                          + (isSupport ? ''
+                              : '<label class="fld">' + L('Monthly amount', 'المبلغ الشهري') + '</label>'
+                                + '<input type="text" id="ef-' + i + '" inputmode="decimal" autocomplete="off" value="' + esc(feeOf(names[i])) + '">')
                           + '<div class="save-row"><button type="button" class="mini" data-ssave="' + i + '">' + L('Save', 'حفظ') + '</button></div>'
                           + '</div>'
                         : '')
@@ -786,6 +793,10 @@
             var age = ageEl ? String(ageEl.value || '').trim() : '';
             var lang = langEl ? String(langEl.value || '') : '';
             var since = sinceEl ? String(sinceEl.value || '').trim() : '';
+            /* a field left empty never wipes the date she already set: the stored one stays */
+            if (!since) since = String(sinces[norm(from)] || '').trim();
+            var feeEl = document.getElementById('ef-' + i);
+            var fee = feeEl ? String(feeEl.value || '').replace(',', '.').trim() : '';
             var zoomEl = document.getElementById('zm-' + i);
             var zoom = zoomEl ? String(zoomEl.value || '').trim() : undefined;
             btn.disabled = true;
@@ -818,6 +829,18 @@
                             did.push(L('the record', 'البيانات'));
                         });
                 });
+                /* the amount only when she changed it: an untouched field writes nothing */
+                if (feeEl && fee && fee !== feeOf(cur)) {
+                    chain = chain.then(function () {
+                        return postName('feeSet', { student: cur, monthly_usd: fee, from_date: todayKey(),
+                                                    __role: role.role, __staff: role.name })
+                            .then(function (j) {
+                                if (!j || !j.ok) throw new Error('fee-failed');
+                                fees[norm(cur)] = fee;
+                                did.push(L('the amount', 'المبلغ'));
+                            });
+                    });
+                }
                 chain.then(function () {
                     render();
                     setMsg(L('Saved: ' + did.join(', ') + '.', 'تم الحفظ: ' + did.join('، ') + '.'), true);
@@ -991,6 +1014,30 @@
                     setMsg(L('The name was added, but the amount did not save.',
                              'أُضيف الاسم لكن لم يُحفظ المبلغ.'), false);
                 });
+        }
+
+        function feeOf(name) {
+            var f = fees[norm(name)];
+            return f === undefined || f === null ? '' : String(f);
+        }
+
+        /* the amount in force is the newest dated entry for that student */
+        function loadFees() {
+            if (isTeachers || isSupport || !canEdit) return Promise.resolve();
+            return postName('feeList', { __role: role.role, __staff: role.name })
+                .then(function (j) {
+                    if (!j || !j.ok) return;
+                    fees = {};
+                    (j.fees || []).forEach(function (f) {
+                        var k = norm(f.student);
+                        var prev = fees[k];
+                        if (!prev || String(f.from_date || '') > String(prev.from || '')) {
+                            fees[k] = f.monthly_usd;
+                        }
+                    });
+                    render();
+                })
+                .catch(function () {});
         }
 
         function todayKey() {

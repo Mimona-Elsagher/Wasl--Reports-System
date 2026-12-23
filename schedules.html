@@ -65,7 +65,7 @@
         }
         /* a phone gives date and time fields a width of their own unless it is turned off */
         input[type="date"], input[type="time"], input[type="month"], input[type="datetime-local"] {
-            -webkit-appearance: none; appearance: none; min-width: 0; width: 100%; max-width: 100%;
+            min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box;
         }
         @media (max-width: 344px) { .row > * { flex-basis: 100%; } }
         /* the two dates of a delete get a row each, full width, so the date reads on a phone */
