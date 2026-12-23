@@ -57,6 +57,9 @@
             .paper { border: 0; border-radius: 0; padding: 0; }
         }
     </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap">
     <link rel="stylesheet" href="wasl-dark.css?v=8">
 </head>
 <body>
@@ -97,6 +100,7 @@
 
         <div class="print-row">
             <button type="button" class="btn" id="print"></button>
+            <button type="button" class="btn" id="share" disabled></button>
         </div>
 
         <div class="paper" id="paper" hidden></div>
@@ -109,6 +113,7 @@
     <script src="wasl-token.js?v=3"></script>
     <script src="wasl-config.js"></script>
     <script src="wasl-time.js?v=3"></script>
+    <script src="wasl-pdf.js?v=1"></script>
     <script>
     (function () {
         var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
@@ -163,6 +168,7 @@
             document.getElementById('lbl-name').textContent = L('Name', 'الاسم');
             document.getElementById('f-show').textContent = L('Show', 'اعرض');
             document.getElementById('print').textContent = L('Print or save as PDF', 'اطبع أو احفظ PDF');
+            document.getElementById('share').textContent = L('Share', 'مشاركة');
             document.getElementById('back').textContent = L('← Back', '→ رجوع');
             document.getElementById('lang-btn').textContent = L('العربية', 'English');
             var who = document.getElementById('f-who');
@@ -205,41 +211,120 @@
                 });
         }
 
+        var current = null;   /* the receipt on the page, so share sends the same one */
+
         /* the teacher's receipt: the pay, the cut named, and the counts behind it.
-           the student's: the payment only, no attendance counts. */
-        function draw(j) {
-            var paper = document.getElementById('paper');
-            var lines = [];
+           the student's: the payment only, no attendance counts. One list feeds the page and
+           the PDF, so the two can never drift apart. */
+        function receiptRows(j) {
+            var rows = [];
             if (j.who === 'teacher') {
-                lines.push('<div class="line"><span>' + esc(L('Lessons', 'الحصص')) + '</span><b>' + Number(j.lessons || 0) + '</b></div>');
-                lines.push('<div class="line"><span>' + esc(L('Missed by the student', 'غياب الطالب')) + '</span><b>' + Number(j.absent || 0) + '</b></div>');
-                lines.push('<div class="line"><span>' + esc(L('Student apologies', 'اعتذارات الطلاب')) + '</span><b>' + Number(j.apologies || 0) + '</b></div>');
-                if (Number(j.teacher_apologies || 0)) {
-                    lines.push('<div class="line"><span>' + esc(L('Teacher apologies', 'اعتذارات المعلم')) + '</span><b>' + Number(j.teacher_apologies) + '</b></div>');
-                }
-                if (Number(j.teacher_absent || 0)) {
-                    lines.push('<div class="line"><span>' + esc(L('Teacher absence', 'غياب المعلم')) + '</span><b>' + Number(j.teacher_absent) + '</b></div>');
-                }
-                if (Number(j.deductions || 0)) {
-                    lines.push('<div class="line cut"><span>' + esc(L('Late report cut', 'خصم التقارير المتأخرة')) + '</span><b>− ' + money(j.deductions) + '</b></div>');
-                }
-                lines.push('<div class="line total"><span>' + esc(L('The pay', 'المبلغ')) + '</span><b>' + money(j.amount) + '</b></div>');
-                if (j.no_rate) {
-                    lines.push('<div class="line"><span>' + esc(L('Lessons with no rate', 'حصص بلا سعر')) + '</span><b>' + Number(j.no_rate) + '</b></div>');
-                }
+                rows.push({ label: L('Lessons', 'الحصص'), value: String(Number(j.lessons || 0)) });
+                rows.push({ label: L('Missed by the student', 'غياب الطالب'), value: String(Number(j.absent || 0)) });
+                rows.push({ label: L('Student apologies', 'اعتذارات الطلاب'), value: String(Number(j.apologies || 0)) });
+                if (Number(j.teacher_apologies || 0)) rows.push({ label: L('Teacher apologies', 'اعتذارات المعلم'), value: String(Number(j.teacher_apologies)) });
+                if (Number(j.teacher_absent || 0)) rows.push({ label: L('Teacher absence', 'غياب المعلم'), value: String(Number(j.teacher_absent)) });
+                if (Number(j.deductions || 0)) rows.push({ label: L('Late report cut', 'خصم التقارير المتأخرة'), value: '\u2212 ' + money(j.deductions), kind: 'cut' });
+                rows.push({ label: L('The pay', 'المبلغ'), value: money(j.amount), kind: 'total' });
+                if (j.no_rate) rows.push({ label: L('Lessons with no rate', 'حصص بلا سعر'), value: String(Number(j.no_rate)) });
             } else {
-                lines.push('<div class="line"><span>' + esc(L('Payment day', 'يوم الدفع')) + '</span><b>' + esc(dateText(j.due_date)) + '</b></div>');
-                if (j.since) lines.push('<div class="line"><span>' + esc(L('Started on', 'بدأ من')) + '</span><b>' + esc(dateText(j.since)) + '</b></div>');
-                lines.push('<div class="line total"><span>' + esc(L('The payment', 'الدفعة')) + '</span><b>' + money(j.amount) + '</b></div>');
+                rows.push({ label: L('Payment day', 'يوم الدفع'), value: dateText(j.due_date) });
+                if (j.since) rows.push({ label: L('Started on', 'بدأ من'), value: dateText(j.since) });
+                rows.push({ label: L('The payment', 'الدفعة'), value: money(j.amount), kind: 'total' });
             }
-            paper.innerHTML = '<div class="paper-head">'
-                + '<div class="brand">' + esc(L('Wasl Academy', 'أكاديمية وصل')) + '</div>'
-                + '<div class="what">' + esc(L('Receipt · ', 'إيصال · ') + monthName(j.month)) + '</div>'
-                + '<div class="who">' + esc(j.name) + '</div>'
-                + '</div>' + lines.join('')
-                + '<div class="foot">' + esc(L('Issued by the administration', 'صادر من الإدارة')) + '</div>';
-            paper.hidden = false;
+            return { brand: L('Wasl Academy', 'أكاديمية وصل'),
+                     what: L('Receipt · ', 'إيصال · ') + monthName(j.month),
+                     name: String(j.name || ''),
+                     rows: rows,
+                     foot: L('Issued by the administration', 'صادر من الإدارة'),
+                     file: 'Wasl-' + String(j.month || '') + '-' + String(j.name || '').replace(/\s+/g, '-') + '.pdf' };
         }
+
+        function draw(j) {
+            current = receiptRows(j);
+            var paper = document.getElementById('paper');
+            var html = current.rows.map(function (r) {
+                var cls = 'line' + (r.kind === 'total' ? ' total' : (r.kind === 'cut' ? ' cut' : ''));
+                return '<div class="' + cls + '"><span>' + esc(r.label) + '</span><b>' + esc(r.value) + '</b></div>';
+            }).join('');
+            paper.innerHTML = '<div class="paper-head">'
+                + '<div class="brand">' + esc(current.brand) + '</div>'
+                + '<div class="what">' + esc(current.what) + '</div>'
+                + '<div class="who">' + esc(current.name) + '</div>'
+                + '</div>' + html
+                + '<div class="foot">' + esc(current.foot) + '</div>';
+            paper.hidden = false;
+            var sh = document.getElementById('share');
+            if (sh) sh.disabled = false;
+        }
+
+        /* the same receipt drawn on a canvas: that drawing is what the shared PDF holds */
+        var FONT = '"Tajawal", "Segoe UI", Tahoma, sans-serif';
+        var PAGE_W = 420, SCALE = 3;
+
+        function receiptCanvas(r) {
+            var pad = 26, lineH = 32, headH = 168, footH = 62;
+            var H = headH + r.rows.length * lineH + footH;
+            var cv = document.createElement('canvas');
+            cv.width = Math.round(PAGE_W * SCALE);
+            cv.height = Math.round(H * SCALE);
+            var g = cv.getContext('2d');
+            g.scale(SCALE, SCALE);
+            g.fillStyle = '#ffffff';
+            g.fillRect(0, 0, PAGE_W, H);
+            var mid = PAGE_W / 2;
+            g.textAlign = 'center';
+            g.fillStyle = '#8e733f';
+            g.font = '700 20px ' + FONT;
+            g.fillText(r.brand, mid, 46);
+            g.fillStyle = '#7a6a4d';
+            g.font = '700 14px ' + FONT;
+            g.fillText(r.what, mid, 72);
+            g.fillStyle = '#3d2c1d';
+            g.font = '700 22px ' + FONT;
+            g.fillText(r.name, mid, 114);
+            g.strokeStyle = '#e6d9be';
+            g.lineWidth = 1.5;
+            g.beginPath(); g.moveTo(pad, 136); g.lineTo(PAGE_W - pad, 136); g.stroke();
+            var y = headH - 6;
+            r.rows.forEach(function (row) {
+                var isTotal = row.kind === 'total';
+                var isCut = row.kind === 'cut';
+                if (isTotal) {
+                    g.strokeStyle = '#e6d9be';
+                    g.beginPath(); g.moveTo(pad, y - 24); g.lineTo(PAGE_W - pad, y - 24); g.stroke();
+                }
+                g.textAlign = 'right';
+                g.fillStyle = isTotal ? '#3d2c1d' : '#7a6a4d';
+                g.font = (isTotal ? '700 17px ' : '600 15px ') + FONT;
+                g.fillText(row.label, PAGE_W - pad, y);
+                g.textAlign = 'left';
+                g.fillStyle = isTotal ? '#2f7a4d' : (isCut ? '#b07a12' : '#3d2c1d');
+                g.font = (isTotal ? '800 22px ' : '700 15px ') + FONT;
+                g.fillText(row.value, pad, y);
+                y += lineH;
+            });
+            g.textAlign = 'center';
+            g.fillStyle = '#a08a5f';
+            g.font = '600 12px ' + FONT;
+            g.fillText(r.foot, mid, H - 26);
+            return cv;
+        }
+
+        function receiptFile(r) {
+            var cv = receiptCanvas(r);
+            var bytes = window.WASL_PDF.fromJpeg(cv.toDataURL('image/jpeg', 0.94),
+                PAGE_W, cv.height / SCALE, cv.width, cv.height);
+            return new File([bytes], r.file, { type: 'application/pdf' });
+        }
+
+        /* keep the font ready, so the drawing never falls back to another face */
+        try {
+            if (document.fonts && document.fonts.load) {
+                document.fonts.load('700 20px Tajawal');
+                document.fonts.load('600 15px Tajawal');
+            }
+        } catch (e) {}
 
         function show(attempt) {
             var month = String(document.getElementById('f-month').value || '');
@@ -268,9 +353,25 @@
         document.getElementById('f-who').addEventListener('change', function () {
             fillNames();
             document.getElementById('paper').hidden = true;
+            current = null;
+            document.getElementById('share').disabled = true;
         });
         document.getElementById('print').addEventListener('click', function () {
             if (!document.getElementById('paper').hidden) window.print();
+        });
+        /* the phone's own share sheet, with the PDF attached. Built inside the tap, so the
+           browser still counts it as her gesture; a browser that cannot share files gets the
+           print dialog instead of an error. */
+        document.getElementById('share').addEventListener('click', function () {
+            if (!current) return;
+            var file;
+            try { file = receiptFile(current); }
+            catch (e) { window.print(); return; }
+            var canFiles = !!(navigator.canShare && navigator.share && navigator.canShare({ files: [file] }));
+            if (!canFiles) { window.print(); return; }
+            navigator.share({ files: [file], title: current.file }).catch(function (err) {
+                if (err && err.name === 'NotAllowedError') window.print();
+            });
         });
         document.getElementById('back').addEventListener('click', function () { location.href = 'accounting.html'; });
         document.getElementById('lang-btn').addEventListener('click', function () {
