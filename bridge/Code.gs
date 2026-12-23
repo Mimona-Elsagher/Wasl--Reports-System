@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 88;
+var VERSION = 89;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -1335,7 +1335,7 @@ function todayInZone(tz) {
 }
 
 function scheduleDeleteLessons(body) {
-  requireDelete(body);
+  requireDeleteStaff(body);
   var role = String((body && body.__role) || '');
   var who = cleanName(body && body.__staff);
   var id = String((body && body.schedule_id) || '').trim();
@@ -2739,7 +2739,7 @@ function deductionUpdate(body) {
 
 /* cancelled outright: the row goes, so the pay goes back up by what it took */
 function deductionDelete(body) {
-  requireDelete(body);
+  requireDeleteStaff(body);
   requireMoney(body);
   checkTeacherEdit(body);
   var row = Number(body && body.row);
@@ -3326,7 +3326,7 @@ function lessonEdit(body) {
 /* the lessons a teacher still has to mark, and the money they add up to */
 /* administration removes a lesson that should not be there at all */
 function lessonDelete(body) {
-  requireDelete(body);
+  requireDeleteStaff(body);
   var delRole = String((body && body.__role) || '');
   var delWho = cleanName(body && body.__staff);
   var id = String((body && body.lesson_id) || '').trim();
@@ -3641,11 +3641,19 @@ function passSetRole(body) {
 }
 
 /* deleting a report: the delete password, or an admin session */
-/* Her rule: a teacher deletes nothing at all, and support deletes nothing either unless she
-   says so. Every delete in the bridge is administration's alone, whatever the page shows. */
+/* Her rule, in her order: a teacher deletes nothing at all; support deletes and stops lessons,
+   ranges, schedules, reports and a wrong deduction exactly as it always did; and a USER ACCOUNT
+   - a student, a teacher, a supervisor, a support person - is administration's alone. */
 function requireDelete(body) {
   var r = String((body && body.__role) || '');
   if (r !== 'admin') throw new Error('only-admin-deletes');
+}
+
+/* a report, a lesson, a range of lessons, a schedule, a deduction: administration and support */
+function requireDeleteStaff(body) {
+  var r = String((body && body.__role) || '');
+  if (r !== 'admin' && r !== 'support') throw new Error('only-admin-deletes');
+  return r;
 }
 
 function checkDelete(body) {
@@ -3702,7 +3710,7 @@ function deleteReport(body) {
   var student = cleanName(body.student);
   if (!row) throw new Error('missing row');
   if (!date || !teacher || !student) throw new Error('missing identity');
-  requireDelete(body);
+  requireDeleteStaff(body);
   checkDelete(body);
 
   var lock = LockService.getScriptLock();

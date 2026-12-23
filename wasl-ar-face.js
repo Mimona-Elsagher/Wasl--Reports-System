@@ -47,7 +47,9 @@
     var row = parent && parent.className ? String(parent.className) : '';
     var w = document.createElement('span');
     w.className = 'ar-face-wrap';
-    w.style.cssText = 'display:inline-flex;flex-direction:column;gap:2px;align-items:stretch;min-width:0;';
+    /* the wrapper takes the width the field had, not its own shrink-to-fit width: an inline
+       wrapper inside a row collapses the date box to a sliver on a phone */
+    w.style.cssText = 'display:flex;width:100%;flex-direction:column;gap:2px;align-items:stretch;min-width:0;';
     if (row.indexOf('dtime') > -1) w.style.flex = '0 0 118px';
     parent.insertBefore(w, el);
     w.appendChild(el);

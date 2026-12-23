@@ -30,7 +30,9 @@ let lessons = LESSONS.slice();
 let currentRole = 'admin';
 
 function two(n) { return (n < 10 ? '0' : '') + n; }
-function todayKey() { const d = new Date(); return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
+/* the same pinned clock the page runs on: the fixture is December's */
+const PINNED_TODAY = '2026-12-17';
+function todayKey() { return PINNED_TODAY; }
 
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://127.0.0.1');
@@ -88,6 +90,23 @@ const server = http.createServer((req, res) => {
     const sess = JSON.stringify({ role: who, name: who === 'admin' ? 'Mimona Elsagher' : 'Rabab', pass: 'p', token: 'tok', tokenExp: Date.now() + 3600000, exp: Date.now() + 3600000 });
     body = body.replace('</head>', `<style>#probe{display:none!important}</style>
 <script>
+/* the fixture is December's, so the page's clock is pinned there: a test that reads the real
+   clock breaks at midnight and on the day the fixture turns into the past */
+(function () {
+  var PIN = new Date('2026-12-17T10:00:00+02:00').getTime();
+  var Real = Date;
+  function Fake(a, b, c, d, e, f, g) {
+    if (!(this instanceof Fake)) return new Real(PIN).toString();
+    if (arguments.length === 0) return new Real(PIN);
+    if (arguments.length === 1) return new Real(a);
+    return new Real(a, b || 0, c || 1, d || 0, e || 0, f || 0, g || 0);
+  }
+  Fake.prototype = Real.prototype;
+  Fake.now = function () { return PIN; };
+  Fake.parse = Real.parse;
+  Fake.UTC = Real.UTC;
+  window.Date = Fake;
+})();
 try{localStorage.setItem('wasl_role_v1', ${JSON.stringify(sess)});localStorage.setItem('wasl_lang_v1','${lang}');}catch(e){}
 window.confirm = function () { window.__confirmed = (window.__confirmed || 0) + 1; return true; };
 (function () {
@@ -155,14 +174,6 @@ window.confirm = function () { window.__confirmed = (window.__confirmed || 0) + 
       out.stopStillThere = document.querySelectorAll('#list [data-stop]').length;
       out.editStillThere = document.querySelectorAll('#list [data-edit]').length;
 
-      /* support deletes nothing at all now: the control is not on the page, and the probe stops */
-      if (${JSON.stringify(who)} === 'support') {
-        var dsup = document.createElement('div');
-        dsup.id = 'probe';
-        dsup.textContent = JSON.stringify(out);
-        document.body.appendChild(dsup);
-        return;
-      }
       del.click();
       await wait(250);
       out.delCardShown = document.getElementById('del-card').style.display !== 'none';
@@ -336,7 +347,8 @@ function ok(label, cond, extra) {
      JSON.stringify(rc));
   ok('Arabic: the box under إلى تاريخ is the to box', rc.toText === 'إلى تاريخ' && under(rc.toLabel, rc.to),
      JSON.stringify(rc));
-  ok('Arabic: the from box is the one on the right, as Arabic reads', !!rc.from && !!rc.to && rc.from.l > rc.to.l,
+  ok('Arabic: each date takes the whole width of the card, one above the other',
+     !!rc.from && !!rc.to && (rc.from.r - rc.from.l) > 250 && (rc.to.r - rc.to.l) > 250 && rc.to.t > rc.from.b,
      JSON.stringify([rc.from, rc.to]));
   ok('the bridge is given the earlier date as from and the later as to',
      sentAdmin.length > 0 && sentAdmin[sentAdmin.length - 1].from === '2026-12-20' && sentAdmin[sentAdmin.length - 1].to === '2026-12-22',
@@ -385,16 +397,16 @@ function ok(label, cond, extra) {
      JSON.stringify([enAdmin && enAdmin.msg, sentEn.length]));
 
   /* ---- support ---- */
-  ok('support has no delete control at all', arSupport && arSupport.delButtons === 0, JSON.stringify(arSupport && arSupport.delButtons));
+  ok('support has the delete control again', arSupport && arSupport.delButtons === 2, JSON.stringify(arSupport && arSupport.delButtons));
   ok('support still has Stop and Edit, so the page is otherwise unchanged',
      arSupport && arSupport.stopStillThere > 0 && arSupport.editStillThere > 0,
      JSON.stringify([arSupport && arSupport.stopStillThere, arSupport && arSupport.editStillThere]));
   ok('the one-lesson wording is exercised by the admin run',
      !!(arAdmin && arAdmin.count), JSON.stringify(arAdmin && arAdmin.count));
-  ok('support never sent the bridge a single delete request', sentSupport.length === 0, JSON.stringify(sentSupport));
+  ok('support only ever asked, never deleted', sentSupport.every(x => x.confirm === undefined), JSON.stringify(sentSupport.length));
 
-  ok('support has no delete control in English either', enSupport && enSupport.delButtons === 0,
-     JSON.stringify(enSupport && enSupport.delButtons));
+  ok('the panel reads in English too', enSupport && enSupport.title === 'Delete lessons in a range',
+     JSON.stringify(enSupport && enSupport.title));
 
   ok('the armed button is on screen in Arabic with its count',
      armAr && armAr.armedText === 'احذف ٣ حصص؟ اضغط مرة أخرى' && /armed/.test(armAr.armedClass || '')

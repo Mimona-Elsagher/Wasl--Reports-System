@@ -224,8 +224,8 @@ ok('a missing end date is refused', err(() => ctx.scheduleDeleteLessons(Object.a
 ok('an unknown schedule is refused', err(() => ctx.scheduleDeleteLessons(Object.assign({}, admin, { schedule_id: 'schNope', from: daysAhead(1), to: daysAhead(2) }))) === 'schedule not found');
 
 /* ---- support may not reach back before today ---- */
-ok('support no longer deletes at all', err(() => ctx.scheduleDeleteLessons(Object.assign({}, support, { schedule_id: SID, from: daysAgo(30), to: daysAhead(3) }))) === 'only-admin-deletes');
-ok('support is refused a range that ends yesterday too', err(() => ctx.scheduleDeleteLessons(Object.assign({}, support, { schedule_id: SID, from: daysAgo(30), to: daysAgo(1) }))) === 'only-admin-deletes');
+ok('support is refused a past range, as it always was', err(() => ctx.scheduleDeleteLessons(Object.assign({}, support, { schedule_id: SID, from: daysAgo(30), to: daysAhead(3) }))) === 'past-range');
+ok('support is refused a range that ends yesterday', err(() => ctx.scheduleDeleteLessons(Object.assign({}, support, { schedule_id: SID, from: daysAgo(30), to: daysAgo(1) }))) === 'past-range');
 ok('the refusal deleted nothing', ctx.lessonList(admin).lessons.length === baseline);
 
 /* ---- the count she is shown ---- */
@@ -243,12 +243,12 @@ ok('the schedule itself is still there and still active',
    ctx.scheduleList(admin).schedules.filter(s => s.schedule_id === SID).length === 1
    && ctx.scheduleList(admin).schedules.filter(s => s.schedule_id === SID)[0].state === 'active');
 
-/* ---- administration deletes a future range, and only inside it (support no longer deletes) ---- */
+/* ---- support may delete a future range, and only inside it ---- */
 const f0 = daysAhead(3), f1 = daysAhead(5);
 const inside = count(l => l.schedule_id === SID && l.date >= f0 && l.date <= f1);
 const before = ctx.lessonList(admin).lessons.length;
-const fut = ctx.scheduleDeleteLessons(Object.assign({}, admin, { schedule_id: SID, from: f0, to: f1, confirm: true }));
-ok('administration deletes a future range', fut.ok === true && fut.deleted === inside && inside === 3, JSON.stringify(fut));
+const fut = ctx.scheduleDeleteLessons(Object.assign({}, support, { schedule_id: SID, from: f0, to: f1, confirm: true }));
+ok('support deletes a future range', fut.ok === true && fut.deleted === inside && inside === 3, JSON.stringify(fut));
 ok('the lessons outside the range are all still there',
    ctx.lessonList(admin).lessons.length === before - inside
    && count(l => l.schedule_id === SID && l.date >= f0 && l.date <= f1) === 0
@@ -274,8 +274,8 @@ const preview = ctx.scheduleDeleteLessons(Object.assign({}, admin, { schedule_id
 ok('the preview counts a marked lesson and says it is marked', preview.count === 1 && preview.marked === 1, JSON.stringify(preview));
 
 /* ---- support is refused a range that starts before today, even by one day ---- */
-ok('support is refused a range that starts yesterday too', err(() => ctx.scheduleDeleteLessons(Object.assign({}, support, { schedule_id: SID, from: daysAgo(1), to: daysAhead(9) }))) === 'only-admin-deletes');
-ok('support is refused even a range that starts today', err(() => ctx.scheduleDeleteLessons(Object.assign({}, support, { schedule_id: SID, from: daysAgo(0), to: daysAgo(0) }))) === 'only-admin-deletes');
+ok('support is refused a range that starts yesterday', err(() => ctx.scheduleDeleteLessons(Object.assign({}, support, { schedule_id: SID, from: daysAgo(1), to: daysAhead(9) }))) === 'past-range');
+ok('support may start on today itself', ctx.scheduleDeleteLessons(Object.assign({}, support, { schedule_id: SID, from: daysAgo(0), to: daysAgo(0) })).ok === true);
 
 
 /* ---- a lesson she adds herself on a deleted date comes back as her own row, once ---- */

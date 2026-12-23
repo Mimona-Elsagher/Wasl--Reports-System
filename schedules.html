@@ -68,6 +68,10 @@
             -webkit-appearance: none; appearance: none; min-width: 0; width: 100%; max-width: 100%;
         }
         @media (max-width: 344px) { .row > * { flex-basis: 100%; } }
+        /* the two dates of a delete get a row each, full width, so the date reads on a phone */
+        .del-dates { display: grid; grid-template-columns: 1fr; gap: 10px; margin-bottom: 10px; }
+        .del-dates > div { min-width: 0; }
+        .del-dates input[type="date"] { width: 100%; min-height: 44px; font-size: 16px; }
         .days { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 10px; }
         /* one time for the whole schedule, or a time of its own for each chosen day */
         .when-mode { display: flex; gap: 6px; margin: 4px 0 8px; }
@@ -395,7 +399,9 @@
         <div class="card" id="del-card" style="display:none">
             <h3 id="del-title"></h3>
             <p class="del-sched" id="del-sched"></p>
-            <div class="row">
+            /* one date per row, each the full width of the card: two date boxes side by side
+               collapse on a phone and there is no room left to read the date in */
+            <div class="del-dates">
                 <div>
                     <label class="fld" id="lbl-del-from"></label>
                     <input type="date" id="d-from">
@@ -466,7 +472,7 @@
     </div>
 
     <script src="wasl-lang.js"></script>
-    <script src="wasl-ar-face.js?v=1"></script>
+    <script src="wasl-ar-face.js?v=2"></script>
     <script src="wasl-nav.js?v=8"></script>
     <script src="wasl-session.js?v=2"></script>
     <script src="wasl-token.js?v=4"></script>
@@ -1402,12 +1408,10 @@
                     + '<button type="button" class="mini gold" data-edit="' + esc(s.schedule_id) + '">' + L('Edit', 'تعديل') + '</button>'
                     + '<button type="button" class="mini" data-stop="' + esc(s.schedule_id) + '">'
                     + (s.state === 'active' ? L('Stop', 'إيقاف') : L('Restart', 'تشغيل')) + '</button>'
-                    /* deleting is administration's alone: nobody else is offered it at all */
-                    + (iAm() === 'admin'
-                        ? '<button type="button" class="mini icon" data-delsched="' + esc(s.schedule_id) + '"'
-                          + ' aria-label="' + esc(L('Delete lessons in a range', 'حذف حصص في فترة')) + '"'
-                          + ' title="' + esc(L('Delete lessons in a range', 'حذف حصص في فترة')) + '">' + TRASH_ICON + '</button>'
-                        : '')
+                    /* administration and support delete lessons in a range; this page is theirs alone */
+                    + '<button type="button" class="mini icon" data-delsched="' + esc(s.schedule_id) + '"'
+                    + ' aria-label="' + esc(L('Delete lessons in a range', 'حذف حصص في فترة')) + '"'
+                    + ' title="' + esc(L('Delete lessons in a range', 'حذف حصص في فترة')) + '">' + TRASH_ICON + '</button>'
                     + '</div>'
                     + '</div>';
             });

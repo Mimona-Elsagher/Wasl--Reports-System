@@ -226,14 +226,23 @@ function post(ctx, tok, body) {
   /* deletes: administration only */
   j = post(ctx, teacher, { action: 'delete', kind: 'daily', row: 2, date: '2026-12-10', teacher: 'Menna Nour', student: 'Haroun Alqirsh', pass: 'delpass1' });
   ok('a teacher cannot delete a report even with the delete password', j.ok === false && j.error === 'only-admin-deletes', JSON.stringify(j.error));
-  j = post(ctx, support, { action: 'delete', kind: 'daily', row: 2, date: '2026-12-10', teacher: 'Menna Nour', student: 'Haroun Alqirsh', pass: 'delpass1' });
-  ok('support cannot delete a report either', j.ok === false && j.error === 'only-admin-deletes', JSON.stringify(j.error));
+  /* support deleting a report, on its own fixture so the rows below stay where they are */
+  {
+    const c2 = fixture();
+    const sup2 = c2.saveToken('Rabab', 'support').token;
+    const j2 = post(c2, sup2, { action: 'delete', kind: 'daily', row: 3, date: '2026-12-11', teacher: 'Aziza Elnelly', student: 'Salma Adel', pass: 'delpass1' });
+    ok('support still deletes a report, as it always did', j2.ok === true, JSON.stringify(j2.error));
+  }
   j = post(ctx, teacher, { action: 'lessonDelete', lesson_id: 'nope' });
   ok('a teacher cannot delete a lesson', j.ok === false && j.error === 'only-admin-deletes', JSON.stringify(j.error));
   j = post(ctx, teacher, { action: 'scheduleDeleteLessons', schedule_id: 'x', from: '2026-12-01', to: '2026-12-31' });
   ok('a teacher cannot delete lessons in a range', j.ok === false && j.error === 'only-admin-deletes', JSON.stringify(j.error));
   j = post(ctx, teacher, { action: 'deleteName', kind: 'student', name: 'Salma Adel' });
-  ok('a teacher cannot delete a name', j.ok === false && j.error === 'only-admin-deletes', JSON.stringify(j.error));
+  ok('a teacher cannot delete a user', j.ok === false && j.error === 'only-admin-deletes', JSON.stringify(j.error));
+  j = post(ctx, support, { action: 'deleteName', kind: 'student', name: 'Salma Adel' });
+  ok('support cannot delete a user either', j.ok === false && j.error === 'only-admin-deletes', JSON.stringify(j.error));
+  j = post(ctx, support, { action: 'staffDelete', row: 3 });
+  ok('support cannot delete a staff user', j.ok === false && j.error === 'only-admin-deletes', JSON.stringify(j.error));
   j = post(ctx, teacher, { action: 'staffDelete', row: 3 });
   ok('a teacher cannot delete a staff member', j.ok === false && j.error === 'only-admin-deletes', JSON.stringify(j.error));
 
