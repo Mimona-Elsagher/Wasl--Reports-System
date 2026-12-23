@@ -1450,6 +1450,13 @@
                 return;
             }
             var student = chosen('q-student');
+            /* nothing is listed until she asks for something: an empty page with a line telling
+               her what to do beats a list of every lesson on arrival */
+            if (!anyFilter()) {
+                box.innerHTML = '<p class="empty">' + L('Pick a student, a teacher, a date or an hour, then the list shows.',
+                                                       'اختر طالبًا أو معلمًا أو تاريخًا أو ساعة، ثم تظهر القائمة.') + '</p>';
+                return;
+            }
             var found = searched();
             var sess = sessionsOf();
             if (!found.length && !sess.length) {
@@ -2020,6 +2027,12 @@
         }
         function renderLessons() {
             var box = document.getElementById('lessons');
+            /* the lessons of a period are made when she asks for that period */
+            if (!document.getElementById('l-from').value && !document.getElementById('l-to').value) {
+                box.innerHTML = '<p class="empty">' + L('Pick the two dates, then tap Show these lessons.',
+                                                       'اختر التاريخين، ثم اضغط اعرض دروس هذه الفترة.') + '</p>';
+                return;
+            }
             if (!lessons.length) {
                 box.innerHTML = '<p class="empty">' + L('No lessons made yet.', 'لا توجد دروس بعد.') + '</p>';
                 return;
@@ -2413,6 +2426,6 @@
     })();
     </script>
     <script src="wasl-dateface.js?v=2"></script>
-    <script src="wasl-build.js?v=2"></script>
+    <script src="wasl-build.js?v=3"></script>
 </body>
 </html>

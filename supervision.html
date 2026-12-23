@@ -78,6 +78,18 @@
         .lesson { display: flex; gap: 8px; align-items: baseline; }
         .lesson span { flex: 1 1 0; }
         .lesson span:first-child { flex: 0 0 34px; color: #a08a5f; }
+        /* a phone: the number holds the left edge, the two names share the first line and the
+           day and the time sit under them, so no name has to wrap */
+        @media (max-width: 600px) {
+            .cols { display: none; }
+            .lesson { display: grid; grid-template-columns: 30px 1fr 1fr; column-gap: 8px; row-gap: 1px; align-items: baseline; }
+            .lesson span { min-width: 0; overflow-wrap: anywhere; }
+            .lesson span:first-child { grid-row: 1 / span 2; align-self: start; flex: none; }
+            .lesson span:nth-child(2) { grid-column: 2; grid-row: 1; font-weight: 800; }
+            .lesson span:nth-child(3) { grid-column: 3; grid-row: 1; font-size: 12.5px; }
+            .lesson span:nth-child(4) { grid-column: 2; grid-row: 2; font-size: 12px; color: #7d6a45; }
+            .lesson span:nth-child(5) { grid-column: 3; grid-row: 2; font-size: 12px; color: #7d6a45; }
+        }
         .empty { font-size: 13px; color: #a08a5f; padding: 12px 2px; text-align: center; }
     </style>
     <link rel="stylesheet" href="wasl-dark.css?v=8">
@@ -100,6 +112,16 @@
                 <div>
                     <label class="fld" id="lbl-to"></label>
                     <input type="date" id="f-to">
+                </div>
+            </div>
+            <div class="row">
+                <div>
+                    <label class="fld" id="lbl-tfrom"></label>
+                    <input type="time" id="f-time-from" step="300">
+                </div>
+                <div>
+                    <label class="fld" id="lbl-tto"></label>
+                    <input type="time" id="f-time-to" step="300">
                 </div>
             </div>
             <label class="fld" id="lbl-student"></label>
@@ -165,6 +187,8 @@
                                                           'كل درس في يوم، مع الطالب والمعلم والوقت.');
             document.getElementById('lbl-from').textContent = L('From', 'من');
             document.getElementById('lbl-to').textContent = L('To', 'إلى');
+            document.getElementById('lbl-tfrom').textContent = L('From time', 'من الساعة');
+            document.getElementById('lbl-tto').textContent = L('To time', 'إلى الساعة');
             document.getElementById('lbl-student').textContent = L('Student', 'الطالب');
             document.getElementById('lbl-teachers').textContent = L('Teachers', 'المعلمون');
             document.getElementById('f-show').textContent = L('Show the lessons', 'اعرض الدروس');
@@ -265,6 +289,23 @@
             if (studentPick) { studentPick.set(students); studentPick.refresh(); }
         }
 
+        /* the hours she picks, in either order */
+        function timeWindow() {
+            var a = String(document.getElementById('f-time-from').value || '');
+            var b = String(document.getElementById('f-time-to').value || '');
+            if (a && b && a > b) { var t = a; a = b; b = t; }
+            return { from: a, to: b };
+        }
+        function inTimeWindow(hhmm) {
+            var w = timeWindow();
+            if (!w.from && !w.to) return true;
+            var t = String(hhmm || '');
+            if (!t) return false;
+            if (w.from && t < w.from) return false;
+            if (w.to && t > w.to) return false;
+            return true;
+        }
+
         function render() {
             var box = document.getElementById('list');
             var from = document.getElementById('f-from').value;
@@ -278,6 +319,7 @@
                 if (to && day > to) return false;
                 if (pickedStudents.length && pickedStudents.indexOf(x.student) < 0) return false;
                 if (chosen.length && chosen.indexOf(x.teacher) < 0) return false;
+                if (!inTimeWindow(TT ? TT.timeOf(x) : x.time)) return false;
                 return true;
             });
             if (!rows.length) {
@@ -289,8 +331,9 @@
                 var day = t ? t.dayOf(x) : x.date;
                 /* Egypt time only: the student's own clock is his business, never the office's */
                 var time = t ? t.timeOf(x) : x.time;
+                var shown = t && t.dateOf ? t.dateOf(x) : day;
                 return '<div class="lesson"><span>' + (i + 1) + '</span><span>' + esc(x.student) + '</span><span>'
-                    + esc(x.teacher) + '</span><span>' + esc(day) + '</span><span>' + esc(time) + '</span></div>';
+                    + esc(x.teacher) + '</span><span>' + esc(shown) + '</span><span>' + esc(time) + '</span></div>';
             }).join('');
             setMsg(L(rows.length + (rows.length === 1 ? ' lesson' : ' lessons'), rows.length + ' درس'), true);
         }
@@ -338,6 +381,6 @@
     })();
     </script>
     <script src="wasl-dateface.js?v=2"></script>
-    <script src="wasl-build.js?v=2"></script>
+    <script src="wasl-build.js?v=3"></script>
 </body>
 </html>
