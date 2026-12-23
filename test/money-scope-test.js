@@ -62,11 +62,15 @@ ok('administration sees every teacher', admin.ok && (admin.teachers || []).lengt
    JSON.stringify((admin.teachers || []).map(t => t.teacher)));
 ok('and the total is everybody\'s', admin.total && admin.total.amount === 110, JSON.stringify(admin.total));
 
-let support = call('support', 'Rabab', Object.assign({ action: 'earnings' }, RANGE));
-ok('support sees every teacher too', support.ok && (support.teachers || []).length === 2,
-   JSON.stringify(support.ok ? (support.teachers || []).map(t => t.teacher) : support));
-ok('and support gets the same total', support.ok && support.total && support.total.amount === 110,
-   JSON.stringify(support.total));
+/* support reads the money only through the accounting door: a bare support token gets nothing,
+   and the unlock itself is covered by accounting-door-test.js */
+const support = call('support', 'Rabab', Object.assign({ action: 'earnings' }, RANGE));
+ok('support without the accounting password gets no money',
+   support.ok === false && support.error === 'accounting-locked', JSON.stringify(support));
+/* the student accounting page reads lessons, which a support phone may see without the door */
+const supportList = call('support', 'Rabab', Object.assign({ action: 'lessonList' }, RANGE));
+ok('support can still read the lessons of the range', supportList.ok === true,
+   JSON.stringify((supportList.lessons || []).length));
 
 /* administration may still narrow to one teacher by name, which is what the picker does */
 let picked = call('admin', 'Mimona Elsagher', Object.assign({ action: 'earnings', teacher: 'Aziza Elnelly' }, RANGE));
