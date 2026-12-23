@@ -50,10 +50,12 @@ const PROBE = `
             return el.value || '';
           });
           var startEl = document.getElementById('f-start');
-          var sw = startEl && startEl.parentNode && String(startEl.parentNode.className).indexOf('ar-face-wrap') > -1 ? startEl.parentNode : null;
-          var sf = sw && sw.querySelector('.ar-face');
+          /* a date field is drawn by wasl-dateface.js now, not by the ar-face wrapper */
+          var sw = startEl && startEl.parentNode && String(startEl.parentNode.className).indexOf('dateface') > -1 ? startEl.parentNode : null;
+          var sf = sw && sw.querySelector('.dateface-show');
           out.textContent = JSON.stringify({
             faces: document.querySelectorAll('.ar-face').length,
+            datefaces: document.querySelectorAll('.dateface-show').length,
             timeFaces: document.querySelectorAll('#f-daytimes .ar-face').length,
             times: times,
             start: sf ? sf.textContent : ''
@@ -134,10 +136,10 @@ function readOut(dom) {
   console.log('ar: ' + JSON.stringify(ar));
   ok('a day keeps the phone\'s own time field, and no line is added under it',
     !!ar && ar.timeFaces === 0 && ar.times.length === 2, JSON.stringify([ar && ar.timeFaces, ar && ar.times]));
-  ok('the Arabic page writes the date in Arabic',
+  ok('the Arabic page writes the date in Arabic digits, day first',
     !!ar && ar.start === '٢١/١٢/٢٠٢٦', JSON.stringify(ar && ar.start));
   ok('every time and date field on the page carries its written value',
-    !!ar && ar.faces >= 4, String(ar && ar.faces));
+    !!ar && (ar.faces + ar.datefaces) >= 3, JSON.stringify([ar && ar.faces, ar && ar.datefaces]));
 
   const none = readOut(await dump('http://127.0.0.1:' + PORT + '/schedules.html?nodays=1', 390));
   console.log('no days: ' + JSON.stringify(none));

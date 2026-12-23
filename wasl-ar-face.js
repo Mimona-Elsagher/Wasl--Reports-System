@@ -39,6 +39,8 @@
   /* the field and its written value sit one under the other, and the pair takes the place the
      field had in its row, so a day's row keeps its shape */
   function faceOf(el) {
+    /* a date or time field drawn by wasl-dateface.js is already its own box: leave it alone */
+    try { if (el.closest && el.closest('.dateface')) return null; } catch (e) {}
     var parent = el.parentNode;
     if (parent && parent.className && String(parent.className).indexOf('ar-face-wrap') > -1) {
       var found = parent.querySelector('.ar-face');
@@ -72,6 +74,7 @@
     if (el.closest && el.closest('.day-times')) return;
     var text = written(el, el.value);
     var span = faceOf(el);
+    if (!span) return;   /* a field drawn by wasl-dateface.js writes its own face */
     if (span.textContent !== text) span.textContent = text;
     span.style.display = text ? 'block' : 'none';
   }
