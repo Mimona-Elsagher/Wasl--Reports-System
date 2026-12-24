@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 92;
+var VERSION = 93;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -130,6 +130,8 @@ function doPost(e) {
     if (action === 'staffLogin') return json(staffLogin(body));
     if (action === 'teacherEmailSet') return json(teacherEmailSet(body));
     if (action === 'teacherStartPassSet') return json(teacherStartPassSet(body));
+    if (action === 'secretList') return json(secretList(body));
+    if (action === 'secretSet') return json(secretSet(body));
     if (action === 'teacherStartPass') return json({ ok: true, version: VERSION, has_start: !!startTeacherPass() });
     if (action === 'teacherAccounts') return json({ ok: true, version: VERSION, teachers: readTeacherRows().map(function (r) {
       return { name: r.name, email: r.email, must: r.must, has_pass: !!r.pass, updated: r.updated };
@@ -3649,6 +3651,39 @@ function passSetRole(body) {
     sh.getRange(cell).setNumberFormat('@');
     sh.getRange(cell).setValue(pass);
     return { ok: true, version: VERSION, which: which, staff: passState(), rolePass: { admin: !!adminPass(), staff: !!staffPass() } };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* every password the system reads, in one place: the four cells in Settings and the one
+   starting password a teacher or a student signs in with. Administration reads which are set
+   and writes any of them from the Settings page, so nothing has to be changed in the sheet. */
+var SECRET_CELLS = { del: PASSWORD_CELL, admin: ADMIN_CELL, staff: STAFF_CELL, acc: ACC_CELL };
+function secretState() {
+  return { del: !!deletePass(), admin: !!adminPass(), staff: !!staffPass(), acc: !!accPass(), start: !!startTeacherPass() };
+}
+function secretList(body) {
+  checkAdmin(body);
+  return { ok: true, version: VERSION, secrets: secretState() };
+}
+function secretSet(body) {
+  checkAdmin(body);
+  var which = String((body && body.which) || '').toLowerCase();
+  /* the starting password keeps its own writer: it also marks who has not chosen one yet */
+  if (which === 'start') return teacherStartPassSet(body);
+  var cell = SECRET_CELLS[which];
+  if (!cell) throw new Error('unknown secret');
+  var pass = String((body && body.newPass) == null ? '' : body.newPass).trim();
+  var bad = passProblem(pass);
+  if (bad) throw new Error(bad);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = settingsTab();
+    sh.getRange(cell).setNumberFormat('@');
+    sh.getRange(cell).setValue(pass);
+    return { ok: true, version: VERSION, secrets: secretState() };
   } finally {
     lock.releaseLock();
   }

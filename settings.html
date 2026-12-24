@@ -144,6 +144,36 @@
             </div>
             <p class="note" id="state-staff"></p>
         </div>
+
+        <div class="card">
+            <h3 id="acc-title"></h3>
+            <p class="note" id="acc-note"></p>
+            <div class="row">
+                <input type="password" id="pass-acc" autocomplete="new-password" spellcheck="false">
+                <button type="button" class="btn" id="save-acc" data-en="Save" data-ar="حفظ">Save</button>
+            </div>
+            <p class="note" id="state-acc"></p>
+        </div>
+
+        <div class="card">
+            <h3 id="del-title"></h3>
+            <p class="note" id="del-note"></p>
+            <div class="row">
+                <input type="password" id="pass-del" autocomplete="new-password" spellcheck="false">
+                <button type="button" class="btn" id="save-del" data-en="Save" data-ar="حفظ">Save</button>
+            </div>
+            <p class="note" id="state-del"></p>
+        </div>
+
+        <div class="card">
+            <h3 id="teacher-start-title"></h3>
+            <p class="note" id="teacher-start-note"></p>
+            <div class="row">
+                <input type="password" id="pass-teacher-start" autocomplete="new-password" spellcheck="false">
+                <button type="button" class="btn" id="save-teacher-start" data-en="Save" data-ar="حفظ">Save</button>
+            </div>
+            <p class="note" id="state-teacher-start"></p>
+        </div>
         <p class="msg" id="msg"></p>
 
         <div id="people"></div>
@@ -184,6 +214,15 @@
                 'من لديه كلمة سر خاصة يدخل بها، والباقي يدخل بكلمة سر الدور.');
             document.getElementById('pass-admin').placeholder = L('New administration password', 'كلمة سر جديدة للإدارة');
             document.getElementById('pass-staff').placeholder = L('New support & supervision password', 'كلمة سر جديدة للدعم والإشراف');
+            document.getElementById('acc-title').textContent = L('Accounting password', 'كلمة المحاسبة');
+            document.getElementById('acc-note').textContent = L('The door to the money pages.', 'باب صفحات الحسابات.');
+            document.getElementById('pass-acc').placeholder = L('New accounting password', 'كلمة محاسبة جديدة');
+            document.getElementById('del-title').textContent = L('Delete password', 'كلمة الحذف');
+            document.getElementById('del-note').textContent = L('Asked before a report is deleted.', 'تُطلب قبل حذف تقرير.');
+            document.getElementById('pass-del').placeholder = L('New delete password', 'كلمة حذف جديدة');
+            document.getElementById('teacher-start-title').textContent = L('Starting password', 'كلمة البداية');
+            document.getElementById('teacher-start-note').textContent = L('Teachers and students sign in with it.', 'يدخل بها المعلم والطالب.');
+            document.getElementById('pass-teacher-start').placeholder = L('New starting password', 'كلمة بداية جديدة');
             document.getElementById('back-list').textContent = L('⬅️ Back to the hub', '⬅️ رجوع للقائمة');
         }
         paintStatic();
@@ -227,6 +266,7 @@
             if (m === 'unauthorized' || m === 'wrong-password') return L('Your session ended, sign in again.', 'انتهت الجلسة، سجّل الدخول مرة أخرى.');
             if (m === 'missing password') return L('Type the password.', 'اكتب كلمة السر.');
             if (m === 'short password') return L('That is too short, use at least 4 characters.', 'كلمة السر قصيرة، اجعلها ٤ أحرف على الأقل.');
+            if (m === 'short-password') return L('That is too short, use at least 6 characters.', 'كلمة السر قصيرة، اجعلها ٦ أحرف على الأقل.');
             if (m === 'duplicate-password') return L('That password belongs to somebody else, pick another.', 'كلمة السر هذه مستخدمة لحساب آخر، اختر غيرها.');
             if (m === 'staff not found') return L('That name is gone, reload the page.', 'الاسم غير موجود، حدّث الصفحة.');
             if (m === 'last-admin-password') return L('This is the last way into administration, it cannot be removed.', 'هذه آخر كلمة سر للإدارة، لا يمكن حذفها.');
@@ -243,10 +283,12 @@
 
         var staff = [];
         var teacherStart = false;
+        var secrets = { acc: false, del: false };
         var rolePass = { admin: false, staff: false };
         var open = {};   /* which person's password box is open */
 
         function stateLine(which, set) {
+            if (which === 'start') return set ? L('Set', 'محددة') : L('Not set', 'غير محددة');
             return set
                 ? L('Set.', 'مضبوطة.')
                 : L('Not set yet.', 'لم تُهيّأ بعد.');
@@ -255,9 +297,13 @@
         function render() {
             document.getElementById('state-admin').textContent = L('Administration: ', 'الإدارة: ') + stateLine('admin', rolePass.admin);
             document.getElementById('state-staff').textContent = L('Support & supervision: ', 'الدعم والإشراف: ') + stateLine('staff', rolePass.staff);
-            document.getElementById('teacher-start-title').textContent = L('Teacher starting password', 'كلمة سر المعلمين الأولى');
-            document.getElementById('teacher-start-note').textContent = L('Every teacher signs in with it once, then chooses his own.', 'يدخل بها كل معلم مرة واحدة، ثم يختار كلمته.');
-            document.getElementById('state-teacher-start').textContent = teacherStart ? L('Set', 'محددة') : L('Not set', 'غير محددة');
+            /* a missing element must never take the page down: the block is one line each */
+            var startState = document.getElementById('state-teacher-start');
+            if (startState) startState.textContent = L('Starting password: ', 'كلمة البداية: ') + stateLine('start', teacherStart);
+            var accState = document.getElementById('state-acc');
+            if (accState) accState.textContent = L('Accounting: ', 'المحاسبة: ') + stateLine('acc', !!secrets.acc);
+            var delState = document.getElementById('state-del');
+            if (delState) delState.textContent = L('Delete: ', 'الحذف: ') + stateLine('del', !!secrets.del);
 
             var box = document.getElementById('people');
             var html = '';
@@ -386,17 +432,64 @@
         document.getElementById('save-staff').addEventListener('click', function () {
             saveRole('staff', 'pass-staff', this);
         });
+        /* one cell, one block: the accounting password (B5) and the delete password (B2) */
+        function saveSecret(which, inputId, button) {
+            var inp = document.getElementById(inputId);
+            var val = String((inp && inp.value) || '');
+            if (!val) { setMsg(L('Type the password.', 'اكتب كلمة السر.'), false); return; }
+            button.disabled = true;
+            post({ action: 'secretSet', which: which, newPass: val })
+                .then(function (j) {
+                    if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                    if (j.secrets) secrets = j.secrets;
+                    if (inp) inp.value = '';
+                    render();
+                    setMsg(L('Saved.', 'تم الحفظ.'), true);
+                })
+                .catch(function (e) { setMsg(errText(e && e.message), false); })
+                .then(function () { button.disabled = false; });
+        }
+        document.getElementById('save-acc').addEventListener('click', function () { saveSecret('acc', 'pass-acc', this); });
+        document.getElementById('save-del').addEventListener('click', function () { saveSecret('del', 'pass-del', this); });
+
+        /* the one password a teacher or a student starts with: Settings A6/B6 */
+        document.getElementById('save-teacher-start').addEventListener('click', function () {
+            var b = this;
+            var inp = document.getElementById('pass-teacher-start');
+            var val = String((inp && inp.value) || '');
+            if (!val) { setMsg(L('Type the password.', 'اكتب كلمة السر.'), false); return; }
+            b.disabled = true;
+            post({ action: 'teacherStartPassSet', newPass: val })
+                .then(function (j) {
+                    if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                    teacherStart = !!j.has_start;
+                    if (inp) inp.value = '';
+                    render();
+                    setMsg(L('Saved.', 'تم الحفظ.'), true);
+                })
+                .catch(function (e) { setMsg(errText(e && e.message), false); })
+                .then(function () { b.disabled = false; });
+        });
 
         function load() {
-            post({ action: 'passList' })
+            post({ action: 'secretList' })
+                .then(function (j) {
+                    if (j && j.ok && j.secrets) { secrets = j.secrets; teacherStart = !!j.secrets.start; }
+                })
+                .catch(function () {})
+                .then(function () { return post({ action: 'passList' }); })
                 .then(function (j) {
                     if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                     staff = j.staff || [];
                     rolePass = j.rolePass || rolePass;
+                    if (typeof j.teacherStart === 'boolean') teacherStart = j.teacherStart;
                     render();
                 })
                 .catch(function (e) {
-                    document.getElementById('people').innerHTML = '<p class="empty">' + esc(errText(e && e.message)) + '</p>';
+                    var why = String((e && e.message) || '');
+                    /* a page that could not read its own list says that, not that a save failed */
+                    setMsg(why === 'unauthorized' || why === 'not-admin' ? errText(why)
+                        : L('Could not load the settings, try again.', 'تعذّر تحميل الإعدادات، حاول مرة أخرى.'), false);
                 });
         }
 
@@ -412,6 +505,6 @@
     })();
     </script>
     <script src="wasl-dateface.js?v=3"></script>
-    <script src="wasl-build.js?v=14"></script>
+    <script src="wasl-build.js?v=15"></script>
 </body>
 </html>
