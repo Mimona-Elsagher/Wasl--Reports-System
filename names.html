@@ -219,6 +219,12 @@
                         <input type="date" id="new-rate-from"></div>
                 </div>
             </div>
+            <div class="fld-row" id="email-row">
+                <div class="fld-grow">
+                    <label class="fld" id="lbl-new-email"></label>
+                    <input type="text" id="new-email" inputmode="email" autocomplete="off" spellcheck="false">
+                </div>
+            </div>
             <div class="fld-row" id="since-row">
                 <div class="fld-grow">
                     <label class="fld" id="lbl-new-since"></label>
@@ -317,6 +323,10 @@
             var sinceRow = document.getElementById('since-row');
             if (sinceRow) sinceRow.style.display = isTeachers ? 'none' : '';
             document.getElementById('lbl-new-since').textContent = L('Started on', 'بدأ من');
+            var emailRow = document.getElementById('email-row');
+            if (emailRow) emailRow.style.display = isTeachers ? '' : 'none';
+            var emailLbl = document.getElementById('lbl-new-email');
+            if (emailLbl) emailLbl.textContent = L('Academy address', 'بريد الأكاديمية');
             var feeRow = document.getElementById('fee-row');
             /* the monthly amount on a student's record is administration's: support reads amounts
                on the accounting page, not here */
@@ -342,9 +352,11 @@
         }
         paintStatic();
         loadFees();
+        loadEmails();
 
         var names = [];
         var fees = {};    /* a student's monthly amount in force, by lower-case name */
+        var emails = {};  /* a teacher's academy address, which is his sign-in name */
         var zones = {};   /* a person's place, by name */
         var zooms = {};   /* that person's own Zoom room, by name */
         var zoneLabels = {};   /* the place as she typed it, which is what the person reads */
@@ -531,6 +543,8 @@
                               + '<div class="edit-box" id="ed-' + i + '" style="display:none">'
                               + '<label class="fld">' + L('Name', 'الاسم') + '</label>'
                               + '<input type="text" id="nm-' + i + '" value="' + esc(names[i]) + '" autocapitalize="words" spellcheck="false">'
+                              + '<label class="fld">' + L('Academy address', 'بريد الأكاديمية') + '</label>'
+                              + '<input type="text" id="em-' + i + '" inputmode="email" autocomplete="off" spellcheck="false" value="' + esc(emails[norm(names[i])] || '') + '">'
                               + '<label class="fld">' + L('Country', 'الدولة') + '</label>'
                               + '<input type="text" id="ez-' + i + '" list="zone-list" value="' + esc(zoneLabels[norm(names[i])] || zlab) + '" autocomplete="off">'
                               + '<div class="pick-panel" id="ezl-' + i + '"></div>'
@@ -877,6 +891,8 @@
             var ar = String((arEl || {}).value || '').trim();
             var en = String((enEl || {}).value || '').trim();
             if (!to) { setMsg(L('Type a name first.', 'اكتب الاسم أولًا.'), false); return; }
+            var emEl = document.getElementById('em-' + i);
+            var email = emEl ? String(emEl.value || '').trim().toLowerCase() : '';
             var old = rates[norm(was)] || {};
             var renamed = to !== was;
             var arChanged = !!arEl && ar !== String(old.ar === undefined ? '' : old.ar);
@@ -922,6 +938,15 @@
                             if (zone) { zones[norm(cur)] = zone; did.push(L('country', 'الدولة')); }
                             if (zoom2 !== undefined) { zooms[norm(cur)] = zoom2; did.push(L('the link', 'الرابط')); }
                             if (String(zoneText || '').trim()) zoneLabels[norm(cur)] = String(zoneText || '').trim();
+                        });
+                    });
+                }
+                if (email !== emailOf(was)) {
+                    chain = chain.then(function () {
+                        return postName('teacherEmailSet', { name: cur, email: email }).then(function (j) {
+                            if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                            if (email) emails[norm(cur)] = email; else delete emails[norm(cur)];
+                            did.push(L('the address', 'البريد'));
                         });
                     });
                 }
@@ -1004,6 +1029,26 @@
 
         /* a student's monthly amount, saved the moment the name is added: the amount is
            what the payment cycle and the receipt read, so it belongs with the name */
+        /* a teacher's academy address, saved with the name he was added under */
+        function saveNewEmail(name) {
+            if (!isTeachers || !canEdit) return Promise.resolve();
+            var box = document.getElementById('new-email');
+            var email = String((box || {}).value || '').trim().toLowerCase();
+            if (!email) return Promise.resolve();
+            return postName('teacherEmailSet', { name: name, email: email })
+                .then(function (j) {
+                    if (j && j.ok) {
+                        emails[norm(name)] = email;
+                        if (box) box.value = '';
+                        return;
+                    }
+                    setMsg(L('The name was added, but the address did not save.', 'أُضيف الاسم لكن لم يُحفظ البريد.'), false);
+                })
+                .catch(function () {
+                    setMsg(L('The name was added, but the address did not save.', 'أُضيف الاسم لكن لم يُحفظ البريد.'), false);
+                });
+        }
+
         function saveNewFee(name) {
             if (isTeachers || !canEdit) return;
             var box = document.getElementById('new-fee');
@@ -1020,6 +1065,20 @@
                     setMsg(L('The name was added, but the amount did not save.',
                              'أُضيف الاسم لكن لم يُحفظ المبلغ.'), false);
                 });
+        }
+
+        function emailOf(name) { return emails[norm(name)] || ''; }
+
+        function loadEmails() {
+            if (!isTeachers) return Promise.resolve();
+            return postName('teacherAccounts', {})
+                .then(function (j) {
+                    if (!j || !j.ok) return;
+                    emails = {};
+                    (j.teachers || []).forEach(function (t) { if (t.email) emails[norm(t.name)] = t.email; });
+                    render();
+                })
+                .catch(function () {});
         }
 
         function feeOf(name) {
@@ -1176,6 +1235,7 @@
                         render();
                         saveNewRates(name);
                         saveNewFee(name);
+                        saveNewEmail(name);
                         input.value = '';
                         var sinceBox = document.getElementById('new-since');
                         if (sinceBox) sinceBox.value = '';
@@ -1245,6 +1305,6 @@
     })();
     </script>
     <script src="wasl-dateface.js?v=3"></script>
-    <script src="wasl-build.js?v=4"></script>
+    <script src="wasl-build.js?v=5"></script>
 </body>
 </html>

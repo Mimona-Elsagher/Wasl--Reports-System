@@ -70,6 +70,9 @@ function boot(sheets) {
   const book = { getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = makeSheet(n, [])) };
   const ctx = {
     Utilities: { getUuid: () => 'uuid-' + Math.random().toString(16).slice(2),
+               DigestAlgorithm: { SHA_256: 'SHA_256' },
+               computeDigest: (algo, txt) => Array.from(require('crypto').createHash('sha256').update(String(txt)).digest())
+                 .map(b => (b > 127 ? b - 256 : b)),
                formatDate: (d, tz, fmt) => {
                  const p = n => ('0' + n).slice(-2);
                  if (fmt === 'yyyy-MM-dd') return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());

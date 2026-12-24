@@ -242,6 +242,7 @@
         }
 
         var staff = [];
+        var teacherStart = false;
         var rolePass = { admin: false, staff: false };
         var open = {};   /* which person's password box is open */
 
@@ -254,6 +255,9 @@
         function render() {
             document.getElementById('state-admin').textContent = L('Administration: ', 'الإدارة: ') + stateLine('admin', rolePass.admin);
             document.getElementById('state-staff').textContent = L('Support & supervision: ', 'الدعم والإشراف: ') + stateLine('staff', rolePass.staff);
+            document.getElementById('teacher-start-title').textContent = L('Teacher starting password', 'كلمة سر المعلمين الأولى');
+            document.getElementById('teacher-start-note').textContent = L('Every teacher signs in with it once, then chooses his own.', 'يدخل بها كل معلم مرة واحدة، ثم يختار كلمته.');
+            document.getElementById('state-teacher-start').textContent = teacherStart ? L('Set', 'محددة') : L('Not set', 'غير محددة');
 
             var box = document.getElementById('people');
             var html = '';
@@ -407,7 +411,7 @@
         load();
     })();
     </script>
-    <script src="wasl-dateface.js?v=2"></script>
-    <script src="wasl-build.js?v=3"></script>
+    <script src="wasl-dateface.js?v=3"></script>
+    <script src="wasl-build.js?v=5"></script>
 </body>
 </html>

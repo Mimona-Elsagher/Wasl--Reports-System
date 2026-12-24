@@ -411,6 +411,10 @@
                 <input type="password" id="role-pass" autocomplete="off" placeholder="Password" data-ph-en="Password" data-ph-ar="كلمة السر">
                 <button type="button" id="role-pass-caret" aria-label="Open the list">▾</button>
             </div>
+            <div id="role-pass2-wrap" style="display:none">
+                <input type="password" id="role-pass2" autocomplete="new-password"
+                       placeholder="Repeat the new password" data-ph-en="Repeat the new password" data-ph-ar="أعد كلمة السر الجديدة">
+            </div>
             <div id="role-sugg" class="sugg-box"></div>
             <p id="role-err"></p>
             <div class="role-row">
@@ -696,6 +700,35 @@
             var staff = role === 'support' || role === 'supervision';
             var box = document.getElementById('role-pass');
             document.getElementById('role-title').textContent = L('Sign in as ' + oneLabel(role), 'دخول ' + oneLabel(role));
+            if (role === 'teacher') {
+                /* his academy address is his sign-in name: he types it, with his password */
+                var tw = document.getElementById('role-name-wrap');
+                if (tw) tw.classList.add('open');
+                var tn = document.getElementById('role-name');
+                tn.type = 'text';
+                tn.value = '';
+                tn.setAttribute('inputmode', 'email');
+                tn.setAttribute('autocomplete', 'email');
+                tn.placeholder = L('Your academy address', 'بريدك في الأكاديمية');
+                var tc = document.getElementById('role-name-caret');
+                if (tc) tc.style.display = 'none';
+                hideStaffNames();
+                var tp = document.getElementById('role-pass');
+                tp.type = 'password';
+                tp.value = '';
+                tp.placeholder = L('Password', 'كلمة السر');
+                var tpc = document.getElementById('role-pass-caret');
+                if (tpc) tpc.style.display = 'none';
+                document.getElementById('role-pass2-wrap').style.display = 'none';
+                document.getElementById('role-msg').textContent = L('Type the address she made for you, then the password.', 'اكتب بريدك الذي أنشأته لك، ثم كلمة السر.');
+                document.getElementById('role-err').textContent = '';
+                hideSuggestions();
+                pickedName = '';
+                document.getElementById('role-modal').classList.add('open');
+                setTimeout(function () { try { tn.focus(); } catch (e) {} }, 60);
+                return;
+            }
+            document.getElementById('role-pass2-wrap').style.display = 'none';
             if (isSelf(role)) {
                 box.type = 'text';
                 box.value = '';
@@ -772,10 +805,79 @@
         document.getElementById('role-modal').addEventListener('click', function (e) {
             if (e.target === this) closeModal();
         });
+        /* a teacher who still has the starting password chooses his own before anything opens */
+        var mustChange = null;
+        function teacherChangeScreen(email, oldPass) {
+            mustChange = { email: email, old: oldPass };
+            document.getElementById('role-name-wrap').style.display = 'none';
+            document.getElementById('role-pass2-wrap').style.display = 'block';
+            var p1 = document.getElementById('role-pass');
+            p1.value = '';
+            p1.type = 'password';
+            p1.placeholder = L('New password', 'كلمة السر الجديدة');
+            document.getElementById('role-pass2').value = '';
+            document.getElementById('role-msg').textContent = L('Choose your own password now. It replaces the starting one.', 'اختر كلمة سر خاصة بك الآن، تحل محل كلمة السر الأولى.');
+            document.getElementById('role-go').textContent = L('Save the password', 'احفظ كلمة السر');
+            document.getElementById('role-err').textContent = '';
+            try { p1.focus(); } catch (e) {}
+        }
+
         document.getElementById('role-go').addEventListener('click', function () {
             var role = pending;
-            var typed = document.getElementById('role-pass').value;
             if (!role) return;
+            if (role === 'teacher' && mustChange) {
+                var n1 = String(document.getElementById('role-pass').value || '');
+                var n2 = String(document.getElementById('role-pass2').value || '');
+                var errEl = document.getElementById('role-err');
+                if (n1.length < 6) { errEl.textContent = L('Six letters or more.', 'ستة أحرف أو أكثر.'); return; }
+                if (n1 !== n2) { errEl.textContent = L('The two do not match.', 'الكلمتان غير متطابقتين.'); return; }
+                fetch((window.WASL_CONFIG || {}).SCRIPT_URL, {
+                    method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'teacherPassSet', email: mustChange.email, old: mustChange.old, new: n1 })
+                }).then(function (r) { return r.json(); }).then(function (j) {
+                    if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                    return fetch((window.WASL_CONFIG || {}).SCRIPT_URL, {
+                        method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({ action: 'teacherLogin', email: mustChange.email, pass: n1 })
+                    }).then(function (r) { return r.json(); });
+                }).then(function (j2) {
+                    if (!j2 || !j2.ok) throw new Error((j2 && j2.error) || 'failed');
+                    saveRole('teacher', '', j2.name, j2.token, j2.exp);
+                    mustChange = null;
+                    closeModal();
+                    location.href = 'hub.html';
+                }).catch(function (e) {
+                    errEl.textContent = (e && e.message === 'wrong-password')
+                        ? L('Wrong password.', 'كلمة السر غير صحيحة.')
+                        : L('Could not save it, try again.', 'تعذّر الحفظ، حاول مرة أخرى.');
+                });
+                return;
+            }
+            if (role === 'teacher') {
+                var em = String(document.getElementById('role-name').value || '').trim().toLowerCase();
+                var pw = String(document.getElementById('role-pass').value || '');
+                var te = document.getElementById('role-err');
+                if (!em) { te.textContent = L('Type your address.', 'اكتب بريدك.'); return; }
+                if (!pw) { te.textContent = L('Type the password.', 'اكتب كلمة السر.'); return; }
+                fetch((window.WASL_CONFIG || {}).SCRIPT_URL, {
+                    method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'teacherLogin', email: em, pass: pw })
+                }).then(function (r) { return r.json(); }).then(function (j) {
+                    if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                    if (j.must_change) { teacherChangeScreen(em, pw); return; }
+                    saveRole('teacher', '', j.name, j.token, j.exp);
+                    closeModal();
+                    location.href = 'hub.html';
+                }).catch(function (e) {
+                    var m = e && e.message;
+                    te.textContent = m === 'wrong-password' ? L('Wrong password.', 'كلمة السر غير صحيحة.')
+                        : m === 'unknown-email' ? L('No teacher has that address.', 'لا يوجد معلم بهذا البريد.')
+                        : m === 'no-start-password' ? L('Ask administration for your password.', 'اطلب كلمة السر من الإدارة.')
+                        : L('Cannot sign in right now, try again.', 'تعذّر تسجيل الدخول الآن، حاول مرة أخرى.');
+                });
+                return;
+            }
+            var typed = document.getElementById('role-pass').value;
             if (isSelf(role)) {
                 var nm = String(typed || '').trim().replace(/\s+/g, ' ');
                 if (!nm) {
@@ -970,6 +1072,6 @@
     })();
     </script>
     <script src="wasl-dateface.js?v=3"></script>
-    <script src="wasl-build.js?v=4"></script>
+    <script src="wasl-build.js?v=5"></script>
 </body>
 </html>

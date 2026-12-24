@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 89;
+var VERSION = 90;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -106,6 +106,8 @@ function doPost(e) {
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var action = body.action || 'add';
     if (action === 'login') return json(staffLogin(body));
+    if (action === 'teacherLogin') return json(teacherLogin(body));
+    if (action === 'teacherPassSet') return json(teacherPassSet(body));
     if (action === 'checkRole') return json(checkRole(body));
     requireToken(body, null);
     ensureSplit();
@@ -126,6 +128,12 @@ function doPost(e) {
     if (action === 'findMany') return json(findManyReports(body));
     if (action === 'recent') return json(recentAdditions(body));
     if (action === 'staffLogin') return json(staffLogin(body));
+    if (action === 'teacherEmailSet') return json(teacherEmailSet(body));
+    if (action === 'teacherStartPassSet') return json(teacherStartPassSet(body));
+    if (action === 'teacherStartPass') return json({ ok: true, version: VERSION, has_start: !!startTeacherPass() });
+    if (action === 'teacherAccounts') return json({ ok: true, version: VERSION, teachers: readTeacherRows().map(function (r) {
+      return { name: r.name, email: r.email, must: r.must, has_pass: !!r.pass, updated: r.updated };
+    }) });
     if (action === 'staffSave') return json(staffSave(body));
     if (action === 'staffDelete') return json(staffDelete(body));
     if (action === 'split2') {
@@ -692,7 +700,8 @@ function staffLogin(body) {
   var role = String(body.role || '').toLowerCase();
   var name = cleanName(body.name);
   var pass = String(body.pass == null ? '' : body.pass);
-  if (role === 'teacher' || role === 'student') {
+  if (role === 'teacher') throw new Error('use-address');
+  if (role === 'student') {
     /* a teacher or a student signs in with their name from the sheet */
     var names = readNames(role);
     var hit = '';
@@ -3568,6 +3577,7 @@ function passList(body) {
   checkAdmin(body);
   return {
     ok: true, version: VERSION, staff: passState(),
+    teacherStart: !!startTeacherPass(),
     rolePass: { admin: !!adminPass(), staff: !!staffPass() }
   };
 }
@@ -3941,6 +3951,194 @@ function setupReportTab(sh) {
   sh.setColumnWidth(3, 150);
   sh.setColumnWidth(4, 560);
   sh.getRange('D:D').setWrapStrategy(SpreadsheetApp.WrapStrategy.WRAP);
+}
+
+/* ---------- a teacher's own account ---------- */
+/* The teacher's row is still the roster the lessons point at. Three more columns turn it into an
+   account: the address she made for him, a salted hash of his password, when it last changed,
+   and whether he still has to change it. */
+var TEACHER_ACCOUNT_COLS = ['البريد', 'كلمة المرور', 'كلمة المرور محدثة في', 'التغيير مطلوب'];
+
+/* The teacher's row already carries his place, age, language and Zoom link. The account columns
+   are added after whatever the row already has, found by their own header, so nothing that is
+   already written is moved or overwritten. */
+function teacherCols() {
+  var sh = tab('teacher');
+  var last = Math.max(sh.getLastColumn(), 1);
+  var head = sh.getRange(1, 1, 1, last).getDisplayValues()[0].map(function (h) { return String(h).trim(); });
+  var added = false;
+  for (var i = 0; i < TEACHER_ACCOUNT_COLS.length; i++) {
+    if (head.indexOf(TEACHER_ACCOUNT_COLS[i]) < 0) {
+      last += 1;
+      sh.getRange(1, last).setValue(TEACHER_ACCOUNT_COLS[i]).setFontWeight('bold');
+      head.push(TEACHER_ACCOUNT_COLS[i]);
+      added = true;
+    }
+  }
+  if (added) { try { sh.setFrozenRows(1); } catch (e) {} }
+  var at = {};
+  for (var k = 0; k < head.length; k++) at[head[k]] = k + 1;
+  return { sh: sh, at: at, cols: head.length };
+}
+
+function readTeacherRows() {
+  var c = teacherCols();
+  var sh = c.sh;
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var v = sh.getRange(2, 1, last - 1, c.cols).getDisplayValues();
+  var out = [];
+  for (var i = 0; i < v.length; i++) {
+    var name = cleanName(v[i][0]);
+    if (!name) continue;
+    out.push({ row: i + 2, name: name,
+               email: String(v[i][c.at['البريد'] - 1] || '').trim().toLowerCase(),
+               pass: String(v[i][c.at['كلمة المرور'] - 1] || '').trim(),
+               updated: String(v[i][c.at['كلمة المرور محدثة في'] - 1] || '').trim(),
+               must: String(v[i][c.at['التغيير مطلوب'] - 1] || '').trim() === 'نعم' });
+  }
+  return out;
+}
+
+/* one salt for the file, made once and kept in the script's own properties */
+function passSalt() {
+  var p = props();
+  var salt = p.getProperty('WASL_PASS_SALT');
+  if (!salt) { salt = Utilities.getUuid(); p.setProperty('WASL_PASS_SALT', salt); }
+  return salt;
+}
+function hashPass(pass) {
+  var raw = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, passSalt() + '|' + String(pass == null ? '' : pass));
+  var hex = '';
+  for (var i = 0; i < raw.length; i++) {
+    var b = (raw[i] + 256) % 256;
+    hex += (b < 16 ? '0' : '') + b.toString(16);
+  }
+  return hex;
+}
+
+/* the one starting password she sets: every teacher signs in with it once, then replaces it */
+var TEACHER_START_LABEL = 'Teacher starting password';
+
+function startTeacherRow(sh) {
+  var last = sh.getLastRow();
+  var v = last < 2 ? [] : sh.getRange(2, 1, last - 1, 2).getDisplayValues();
+  for (var i = 0; i < v.length; i++) {
+    if (String(v[i][0]).trim() === TEACHER_START_LABEL) return i + 2;
+  }
+  var row = Math.max(last + 1, 2);
+  sh.getRange(row, 1).setValue(TEACHER_START_LABEL);
+  sh.getRange(row, 2).setNumberFormat('@');
+  return row;
+}
+
+function startTeacherPass() {
+  var sh = settingsTab();
+  var row = startTeacherRow(sh);
+  return String(sh.getRange(row, 2).getDisplayValue() || '').trim();
+}
+
+/* she sets the one password every teacher starts with */
+function teacherStartPassSet(body) {
+  checkAdmin(body);
+  var pass = String((body && body.newPass) == null ? '' : body.newPass).trim();
+  if (pass.length < 6) throw new Error('short-password');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = settingsTab();
+    var row = startTeacherRow(sh);
+    sh.getRange(row, 2).setNumberFormat('@');
+    sh.getRange(row, 2).setValue(pass);
+    /* everybody who has not chosen his own yet starts again from the new one */
+    var cc = teacherCols();
+    var rows = readTeacherRows();
+    for (var i = 0; i < rows.length; i++) {
+      if (!rows[i].pass) cc.sh.getRange(rows[i].row, cc.at['التغيير مطلوب']).setValue('نعم');
+    }
+    return { ok: true, version: VERSION, has_start: !!pass };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function teacherByEmail(email) {
+  var want = String(email || '').trim().toLowerCase();
+  if (!want) return null;
+  var rows = readTeacherRows();
+  for (var i = 0; i < rows.length; i++) if (rows[i].email && rows[i].email === want) return rows[i];
+  return null;
+}
+
+/* sign-in: the address she made for him and his own password */
+function teacherLogin(body) {
+  var email = String(body.email || '').trim().toLowerCase();
+  var pass = String(body.pass == null ? '' : body.pass);
+  if (!email) throw new Error('missing-email');
+  var t = teacherByEmail(email);
+  if (!t) throw new Error('unknown-email');
+  var ok = false, must = false;
+  if (t.pass) {
+    ok = (t.pass === hashPass(pass));
+    must = t.must;
+  } else {
+    var start = startTeacherPass();
+    if (!start) throw new Error('no-start-password');
+    ok = (pass === start);
+    must = true;
+  }
+  if (!ok) throw new Error('wrong-password');
+  var made = saveToken(t.name, 'teacher');
+  return { ok: true, version: VERSION, role: 'teacher', name: t.name, token: made.token, exp: made.exp, must_change: must };
+}
+
+/* he replaces the starting password (or his own) the first time he is in */
+function teacherPassSet(body) {
+  var email = String(body.email || '').trim().toLowerCase();
+  var oldPass = String(body.old == null ? '' : body.old);
+  var newPass = String(body.new == null ? '' : body.new);
+  if (String(newPass).length < 6) throw new Error('short-password');
+  if (newPass === oldPass) throw new Error('same-password');
+  var t = teacherByEmail(email);
+  if (!t) throw new Error('unknown-email');
+  var ok;
+  if (t.pass) ok = (t.pass === hashPass(oldPass));
+  else { var start = startTeacherPass(); ok = !!start && oldPass === start; }
+  if (!ok) throw new Error('wrong-password');
+  var c = teacherCols();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    c.sh.getRange(t.row, c.at['كلمة المرور'], 1, 1).setValue(hashPass(newPass));
+    c.sh.getRange(t.row, c.at['كلمة المرور محدثة في']).setValue(nowStamp());
+    c.sh.getRange(t.row, c.at['التغيير مطلوب']).setValue('لا');
+    return { ok: true, version: VERSION, name: t.name };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* the address on his row is his sign-in name: administration and support set it */
+function teacherEmailSet(body) {
+  requireScheduleEditor(body);
+  var name = cleanName(body.name);
+  var email = String(body.email || '').trim().toLowerCase();
+  if (!name) throw new Error('missing name');
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('bad-email');
+  var rows = readTeacherRows();
+  var mine = null;
+  for (var i = 0; i < rows.length; i++) if (normText(rows[i].name) === normText(name)) mine = rows[i];
+  if (!mine) throw new Error('unknown-name');
+  for (var k = 0; k < rows.length; k++) {
+    if (rows[k].row !== mine.row && email && rows[k].email === email) throw new Error('duplicate-email');
+  }
+  var c = teacherCols();
+  c.sh.getRange(mine.row, c.at['البريد']).setValue(email);
+  /* a fresh address starts from the one starting password again */
+  if (email !== mine.email) c.sh.getRange(mine.row, c.at['التغيير مطلوب']).setValue(email ? 'نعم' : '');
+  return { ok: true, version: VERSION, teachers: readTeacherRows().map(function (r) {
+    return { name: r.name, email: r.email, must: r.must, has_pass: !!r.pass };
+  }) };
 }
 
 function tab(kind) {

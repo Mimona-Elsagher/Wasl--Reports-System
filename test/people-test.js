@@ -184,8 +184,10 @@ function fixture() {
   ok('a date that is not a date is refused',
      err(() => ctx.zoneSet({ __role: 'admin', name: 'Bilal', role: 'student', since: '01/07/2026' })) === 'bad since date');
 
-  const teacherHead = ctx.personTab('teacher').getRange(1, 1, 1, 5).getDisplayValues()[0];
-  ok('the Teacher tab gets no start-date column', teacherHead.join('|') === 'الاسم|المنطقة|العمر|اللغة|', teacherHead.join('|'));
+  const tsh = ctx.personTab('teacher');
+  const teacherHead = tsh.getRange(1, 1, 1, tsh.getLastColumn()).getDisplayValues()[0];
+  ok('the Teacher tab gets no start-date column', teacherHead.indexOf('بدأ من') === -1, teacherHead.join('|'));
+  ok('its own fields keep their places', teacherHead.slice(0, 5).join('|') === 'الاسم|المنطقة|العمر|اللغة|رابط الزوم', teacherHead.slice(0, 5).join('|'));
 
   /* support edits every field of a student, the name included */
   ok('support renames a student', ctx.renameName({ __role: 'support', kind: 'student', from: 'Salem', to: 'Salem Ali' }).ok === true);
