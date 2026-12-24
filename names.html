@@ -326,7 +326,7 @@
             var emailRow = document.getElementById('email-row');
             if (emailRow) emailRow.style.display = isTeachers ? '' : 'none';
             var emailLbl = document.getElementById('lbl-new-email');
-            if (emailLbl) emailLbl.textContent = L('Academy address', 'بريد الأكاديمية');
+            if (emailLbl) emailLbl.textContent = L('Academy email', 'الإيميل الأكاديمي');
             var feeRow = document.getElementById('fee-row');
             /* the monthly amount on a student's record is administration's: support reads amounts
                on the accounting page, not here */
@@ -543,7 +543,7 @@
                               + '<div class="edit-box" id="ed-' + i + '" style="display:none">'
                               + '<label class="fld">' + L('Name', 'الاسم') + '</label>'
                               + '<input type="text" id="nm-' + i + '" value="' + esc(names[i]) + '" autocapitalize="words" spellcheck="false">'
-                              + '<label class="fld">' + L('Academy address', 'بريد الأكاديمية') + '</label>'
+                              + '<label class="fld">' + L('Academy email', 'الإيميل الأكاديمي') + '</label>'
                               + '<input type="text" id="em-' + i + '" inputmode="email" autocomplete="off" spellcheck="false" value="' + esc(emails[norm(names[i])] || '') + '">'
                               + '<label class="fld">' + L('Country', 'الدولة') + '</label>'
                               + '<input type="text" id="ez-' + i + '" list="zone-list" value="' + esc(zoneLabels[norm(names[i])] || zlab) + '" autocomplete="off">'
@@ -946,7 +946,7 @@
                         return postName('teacherEmailSet', { name: cur, email: email }).then(function (j) {
                             if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                             if (email) emails[norm(cur)] = email; else delete emails[norm(cur)];
-                            did.push(L('the address', 'البريد'));
+                            did.push(L('the email', 'الإيميل'));
                         });
                     });
                 }
@@ -1042,10 +1042,10 @@
                         if (box) box.value = '';
                         return;
                     }
-                    setMsg(L('The name was added, but the address did not save.', 'أُضيف الاسم لكن لم يُحفظ البريد.'), false);
+                    setMsg(L('The name was added, but the email did not save.', 'أُضيف الاسم لكن لم يُحفظ الإيميل.'), false);
                 })
                 .catch(function () {
-                    setMsg(L('The name was added, but the address did not save.', 'أُضيف الاسم لكن لم يُحفظ البريد.'), false);
+                    setMsg(L('The name was added, but the email did not save.', 'أُضيف الاسم لكن لم يُحفظ الإيميل.'), false);
                 });
         }
 
@@ -1305,6 +1305,6 @@
     })();
     </script>
     <script src="wasl-dateface.js?v=3"></script>
-    <script src="wasl-build.js?v=6"></script>
+    <script src="wasl-build.js?v=7"></script>
 </body>
 </html>

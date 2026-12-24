@@ -709,7 +709,7 @@
                 tn.value = '';
                 tn.setAttribute('inputmode', 'email');
                 tn.setAttribute('autocomplete', 'email');
-                tn.placeholder = L('Your academy address', 'بريدك في الأكاديمية');
+                tn.placeholder = L('Your academy email', 'إيميلك الأكاديمي');
                 var tc = document.getElementById('role-name-caret');
                 if (tc) tc.style.display = 'none';
                 hideStaffNames();
@@ -720,7 +720,7 @@
                 var tpc = document.getElementById('role-pass-caret');
                 if (tpc) tpc.style.display = 'none';
                 document.getElementById('role-pass2-wrap').style.display = 'none';
-                document.getElementById('role-msg').textContent = L('Type the address she made for you, then the password.', 'اكتب بريدك الذي أنشأته لك، ثم كلمة السر.');
+                document.getElementById('role-msg').textContent = L('Type your academy email, then the password.', 'اكتب إيميلك الأكاديمي، ثم كلمة السر.');
                 document.getElementById('role-err').textContent = '';
                 hideSuggestions();
                 pickedName = '';
@@ -858,7 +858,7 @@
                 var em = String(document.getElementById('role-name').value || '').trim().toLowerCase();
                 var pw = String(document.getElementById('role-pass').value || '');
                 var te = document.getElementById('role-err');
-                if (!em) { te.textContent = L('Type your address.', 'اكتب بريدك.'); return; }
+                if (!em) { te.textContent = L('Type your email.', 'اكتب إيميلك.'); return; }
                 if (!pw) { te.textContent = L('Type the password.', 'اكتب كلمة السر.'); return; }
                 fetch((window.WASL_CONFIG || {}).SCRIPT_URL, {
                     method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -873,7 +873,7 @@
                 }).catch(function (e) {
                     var m = e && e.message;
                     te.textContent = m === 'wrong-password' ? L('Wrong password.', 'كلمة السر غير صحيحة.')
-                        : m === 'unknown-email' ? L('No teacher has that address.', 'لا يوجد معلم بهذا البريد.')
+                        : m === 'unknown-email' ? L('No teacher has that email.', 'لا يوجد معلم بهذا الإيميل.')
                         : m === 'no-start-password' ? L('Ask administration for your password.', 'اطلب كلمة السر من الإدارة.')
                         : L('Cannot sign in right now, try again.', 'تعذّر تسجيل الدخول الآن، حاول مرة أخرى.');
                 });
@@ -1074,6 +1074,6 @@
     })();
     </script>
     <script src="wasl-dateface.js?v=3"></script>
-    <script src="wasl-build.js?v=6"></script>
+    <script src="wasl-build.js?v=7"></script>
 </body>
 </html>
