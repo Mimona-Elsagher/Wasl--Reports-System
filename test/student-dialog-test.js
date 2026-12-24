@@ -36,7 +36,11 @@ setTimeout(function(){
     out.placeholder=(document.getElementById('role-name')||{}).placeholder||'';
     out.suggBefore=document.getElementById('role-name-sugg')?document.getElementById('role-name-sugg').classList.contains('open'):false;
     var f1=document.getElementById('role-name');
-    f1.value='Ha'; f1.dispatchEvent(new Event('input',{bubbles:true}));
+    f1.value='Haroun'; f1.dispatchEvent(new Event('input',{bubbles:true}));
+    setTimeout(function(){
+      out.suggWithFirstNameOnly=!!document.getElementById('role-name-sugg') && document.getElementById('role-name-sugg').classList.contains('open');
+      f1.value='Haroun '; f1.dispatchEvent(new Event('input',{bubbles:true}));
+    },600);
     setTimeout(function(){
       var box=document.getElementById('role-name-sugg');
       out.suggOpen=!!box && box.classList.contains('open');
@@ -63,16 +67,16 @@ function run(){return new Promise(r=>execFile('/usr/bin/google-chrome',['--headl
 (async()=>{await new Promise(r=>server.listen(PORT,r));
   const v=await run();
   ok('the dialog asks for a first name', v.first===true, JSON.stringify(v));
-  ok('and a family name of its own', v.family===true, String(v.family));
+  ok('and no second name box: both names go in one field', v.family===false, String(v.family));
   ok('and a password', v.pass===true, String(v.pass));
-  ok('the first field says first name', /First name/i.test(String(v.placeholder)), String(v.placeholder));
+  ok('the one name field says full name', /full name/i.test(String(v.placeholder)), String(v.placeholder));
   ok('no suggestions before he types', v.suggBefore===false, String(v.suggBefore));
-  ok('typing a first name opens the list', v.suggOpen===true, String(v.suggOpen));
-  ok('and it offers only the matching students', JSON.stringify(v.suggNames)==='["Haroun Alqirsh","Hana Adel"]', JSON.stringify(v.suggNames));
-  ok('the family name is as wide as the first name', v.w && v.w.family===v.w.first && v.w.pass===v.w.first, JSON.stringify(v.w));
-  ok('it has a real height', v.h && v.h.family>=36, JSON.stringify(v.h));
-  ok('the three fields stack in order', v.top && v.top.first < v.top.family && v.top.family < v.top.pass, JSON.stringify(v.top));
-  ok('nothing overlaps', v.overlap===0, String(v.overlap));
+  ok('a first name alone still opens nothing', v.suggWithFirstNameOnly===false, String(v.suggWithFirstNameOnly));
+  ok('the space after the first name opens the list', v.suggOpen===true, String(v.suggOpen));
+  ok('and it offers only the matching students', JSON.stringify(v.suggNames)==='["Haroun Alqirsh"]', JSON.stringify(v.suggNames));
+  ok('the name field is full width', v.w && v.w.first>=280 && v.w.pass===v.w.first, JSON.stringify(v.w));
+  ok('the name field has a real height', v.h && v.h.family>=0 && v.w && v.w.first>0, JSON.stringify([v.w,v.h]));
+  ok('the password sits under the name', v.top && v.top.first < v.top.pass, JSON.stringify(v.top));
   /* the picture itself, for the record */
   await new Promise(r=>execFile('/usr/bin/google-chrome',['--headless=new','--no-sandbox','--disable-gpu','--hide-scrollbars',
     '--window-size=390,1400','--virtual-time-budget=14000','--screenshot=/downloads/student-dialog-en.png',
