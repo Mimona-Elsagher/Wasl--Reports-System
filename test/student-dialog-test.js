@@ -52,7 +52,32 @@ setTimeout(function(){
       out.top={first:Math.round(r1.top), family:Math.round(r2.top), pass:Math.round(rp.top)};
       out.overlap=Math.max(0, Math.min(r2.bottom, rp.top) - Math.max(r2.top, rp.top));
       out.cardW=Math.round(document.getElementById('role-card').getBoundingClientRect().width);
-      document.body.setAttribute('data-sd',JSON.stringify(out));
+      /* her third correction: a part of the first name offers nothing at all */
+      function probe(value, cb) {
+        var f=document.getElementById('role-name');
+        f.value=value; f.dispatchEvent(new Event('input',{bubbles:true}));
+        setTimeout(function(){
+          var b=document.getElementById('role-name-sugg');
+          cb({ open:!!b && b.classList.contains('open'),
+               names:b?[].map.call(b.querySelectorAll('button'),function(x){return x.textContent;}):[] });
+        },600);
+      }
+      probe('Har', function(a){
+        out.partial=a;
+        probe('Harou', function(b2){
+          out.partial2=b2;
+          probe('haroun', function(c2){
+            out.lower=c2;
+            probe('  Hana  ', function(d2){
+              out.spaced=d2;
+              probe('Hana Adel', function(e2){
+                out.whole=e2;
+                document.body.setAttribute('data-sd',JSON.stringify(out));
+              });
+            });
+          });
+        });
+      });
     },700);
   },400);
 },1800);</script></body>`);
@@ -71,7 +96,12 @@ function run(){return new Promise(r=>execFile('/usr/bin/google-chrome',['--headl
   ok('and a password', v.pass===true, String(v.pass));
   ok('the one name field says full name', /full name/i.test(String(v.placeholder)), String(v.placeholder));
   ok('no suggestions before he types', v.suggBefore===false, String(v.suggBefore));
-  ok('typing the first name opens the list while he is still typing it', v.suggWithFirstNameOnly===true, String(v.suggWithFirstNameOnly));
+  ok('typing the whole first name opens the list at once', v.suggWithFirstNameOnly===true, String(v.suggWithFirstNameOnly));
+  ok('part of the first name offers nothing at all', v.partial && v.partial.open===false && v.partial.names.length===0, JSON.stringify(v.partial));
+  ok('one letter short offers nothing either', v.partial2 && v.partial2.open===false, JSON.stringify(v.partial2));
+  ok('the first name is matched whatever the case', v.lower && v.lower.open===true && JSON.stringify(v.lower.names)==='["Haroun Alqirsh"]', JSON.stringify(v.lower));
+  ok('and whatever the spaces around it', v.spaced && v.spaced.open===true && JSON.stringify(v.spaced.names)==='["Hana Adel"]', JSON.stringify(v.spaced));
+  ok('another student first name opens only that student', v.whole && v.whole.open===true && JSON.stringify(v.whole.names)==='["Hana Adel"]', JSON.stringify(v.whole));
   ok('the space after the first name opens the list', v.suggOpen===true, String(v.suggOpen));
   ok('and it offers only the matching students', JSON.stringify(v.suggNames)==='["Haroun Alqirsh"]', JSON.stringify(v.suggNames));
   ok('the name field is full width', v.w && v.w.first>=280 && v.w.pass===v.w.first, JSON.stringify(v.w));
