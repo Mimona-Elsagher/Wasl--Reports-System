@@ -807,6 +807,7 @@
         });
         /* a teacher who still has the starting password chooses his own before anything opens */
         var mustChange = null;
+        var FORCE_TEACHER_CHANGE = false;
         function teacherChangeScreen(email, oldPass) {
             mustChange = { email: email, old: oldPass };
             document.getElementById('role-name-wrap').style.display = 'none';
@@ -864,7 +865,8 @@
                     body: JSON.stringify({ action: 'teacherLogin', email: em, pass: pw })
                 }).then(function (r) { return r.json(); }).then(function (j) {
                     if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
-                    if (j.must_change) { teacherChangeScreen(em, pw); return; }
+                    /* her decision: no forced change. The change screen stays behind this flag */
+                    if (j.must_change && FORCE_TEACHER_CHANGE) { teacherChangeScreen(em, pw); return; }
                     saveRole('teacher', '', j.name, j.token, j.exp);
                     closeModal();
                     location.href = 'hub.html';
@@ -1072,6 +1074,6 @@
     })();
     </script>
     <script src="wasl-dateface.js?v=3"></script>
-    <script src="wasl-build.js?v=5"></script>
+    <script src="wasl-build.js?v=6"></script>
 </body>
 </html>

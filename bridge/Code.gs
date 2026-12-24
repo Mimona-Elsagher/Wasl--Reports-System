@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 90;
+var VERSION = 91;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -3958,6 +3958,8 @@ function setupReportTab(sh) {
    account: the address she made for him, a salted hash of his password, when it last changed,
    and whether he still has to change it. */
 var TEACHER_ACCOUNT_COLS = ['البريد', 'كلمة المرور', 'كلمة المرور محدثة في', 'التغيير مطلوب'];
+/* off by her decision: teachers sign in and go straight to their pages */
+var FORCE_TEACHER_CHANGE = false;
 
 /* The teacher's row already carries his place, age, language and Zoom link. The account columns
    are added after whatever the row already has, found by their own header, so nothing that is
@@ -4077,19 +4079,21 @@ function teacherLogin(body) {
   if (!email) throw new Error('missing-email');
   var t = teacherByEmail(email);
   if (!t) throw new Error('unknown-email');
-  var ok = false, must = false;
+  var ok = false;
   if (t.pass) {
     ok = (t.pass === hashPass(pass));
-    must = t.must;
   } else {
     var start = startTeacherPass();
     if (!start) throw new Error('no-start-password');
     ok = (pass === start);
-    must = true;
   }
   if (!ok) throw new Error('wrong-password');
   var made = saveToken(t.name, 'teacher');
-  return { ok: true, version: VERSION, role: 'teacher', name: t.name, token: made.token, exp: made.exp, must_change: must };
+  /* her decision, on the record: no forced change and no first-sign-in gate. A teacher with no
+     password of his own goes in on the one starting password. The change action below stays in
+     the code, unused, for the day she wants it: FORCE_TEACHER_CHANGE is the one switch. */
+  return { ok: true, version: VERSION, role: 'teacher', name: t.name, token: made.token, exp: made.exp,
+           must_change: FORCE_TEACHER_CHANGE && !t.pass };
 }
 
 /* he replaces the starting password (or his own) the first time he is in */

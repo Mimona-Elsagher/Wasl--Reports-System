@@ -24,7 +24,7 @@ ok('the address is saved on his row', r.ok === true && (r.teachers || []).some(t
 /* sign in with the starting password */
 r = call({ action: 'teacherLogin', email: 'menna@waslacademy.com', pass: 'start1234' });
 ok('the starting password signs him in', r.ok === true && r.name === 'Menna Nour', JSON.stringify(r).slice(0, 120));
-ok('and it says he must change it', r.must_change === true, String(r.must_change));
+ok('and nothing forces a change: her decision', r.must_change === false, String(r.must_change));
 const firstToken = r.token;
 
 /* a wrong password is refused */
@@ -54,11 +54,17 @@ ok('the sheet holds a hash, not the password', raw.indexOf('mine5678') === -1, r
 /* a second teacher keeps the starting password until he changes it */
 call({ action: 'teacherEmailSet', token: admin, name: 'Aziza Elnelly', email: 'aziza@waslacademy.com' });
 r = call({ action: 'teacherLogin', email: 'aziza@waslacademy.com', pass: 'start1234' });
-ok('a teacher who has not changed it still starts from the starting one', r.ok === true && r.must_change === true, JSON.stringify(r).slice(0, 120));
+ok('a teacher who has not changed it still starts from the starting one', r.ok === true && r.must_change === false, JSON.stringify(r).slice(0, 120));
 
 /* the old name-only sign-in for a teacher is closed */
 r = call({ action: 'login', role: 'teacher', name: 'Menna Nour' });
 ok('a teacher can no longer sign in by name alone', r.ok === false, JSON.stringify(r).slice(0, 120));
+
+/* the change action stays in the code, unused, for the day she wants it */
+r = call({ action: 'teacherPassSet', email: 'aziza@waslacademy.com', old: 'start1234', new: 'aziza9911' });
+ok('the change action still works when called', r.ok === true, JSON.stringify(r).slice(0, 120));
+r = call({ action: 'teacherLogin', email: 'aziza@waslacademy.com', pass: 'aziza9911' });
+ok('and the password it sets signs her in', r.ok === true, JSON.stringify(r).slice(0, 120));
 
 console.log(fails ? '\n' + fails + ' FAILED' : '\nall checks passed');
 process.exit(fails ? 1 : 0);
