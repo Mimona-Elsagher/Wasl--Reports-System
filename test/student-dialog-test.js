@@ -71,7 +71,7 @@ function run(){return new Promise(r=>execFile('/usr/bin/google-chrome',['--headl
   ok('and a password', v.pass===true, String(v.pass));
   ok('the one name field says full name', /full name/i.test(String(v.placeholder)), String(v.placeholder));
   ok('no suggestions before he types', v.suggBefore===false, String(v.suggBefore));
-  ok('a first name alone still opens nothing', v.suggWithFirstNameOnly===false, String(v.suggWithFirstNameOnly));
+  ok('typing the first name opens the list while he is still typing it', v.suggWithFirstNameOnly===true, String(v.suggWithFirstNameOnly));
   ok('the space after the first name opens the list', v.suggOpen===true, String(v.suggOpen));
   ok('and it offers only the matching students', JSON.stringify(v.suggNames)==='["Haroun Alqirsh"]', JSON.stringify(v.suggNames));
   ok('the name field is full width', v.w && v.w.first>=280 && v.w.pass===v.w.first, JSON.stringify(v.w));

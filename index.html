@@ -1091,12 +1091,12 @@
         });
         document.getElementById('role-name').addEventListener('input', function () {
             if (pending === 'student') {
-                /* nothing is suggested until the first name is finished: the space after it is
-                   what says so, and the list is filtered on that first word */
+                /* the list opens as soon as what he has typed matches a first name, while he is
+                   still typing it, and it is filtered on that first word */
                 pickedName = '';
                 var typedName = String(this.value || '');
                 var firstWord = typedName.trim().split(/\s+/)[0] || '';
-                if (!typedName.trim() || typedName.indexOf(' ') < 0) { hideSuggestions(); return; }
+                if (!firstWord) { hideSuggestions(); return; }
                 showSuggestions('student', firstWord);
                 return;
             }
@@ -1173,6 +1173,6 @@
     })();
     </script>
     <script src="wasl-dateface.js?v=3"></script>
-    <script src="wasl-build.js?v=10"></script>
+    <script src="wasl-build.js?v=11"></script>
 </body>
 </html>
