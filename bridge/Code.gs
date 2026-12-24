@@ -4059,20 +4059,32 @@ function hashPass(pass) {
 }
 
 /* the one starting password she sets: every teacher signs in with it once, then replaces it */
-var TEACHER_START_LABEL = 'Teacher starting password';
+/* her words, 24 Dec 2026: the one password teachers and students start with */
+var TEACHER_START_LABEL = 'Teacher and student';
+var TEACHER_START_OLD_LABELS = ['Teacher starting password', 'Teacher and student', 'باسورد المعلمين والطلاب'];
 
 /* The row has a fixed home so it can be pointed at: label in A6, the password in B6, the same
    shape as B2 to B5 above it. If the label is already somewhere else, that row is used. */
 var TEACHER_START_ROW = 6;
 
+/* The cell is found by where it lives, not by the words beside it: she renames the label and
+   nothing moves. A6/B6 is its home; only a label found further down wins over the home row, and
+   the label is never rewritten once it is there. */
 function startTeacherRow(sh) {
+  var a6 = String(sh.getRange(TEACHER_START_ROW, 1).getDisplayValue() || '').trim();
+  var b6 = String(sh.getRange(TEACHER_START_ROW, 2).getDisplayValue() || '').trim();
+  var known = TEACHER_START_OLD_LABELS.indexOf(a6) > -1;
+  if (b6 || known || !a6) {
+    if (!a6) sh.getRange(TEACHER_START_ROW, 1).setValue(TEACHER_START_LABEL);
+    sh.getRange(TEACHER_START_ROW, 2).setNumberFormat('@');
+    return TEACHER_START_ROW;
+  }
   var last = sh.getLastRow();
   var v = last < 2 ? [] : sh.getRange(2, 1, last - 1, 2).getDisplayValues();
   for (var i = 0; i < v.length; i++) {
-    if (String(v[i][0]).trim() === TEACHER_START_LABEL) return i + 2;
+    var label = String(v[i][0]).trim();
+    if (TEACHER_START_OLD_LABELS.indexOf(label) > -1) return i + 2;
   }
-  sh.getRange(TEACHER_START_ROW, 1).setValue(TEACHER_START_LABEL);
-  sh.getRange(TEACHER_START_ROW, 2).setNumberFormat('@');
   return TEACHER_START_ROW;
 }
 

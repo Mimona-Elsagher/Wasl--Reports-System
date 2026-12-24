@@ -131,13 +131,18 @@
         <p class="sub" id="sub"></p>
 
         <div class="card">
-            <h3 id="role-pass-title"></h3>
-            <p class="note" id="role-pass-note"></p>
+            <h3 id="admin-title"></h3>
+            <p class="note" id="admin-note"></p>
             <div class="row">
                 <input type="password" id="pass-admin" autocomplete="new-password" spellcheck="false">
                 <button type="button" class="btn" id="save-admin" data-en="Save" data-ar="حفظ">Save</button>
             </div>
             <p class="note" id="state-admin"></p>
+        </div>
+
+        <div class="card">
+            <h3 id="staff-title"></h3>
+            <p class="note" id="staff-note"></p>
             <div class="row">
                 <input type="password" id="pass-staff" autocomplete="new-password" spellcheck="false">
                 <button type="button" class="btn" id="save-staff" data-en="Save" data-ar="حفظ">Save</button>
@@ -208,21 +213,22 @@
         function paintStatic() {
             document.getElementById('title').textContent = L('Settings', 'الإعدادات');
             document.getElementById('sub').textContent = L('Who signs in with what.', 'من يدخل وبأي كلمة سر.');
-            document.getElementById('role-pass-title').textContent = L('The role passwords', 'كلمة سر الدور');
-            document.getElementById('role-pass-note').textContent = L(
-                'A person with their own password signs in with that one. Everybody else in the role signs in with the role password.',
-                'من لديه كلمة سر خاصة يدخل بها، والباقي يدخل بكلمة سر الدور.');
-            document.getElementById('pass-admin').placeholder = L('New administration password', 'كلمة سر جديدة للإدارة');
-            document.getElementById('pass-staff').placeholder = L('New support & supervision password', 'كلمة سر جديدة للدعم والإشراف');
-            document.getElementById('acc-title').textContent = L('Accounting password', 'كلمة المحاسبة');
-            document.getElementById('acc-note').textContent = L('The door to the money pages.', 'باب صفحات الحسابات.');
-            document.getElementById('pass-acc').placeholder = L('New accounting password', 'كلمة محاسبة جديدة');
-            document.getElementById('del-title').textContent = L('Delete password', 'كلمة الحذف');
+            /* her five names, in her order: row 2 to row 6 of the Settings tab */
+            document.getElementById('del-title').textContent = L('Delete password', 'باسورد الحذف');
             document.getElementById('del-note').textContent = L('Asked before a report is deleted.', 'تُطلب قبل حذف تقرير.');
-            document.getElementById('pass-del').placeholder = L('New delete password', 'كلمة حذف جديدة');
-            document.getElementById('teacher-start-title').textContent = L('Starting password', 'كلمة البداية');
-            document.getElementById('teacher-start-note').textContent = L('Teachers and students sign in with it.', 'يدخل بها المعلم والطالب.');
-            document.getElementById('pass-teacher-start').placeholder = L('New starting password', 'كلمة بداية جديدة');
+            document.getElementById('pass-del').placeholder = L('New delete password', 'باسورد حذف جديد');
+            document.getElementById('admin-title').textContent = L('Administration', 'الإدارة');
+            document.getElementById('admin-note').textContent = L('The whole system.', 'السيستم كله.');
+            document.getElementById('pass-admin').placeholder = L('New administration password', 'باسورد إدارة جديد');
+            document.getElementById('staff-title').textContent = L('Support & supervision', 'الدعم والإشراف');
+            document.getElementById('staff-note').textContent = L('Their own door.', 'بابهم الخاص.');
+            document.getElementById('pass-staff').placeholder = L('New support & supervision password', 'باسورد دعم وإشراف جديد');
+            document.getElementById('acc-title').textContent = L('Accounting', 'الحسابات');
+            document.getElementById('acc-note').textContent = L('The door to the money pages.', 'باب صفحات الحسابات.');
+            document.getElementById('pass-acc').placeholder = L('New accounting password', 'باسورد حسابات جديد');
+            document.getElementById('teacher-start-title').textContent = L('Teacher and student', 'باسورد المعلمين والطلاب');
+            document.getElementById('teacher-start-note').textContent = L('The one they sign in with first.', 'التي يدخلون بها أول مرة.');
+            document.getElementById('pass-teacher-start').placeholder = L('New password', 'باسورد جديد');
             document.getElementById('back-list').textContent = L('⬅️ Back to the hub', '⬅️ رجوع للقائمة');
         }
         paintStatic();
@@ -287,23 +293,23 @@
         var rolePass = { admin: false, staff: false };
         var open = {};   /* which person's password box is open */
 
+        /* a value is never shown back: the block says whether one is set, and the field stays empty */
         function stateLine(which, set) {
-            if (which === 'start') return set ? L('Set', 'محددة') : L('Not set', 'غير محددة');
             return set
                 ? L('Set.', 'مضبوطة.')
                 : L('Not set yet.', 'لم تُهيّأ بعد.');
         }
 
         function render() {
-            document.getElementById('state-admin').textContent = L('Administration: ', 'الإدارة: ') + stateLine('admin', rolePass.admin);
-            document.getElementById('state-staff').textContent = L('Support & supervision: ', 'الدعم والإشراف: ') + stateLine('staff', rolePass.staff);
+            document.getElementById('state-admin').textContent = stateLine('admin', rolePass.admin);
+            document.getElementById('state-staff').textContent = stateLine('staff', rolePass.staff);
             /* a missing element must never take the page down: the block is one line each */
             var startState = document.getElementById('state-teacher-start');
-            if (startState) startState.textContent = L('Starting password: ', 'كلمة البداية: ') + stateLine('start', teacherStart);
+            if (startState) startState.textContent = stateLine('start', teacherStart);
             var accState = document.getElementById('state-acc');
-            if (accState) accState.textContent = L('Accounting: ', 'المحاسبة: ') + stateLine('acc', !!secrets.acc);
+            if (accState) accState.textContent = stateLine('acc', !!secrets.acc);
             var delState = document.getElementById('state-del');
-            if (delState) delState.textContent = L('Delete: ', 'الحذف: ') + stateLine('del', !!secrets.del);
+            if (delState) delState.textContent = stateLine('del', !!secrets.del);
 
             var box = document.getElementById('people');
             var html = '';
@@ -505,6 +511,6 @@
     })();
     </script>
     <script src="wasl-dateface.js?v=3"></script>
-    <script src="wasl-build.js?v=15"></script>
+    <script src="wasl-build.js?v=16"></script>
 </body>
 </html>
