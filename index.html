@@ -265,6 +265,21 @@
             cursor: pointer;
             display: none;
         }
+        /* the student's family name: the same field as the two around it, full width and
+           stacked, so it can never sit in a half cell of its own */
+        #role-name2-wrap { display: none; margin: 0 0 12px; }
+        #role-name2 {
+            display: block;
+            width: 100%;
+            max-width: 100%;
+            box-sizing: border-box;
+            padding: 11px 12px;
+            border-radius: 12px;
+            border: 1px solid #e2d6bd;
+            font-family: inherit;
+            font-size: 16px;
+            margin: 0;
+        }
         #role-pass-wrap { position: relative; margin-bottom: 12px; }
         #role-pass {
             width: 100%;
@@ -1159,6 +1174,6 @@
     })();
     </script>
     <script src="wasl-dateface.js?v=3"></script>
-    <script src="wasl-build.js?v=8"></script>
+    <script src="wasl-build.js?v=9"></script>
 </body>
 </html>
