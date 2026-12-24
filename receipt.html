@@ -167,6 +167,16 @@
         function L(en, ar) { return isAr() ? ar : en; }
         function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
         function two(n) { return (n < 10 ? '0' : '') + n; }
+        /* the reason is stored as typed; the receipt shows it in the page's language */
+        function whyText(w) {
+            var raw = String(w == null ? '' : w).trim();
+            var k = raw.toLowerCase();
+            if (k === 'absent') return L('Absent', 'غياب');
+            if (k === 'late') return L('Late', 'متأخر');
+            if (k === 'late report') return L('Late report', 'تقرير متأخر');
+            if (k === 'apology') return L('Apology', 'اعتذار');
+            return raw;
+        }
         function acc() {
             /* support reaches the money through the accounting door: its token travels with the
                request. Administration does not need it and it is simply ignored. */
@@ -302,7 +312,7 @@
                 rows.push({ label: L('Deduction', 'خصم'),
                             value: Number(j.deductions_manual || 0) ? '\u2212 ' + pounds(j.deductions_manual) : pounds(0),
                             kind: Number(j.deductions_manual || 0) ? 'cut' : '' });
-                if (j.deductions_reason) rows.push({ label: L('Deduction reason', 'سبب الخصم'), value: String(j.deductions_reason) });
+                if (j.deductions_reason) rows.push({ label: L('Deduction reason', 'سبب الخصم'), value: whyText(j.deductions_reason) });
                 /* a cut bigger than the pay leaves her owing: the receipt says so in words, so a
                    minus figure is never read as a typo */
                 /* a receipt already paid keeps the figure written down on the day it was paid: a
@@ -645,6 +655,6 @@
     })();
     </script>
     <script src="wasl-dateface.js?v=3"></script>
-    <script src="wasl-build.js?v=11"></script>
+    <script src="wasl-build.js?v=12"></script>
 </body>
 </html>

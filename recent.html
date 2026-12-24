@@ -296,6 +296,19 @@
                 .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         }
 
+        /* a date on screen is day first, in both languages: 2026-12-23 reads 23/12/2026 */
+        function dayFirst(iso) {
+            var p = String(iso || '').split('-');
+            return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : String(iso || '');
+        }
+        /* the moment a report was added: its day, day first, then the clock */
+        function stampText(v) {
+            var raw = String(v || '').replace('T', ' ');
+            var day = raw.slice(0, 10);
+            var clock = raw.slice(11, 16);
+            return dayFirst(day) + (clock ? ' · ' + clock : '');
+        }
+
         function render() {
             var box = document.getElementById('list');
             if (!rows.length) {
@@ -306,9 +319,9 @@
             rows.forEach(function (r, i) {
                 html += '<div class="item">'
                     + '<div class="item-top"><span>' + esc(r.student || '—') + '</span>'
-                    + '<span class="item-date">' + esc(r.date) + '</span></div>'
+                    + '<span class="item-date">' + esc(dayFirst(r.date)) + '</span></div>'
                     + '<div class="item-sub">' + esc(r.teacher)
-                        + (r.addedAt ? ' · ' + esc(String(r.addedAt).replace('T', ' ').slice(0, 16)) : '') + '</div>'
+                        + (r.addedAt ? ' · ' + esc(stampText(r.addedAt)) : '') + '</div>'
                     + '<div class="item-text" id="txt-' + i + '">' + esc(r.report) + '</div>'
                     + '<button type="button" class="item-more" data-more="' + i + '">' + L('Show more', 'اقرأ الباقي') + '</button>'
                     + '<div class="item-acts">'
@@ -408,6 +421,6 @@
     })();
     </script>
     <script src="wasl-dateface.js?v=3"></script>
-    <script src="wasl-build.js?v=11"></script>
+    <script src="wasl-build.js?v=12"></script>
 </body>
 </html>

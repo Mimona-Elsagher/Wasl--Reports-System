@@ -200,6 +200,16 @@
             border-color: #e6c6bd; background: #fdf1ee; color: #b23b2e;
         }
         .mini.icon svg { width: 16px; height: 16px; display: block; }
+        .mini.icon.edit { border-color: #e2d6bd; background: #f7f2e8; color: var(--brown); }
+        .mini.icon.del { border-color: #e6c6bd; background: #fdf1ee; color: #b23b2e; }
+        .mini.icon.armed {
+            width: auto; max-width: 100%; gap: 6px; padding: 6px 9px; color: #fff; border-color: #a83228;
+            background: linear-gradient(135deg, #c85a4a 0%, #a83228 100%);
+        }
+        .mini.icon .arm-t { font-size: 11px; font-weight: 800; line-height: 1.2; text-align: start; white-space: normal; }
+        .sess-acts .icons-row { justify-content: flex-end; gap: 8px; }
+        .sess-acts .icons-row .mini { flex: 0 0 auto; }
+        .sch .acts .mini.icon { flex: 0 0 auto; }
         .btn.danger {
             border-color: #a83228;
             background: linear-gradient(135deg, #c85a4a 0%, #a83228 100%);
@@ -1206,6 +1216,11 @@
             + '<path d="M6.6 7l.8 11.4c.06.8.7 1.4 1.5 1.4h6.2c.8 0 1.44-.6 1.5-1.4L17.4 7"/>'
             + '<path d="M10.3 10.6v5.6M13.7 10.6v5.6"/></svg>';
 
+        /* the pencil on a session card: the word Edit lives in its label, not on the card */
+        var PENCIL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+            + '<path d="M4.5 19.5l.9-3.9L15.7 5.3c.6-.6 1.6-.6 2.2 0l.8.8c.6.6.6 1.6 0 2.2L8.4 18.6l-3.9.9z"/>'
+            + '<path d="M14.3 6.7l3 3"/></svg>';
+
         /* the status of one session: the icon, and the word under it in small light type */
         function statusCell(x) {
             var st = (x && x.status) || '';
@@ -1379,8 +1394,14 @@
                         + '<select id="st-' + esc(x.lesson_id) + '" class="status-select' + lock + (x.status ? '' : ' placeholder') + '" data-sstatus="' + esc(x.lesson_id) + '">'
                         + opts + '</select></div>';
                 }
-                acts += '<button type="button" class="mini' + lock + '" data-sedit="' + esc(x.lesson_id) + '">' + esc(L('Edit', 'تعديل')) + '</button>';
-                acts += '<button type="button" class="mini' + lock + '" data-sdel="' + esc(x.lesson_id) + '">' + esc(L('Delete', 'حذف')) + '</button>';
+                /* the pencil and the basket, not the two words: the card is narrow and she reads the
+                   icons; the words stay in the label so a screen reader still says them */
+                acts += '<div class="acts-row icons-row">'
+                    + '<button type="button" class="mini icon edit' + lock + '" data-sedit="' + esc(x.lesson_id) + '"'
+                    + ' aria-label="' + esc(L('Edit this lesson', 'تعديل هذه الحصة')) + '" title="' + esc(L('Edit', 'تعديل')) + '">' + PENCIL_ICON + '</button>'
+                    + '<button type="button" class="mini icon del' + lock + '" data-sdel="' + esc(x.lesson_id) + '"'
+                    + ' aria-label="' + esc(L('Delete this lesson', 'حذف هذه الحصة')) + '" title="' + esc(L('Delete', 'حذف')) + '">' + TRASH_ICON + '</button>'
+                    + '</div>';
                 return '<div class="sess-one">'
                     + '<div class="sess-text">'
                     + (showWho ? '<div class="sess-who">' + esc(x.student) + ' · ' + esc(x.teacher) + '</div>' : '')
@@ -2074,8 +2095,10 @@
                         + (x.has_report ? ' · ' + L('report saved', 'التقرير محفوظ') : '')
                         + '</div>'
                         + '<div class="acts">'
-                        + '<button type="button" class="mini gold" data-ledit="' + esc(x.lesson_id) + '">' + L('Edit', 'تعديل') + '</button>'
-                        + '<button type="button" class="mini" data-ldel="' + esc(x.lesson_id) + '">' + L('Delete', 'حذف') + '</button>'
+                        + '<button type="button" class="mini icon edit" data-ledit="' + esc(x.lesson_id) + '"'
+                        + ' aria-label="' + esc(L('Edit this lesson', 'تعديل هذه الحصة')) + '" title="' + esc(L('Edit', 'تعديل')) + '">' + PENCIL_ICON + '</button>'
+                        + '<button type="button" class="mini icon del" data-ldel="' + esc(x.lesson_id) + '"'
+                        + ' aria-label="' + esc(L('Delete this lesson', 'حذف هذه الحصة')) + '" title="' + esc(L('Delete', 'حذف')) + '">' + TRASH_ICON + '</button>'
                         + '</div>';
                 }
                 html += '</div>';
@@ -2145,15 +2168,19 @@
             if (sDelTimer) { clearTimeout(sDelTimer); sDelTimer = null; }
             if (sDelArmed === null) return;
             var old = document.querySelector('[data-sdel="' + sDelArmed + '"]');
-            if (old) { old.textContent = L('Delete', 'حذف'); old.className = 'mini'; }
+            if (old) { old.className = old.getAttribute('data-base') || 'mini icon del'; old.innerHTML = TRASH_ICON; }
             sDelArmed = null;
         }
         function armSessionDelete(id, b, x) {
             disarmSessionDelete();
             sDelArmed = id;
-            b.textContent = L('Delete ' + shortDate(x.date) + ' ' + x.time + '? tap again',
-                              'احذف ' + shortDate(x.date) + ' ' + x.time + '؟ اضغط مرة أخرى');
-            b.className = 'mini del armed';
+            /* the basket stays, and the words it needs appear beside it: the second tap is the
+               confirmation, and the button says which lesson it is about to take */
+            if (!b.getAttribute('data-base')) b.setAttribute('data-base', b.className);
+            b.className = b.getAttribute('data-base') + ' armed';
+            b.innerHTML = TRASH_ICON + '<span class="arm-t">'
+                + esc(L('Delete ' + shortDate(x.date) + ' ' + x.time + '? tap again',
+                        'احذف ' + shortDate(x.date) + ' ' + x.time + '؟ اضغط مرة أخرى')) + '</span>';
             sDelTimer = setTimeout(disarmSessionDelete, 6000);
         }
         document.addEventListener('click', function (e) {
@@ -2169,15 +2196,17 @@
             if (lDelTimer) { clearTimeout(lDelTimer); lDelTimer = null; }
             if (lDelArmed === null) return;
             var old = document.querySelector('[data-ldel="' + lDelArmed + '"]');
-            if (old) { old.textContent = L('Delete', 'حذف'); old.className = 'mini'; }
+            if (old) { old.className = old.getAttribute('data-base') || 'mini icon del'; old.innerHTML = TRASH_ICON; }
             lDelArmed = null;
         }
         function armLessonDelete(id, b, x) {
             disarmLessonDelete();
             lDelArmed = id;
-            b.textContent = L('Delete ' + shortDate(x.date) + ' ' + x.time + '? tap again',
-                              'احذف ' + shortDate(x.date) + ' ' + x.time + '؟ اضغط مرة أخرى');
-            b.className = 'mini del armed';
+            if (!b.getAttribute('data-base')) b.setAttribute('data-base', b.className);
+            b.className = b.getAttribute('data-base') + ' armed';
+            b.innerHTML = TRASH_ICON + '<span class="arm-t">'
+                + esc(L('Delete ' + shortDate(x.date) + ' ' + x.time + '? tap again',
+                        'احذف ' + shortDate(x.date) + ' ' + x.time + '؟ اضغط مرة أخرى')) + '</span>';
             lDelTimer = setTimeout(disarmLessonDelete, 6000);
         }
         document.addEventListener('click', function (e) {
@@ -2426,6 +2455,6 @@
     })();
     </script>
     <script src="wasl-dateface.js?v=3"></script>
-    <script src="wasl-build.js?v=11"></script>
+    <script src="wasl-build.js?v=12"></script>
 </body>
 </html>

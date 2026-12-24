@@ -145,7 +145,9 @@ window.alert = function () { window.__dlg++; };
       out.rowText = rows.map(function (r) { return flat(r); });
       out.buttons = rows.map(function (r) {
         return [].slice.call(r.querySelectorAll('.sess-acts .mini')).map(function (b) {
-          return flat(b) + (b.className.indexOf('on') > -1 ? '*' : '') + (b.className.indexOf('locked') > -1 ? '!' : '');
+          /* an icon button has no word of its own: mark it so a test can tell the two apart */
+          var face = b.querySelector('svg') ? '[icon:' + (b.getAttribute('aria-label') || '') + ']' : flat(b);
+          return face + (b.className.indexOf('on') > -1 ? '*' : '') + (b.className.indexOf('locked') > -1 ? '!' : '');
         });
       });
       /* the one dropdown that changes the state, with only what this role may set offered */
@@ -333,6 +335,9 @@ function ok(label, cond, extra) {
      && admin.selects.every(s2 => s2 && s2.options.length === 7)
      && admin.stateWords[0] === '' && admin.stateWords[1] === 'تمت',
      JSON.stringify([admin && admin.buttons[0], admin && admin.selects && admin.selects[0]]));
+  ok('the edit and the delete on a session are a pencil and a basket, not two words',
+     admin && admin.buttons.every(b => b.length === 2 && b.every(x => x.indexOf('[icon:') === 0)),
+     JSON.stringify(admin && admin.buttons[0]));
   ok('no status button crosses its card, and the page does not widen',
      admin && admin.overflow && admin.overflow.every(n => n === 0)
        && admin.scrollWidth <= admin.clientWidth,

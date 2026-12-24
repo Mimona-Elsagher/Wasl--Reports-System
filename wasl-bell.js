@@ -136,6 +136,12 @@
         var p = String(day || '').split('-');
         var label = p.length === 3 ? shortDate(new Date(+p[0], +p[1] - 1, +p[2])) : String(day || '');
         head.textContent = L('Lessons without a report · ' + label, 'دروس بلا تقرير · ' + label);
+        /* 2026-12-23 -> 23/12/2026: a date on screen is day first, never the stored order */
+        function dayFirst(iso) {
+            var p = String(iso || '').split('-');
+            return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : String(iso || '');
+        }
+
         box.appendChild(head);
         rows.forEach(function (x) {
             var line = document.createElement('div');
@@ -221,7 +227,7 @@
             who.textContent = L('Pay for ' + monthName(x.month) + ' was sent', 'تم إرسال راتب شهر ' + monthName(x.month));
             var meta = document.createElement('div');
             meta.className = 'bell-meta';
-            meta.textContent = String(x.paid_at || '').slice(0, 10);
+            meta.textContent = dayFirst(String(x.paid_at || '').slice(0, 10));
             line.appendChild(who);
             line.appendChild(meta);
             box.appendChild(line);

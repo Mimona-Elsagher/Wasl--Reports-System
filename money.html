@@ -367,6 +367,18 @@
             }
         }
 
+        /* a reason typed into the sheet in English still reads in Arabic on the page; the
+           stored words are never rewritten, only what the line shows */
+        function whyText(w) {
+            var raw = String(w === null || w === undefined ? '' : w).trim();
+            var k = raw.toLowerCase();
+            if (k === 'absent') return L('Absent', 'غياب');
+            if (k === 'late') return L('Late', 'متأخر');
+            if (k === 'late report') return L('Late report', 'تقرير متأخر');
+            if (k === 'apology') return L('Apology', 'اعتذار');
+            return raw;
+        }
+
         /* every deduction she made in this period, one line each: the amount, the reason, and the
            whole line opens it so she can change either or cancel it */
         function dedLines(t) {
@@ -375,7 +387,7 @@
             return list.map(function (d) {
                 return '<button type="button" class="dedline" data-dedrow="' + esc(String(d.row || '')) + '"'
                     + ' data-amt="' + esc(String(d.amount || '')) + '" data-why="' + esc(String(d.reason || '')) + '">'
-                    + '<span class="dl-why">' + esc(String(d.reason || '')) + '</span>'
+                    + '<span class="dl-why">' + esc(whyText(d.reason)) + '</span>'
                     + '<b>−' + esc(money(d.amount)) + '</b></button>';
             }).join('');
         }
@@ -551,6 +563,6 @@
     })();
     </script>
     <script src="wasl-dateface.js?v=3"></script>
-    <script src="wasl-build.js?v=11"></script>
+    <script src="wasl-build.js?v=12"></script>
 </body>
 </html>
