@@ -407,6 +407,10 @@
                 <button type="button" id="role-name-caret" aria-label="Open the list">▾</button>
             </div>
             <div id="role-name-sugg" class="sugg-box"></div>
+            <div id="role-name2-wrap" style="display:none">
+                <input type="text" id="role-name2" autocomplete="off" autocapitalize="words" spellcheck="false"
+                       placeholder="Family name" data-ph-en="Family name" data-ph-ar="اسم العائلة">
+            </div>
             <div id="role-pass-wrap">
                 <input type="password" id="role-pass" autocomplete="off" placeholder="Password" data-ph-en="Password" data-ph-ar="كلمة السر">
                 <button type="button" id="role-pass-caret" aria-label="Open the list">▾</button>
@@ -547,7 +551,11 @@
                 .catch(function () { namesByKind[kind] = cachedNames(kind); return namesByKind[kind]; })
                 .then(function (v) { namesBusy[kind] = false; return v; });
         }
-        function suggestBox() { return document.getElementById('role-sugg'); }
+        function suggestBox() {
+            /* a student's list belongs under the field he types his first name into */
+            if (pending === 'student') return document.getElementById('role-name-sugg');
+            return document.getElementById('role-sugg');
+        }
         function hideSuggestions() {
             var box = suggestBox();
             if (!box) return;
@@ -612,9 +620,15 @@
                 b.type = 'button';
                 b.textContent = n;
                 b.addEventListener('click', function () {
-                    var input = document.getElementById('role-pass');
-                    input.value = n;
                     pickedName = n;
+                    if (kind === 'student') {
+                        var parts = String(n).trim().split(/\s+/);
+                        document.getElementById('role-name').value = parts[0] || '';
+                        document.getElementById('role-name2').value = parts.slice(1).join(' ');
+                        try { document.getElementById('role-pass').focus(); } catch (e) {}
+                    } else {
+                        document.getElementById('role-pass').value = n;
+                    }
                     hideSuggestions();
                     document.getElementById('role-err').textContent = '';
                 });
@@ -729,6 +743,36 @@
                 return;
             }
             document.getElementById('role-pass2-wrap').style.display = 'none';
+            if (role === 'student') {
+                var sw = document.getElementById('role-name-wrap');
+                if (sw) sw.classList.add('open');
+                var s1 = document.getElementById('role-name');
+                s1.type = 'text';
+                s1.value = '';
+                s1.setAttribute('inputmode', 'text');
+                s1.setAttribute('autocomplete', 'off');
+                s1.placeholder = L('First name', 'الاسم الأول');
+                document.getElementById('role-name2-wrap').style.display = 'block';
+                document.getElementById('role-name2').value = '';
+                var sp = document.getElementById('role-pass');
+                sp.type = 'password';
+                sp.value = '';
+                sp.placeholder = L('Password', 'كلمة السر');
+                var spc = document.getElementById('role-pass-caret');
+                if (spc) spc.style.display = 'none';
+                var sc = document.getElementById('role-name-caret');
+                if (sc) sc.style.display = 'none';
+                hideStaffNames();
+                document.getElementById('role-msg').textContent = L('Your first name, then pick yourself from the list, then your family name and the password.',
+                                                                   'اسمك الأول، ثم اختر نفسك من القائمة، ثم اسم العائلة وكلمة السر.');
+                document.getElementById('role-err').textContent = '';
+                hideSuggestions();
+                pickedName = '';
+                document.getElementById('role-modal').classList.add('open');
+                setTimeout(function () { try { s1.focus(); } catch (e) {} }, 60);
+                return;
+            }
+            document.getElementById('role-name2-wrap').style.display = 'none';
             if (isSelf(role)) {
                 box.type = 'text';
                 box.value = '';
@@ -880,6 +924,40 @@
                 return;
             }
             var typed = document.getElementById('role-pass').value;
+            if (role === 'student') {
+                var f1 = String((document.getElementById('role-name') || {}).value || '').trim().replace(/\s+/g, ' ');
+                var f2 = String((document.getElementById('role-name2') || {}).value || '').trim().replace(/\s+/g, ' ');
+                var pwS = String((document.getElementById('role-pass') || {}).value || '');
+                var se = document.getElementById('role-err');
+                if (!f1) { se.textContent = L('Type your first name.', 'اكتب اسمك الأول.'); return; }
+                if (!f2) { se.textContent = L('Type your family name.', 'اكتب اسم العائلة.'); return; }
+                if (!pwS) { se.textContent = L('Type the password.', 'اكتب كلمة السر.'); return; }
+                var full = f1 + ' ' + f2;
+                var okS = pickedName && normName(pickedName) === normName(full);
+                if (!okS) {
+                    var cs = LAST_MATCHES['student'] || [];
+                    for (var si = 0; si < cs.length; si++) {
+                        if (normName(cs[si]) === normName(full)) { full = cs[si]; okS = true; break; }
+                    }
+                }
+                if (!okS) { se.textContent = L('Pick yourself from the list after the first name.', 'اختر نفسك من القائمة بعد الاسم الأول.'); return; }
+                fetch((window.WASL_CONFIG || {}).SCRIPT_URL, {
+                    method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'login', role: 'student', name: full, pass: pwS })
+                }).then(function (r) { return r.json(); }).then(function (j) {
+                    if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                    saveRole('student', '', j.name, j.token, j.exp);
+                    closeModal();
+                    location.href = 'hub.html';
+                }).catch(function (e) {
+                    var m = e && e.message;
+                    se.textContent = m === 'wrong-password' ? L('Wrong password.', 'كلمة السر غير صحيحة.')
+                        : m === 'no-start-password' ? L('Ask administration for the password.', 'اطلب كلمة السر من الإدارة.')
+                        : m === 'unknown-name' ? L('Pick yourself from the list.', 'اختر نفسك من القائمة.')
+                        : L('Cannot sign in right now, try again.', 'تعذّر تسجيل الدخول الآن، حاول مرة أخرى.');
+                });
+                return;
+            }
             if (isSelf(role)) {
                 var nm = String(typed || '').trim().replace(/\s+/g, ' ');
                 if (!nm) {
@@ -1001,6 +1079,13 @@
                 });
         });
         document.getElementById('role-name').addEventListener('input', function () {
+            if (pending === 'student') {
+                /* nothing is suggested until he has typed his first name */
+                pickedName = '';
+                if (!String(this.value || '').trim()) { hideSuggestions(); return; }
+                showSuggestions('student', this.value);
+                return;
+            }
             if (pending && STAFF_ROLES[pending] && staffNames && staffNames.length) showStaffNames(this.value);
         });
         document.getElementById('role-name').addEventListener('focus', function () {
@@ -1074,6 +1159,6 @@
     })();
     </script>
     <script src="wasl-dateface.js?v=3"></script>
-    <script src="wasl-build.js?v=7"></script>
+    <script src="wasl-build.js?v=8"></script>
 </body>
 </html>

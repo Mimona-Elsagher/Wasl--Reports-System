@@ -1,6 +1,6 @@
 /* Which build is this phone showing? A small, quiet mark in the corner of every page. */
 (function () {
-    var BUILD = window.WASL_BUILD || '2026-12-24-3';
+    var BUILD = window.WASL_BUILD || '2026-12-24-4';
     function draw() {
         if (!BUILD || document.getElementById('wasl-build')) return;
         var el = document.createElement('div');
