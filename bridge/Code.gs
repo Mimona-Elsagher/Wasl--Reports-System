@@ -4022,16 +4022,19 @@ function hashPass(pass) {
 /* the one starting password she sets: every teacher signs in with it once, then replaces it */
 var TEACHER_START_LABEL = 'Teacher starting password';
 
+/* The row has a fixed home so it can be pointed at: label in A6, the password in B6, the same
+   shape as B2 to B5 above it. If the label is already somewhere else, that row is used. */
+var TEACHER_START_ROW = 6;
+
 function startTeacherRow(sh) {
   var last = sh.getLastRow();
   var v = last < 2 ? [] : sh.getRange(2, 1, last - 1, 2).getDisplayValues();
   for (var i = 0; i < v.length; i++) {
     if (String(v[i][0]).trim() === TEACHER_START_LABEL) return i + 2;
   }
-  var row = Math.max(last + 1, 2);
-  sh.getRange(row, 1).setValue(TEACHER_START_LABEL);
-  sh.getRange(row, 2).setNumberFormat('@');
-  return row;
+  sh.getRange(TEACHER_START_ROW, 1).setValue(TEACHER_START_LABEL);
+  sh.getRange(TEACHER_START_ROW, 2).setNumberFormat('@');
+  return TEACHER_START_ROW;
 }
 
 function startTeacherPass() {
