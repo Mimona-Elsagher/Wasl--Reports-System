@@ -78,17 +78,17 @@
         .lesson { display: flex; gap: 8px; align-items: baseline; }
         .lesson span { flex: 1 1 0; }
         .lesson span:first-child { flex: 0 0 34px; color: #a08a5f; }
-        /* a phone: the number holds the left edge, the two names share the first line and the
-           day and the time sit under them, so no name has to wrap */
+        /* a phone keeps the table: one row per lesson, every name on one line. The columns are
+           sized so the two names share most of the width, and a name too long for its column is
+           cut with an ellipsis rather than wrapped onto a second line */
         @media (max-width: 600px) {
-            .cols { display: none; }
-            .lesson { display: grid; grid-template-columns: 30px 1fr 1fr; column-gap: 8px; row-gap: 1px; align-items: baseline; }
-            .lesson span { min-width: 0; overflow-wrap: anywhere; }
-            .lesson span:first-child { grid-row: 1 / span 2; align-self: start; flex: none; }
-            .lesson span:nth-child(2) { grid-column: 2; grid-row: 1; font-weight: 800; }
-            .lesson span:nth-child(3) { grid-column: 3; grid-row: 1; font-size: 12.5px; }
-            .lesson span:nth-child(4) { grid-column: 2; grid-row: 2; font-size: 12px; color: #7d6a45; }
-            .lesson span:nth-child(5) { grid-column: 3; grid-row: 2; font-size: 12px; color: #7d6a45; }
+            .cols, .lesson { display: grid; grid-template-columns: 20px minmax(0,1.5fr) minmax(0,1.35fr) 62px 38px; column-gap: 6px; align-items: baseline; }
+            .cols { font-size: 10px; padding: 0 2px 5px; }
+            .cols span, .lesson span { flex: none; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .cols span:first-child, .lesson span:first-child { flex: none; }
+            .lesson { font-size: 12px; padding: 8px 2px; }
+            .lesson span:nth-child(2), .lesson span:nth-child(3) { font-weight: 700; }
+            .lesson span:nth-child(4), .lesson span:nth-child(5) { font-size: 11.5px; color: #7d6a45; }
         }
         .empty { font-size: 13px; color: #a08a5f; padding: 12px 2px; text-align: center; }
     </style>
@@ -380,7 +380,7 @@
         load();
     })();
     </script>
-    <script src="wasl-dateface.js?v=2"></script>
-    <script src="wasl-build.js?v=3"></script>
+    <script src="wasl-dateface.js?v=3"></script>
+    <script src="wasl-build.js?v=4"></script>
 </body>
 </html>

@@ -79,6 +79,14 @@
         if (!inp || inp.__dfBox || inp.type === 'hidden') return;
         var parent = inp.parentNode;
         if (!parent) return;
+        /* the Arabic wrapper may have taken the field first: its own written line goes, because
+           our box writes the value now */
+        try {
+            if (String(parent.className || '').indexOf('ar-face-wrap') > -1) {
+                var old = parent.querySelector('.ar-face');
+                if (old) old.parentNode.removeChild(old);
+            }
+        } catch (e) {}
         var box = document.createElement('div');
         box.className = 'dateface';
         var out = document.createElement('span');
