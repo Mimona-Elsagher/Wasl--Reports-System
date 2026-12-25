@@ -176,6 +176,12 @@
         .lesson-card .state.done { color: #2f7a4d; }
         .lesson-card .state.apologized { color: #a08a5f; }
         .lesson-card .state.absent { color: #c0392b; }
+        .push-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 12px; margin: 0 0 8px;
+            border: 1.5px solid #e6d8b6; border-radius: 12px; background: #fbf7ee; font-family: inherit;
+            font-size: 13.5px; font-weight: 700; color: #3d2c1d; cursor: pointer; }
+        .push-row[data-on="1"] { background: #f3e6c8; }
+        .push-row .push-bell { display: inline-flex; width: 18px; height: 18px; }
+        .push-row .push-bell svg { width: 18px; height: 18px; }
         .teacher-bell { position: relative; width: 38px; height: 38px; border-radius: 50%; border: 1.5px solid #e6d8b6;
             background: #fff; color: var(--dark-gold); display: flex; align-items: center; justify-content: center; cursor: pointer; }
         .teacher-bell svg { width: 19px; height: 19px; }
@@ -372,7 +378,7 @@
     <script src="wasl-zones.js?v=1"></script>
     <script src="wasl-push-config.js?v=4"></script>
     <script src="wasl-push.js?v=4"></script>
-    <script src="wasl-hub.js?v=52"></script>
+    <script src="wasl-hub.js?v=54"></script>
     <script src="wasl-bell.js?v=10"></script>
     <script src="wasl-dateface.js?v=3"></script>
     <script src="wasl-build.js?v=22"></script>
