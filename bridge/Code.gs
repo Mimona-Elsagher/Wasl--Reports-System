@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 98;
+var VERSION = 99;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -140,6 +140,8 @@ function doPost(e) {
     if (action === 'deviceList') return json(deviceList(body));
     if (action === 'deviceDecide') return json(deviceDecide(body));
     if (action === 'deviceRemove') return json(deviceRemove(body));
+    if (action === 'pushInfo') return json(pushInfo(body));
+    if (action === 'pushTest') return json(pushTest(body));
     if (action === 'teacherStartPass') return json({ ok: true, version: VERSION, has_start: !!startTeacherPass() });
     if (action === 'teacherAccounts') return json({ ok: true, version: VERSION, teachers: readTeacherRows().map(function (r) {
       return { name: r.name, email: r.email, must: r.must, has_pass: !!r.pass, updated: r.updated };
@@ -3772,6 +3774,63 @@ function deviceList(body) {
   checkAdmin(body);
   return { ok: true, version: VERSION, devices: readDevices() };
 }
+/* What the project holds for push, without ever saying the key itself. */
+function pushInfo(body) {
+  checkAdmin(body);
+  var p = props();
+  return { ok: true, version: VERSION,
+    has_app_id: !!p.getProperty('ONESIGNAL_APP_ID'),
+    has_key: !!p.getProperty('ONESIGNAL_REST_KEY'),
+    live: p.getProperty('PUSH_LIVE') === 'yes',
+    devices: readDevices().length };
+}
+
+/* One notification, sent on purpose, so the chain can be seen working on a real phone before
+   reminders are switched on for anyone. Administration only. It does not wait for PUSH_LIVE:
+   this is the test that earns it. */
+function pushTest(body) {
+  checkAdmin(body);
+  var p = props();
+  var appId = p.getProperty('ONESIGNAL_APP_ID');
+  var key = p.getProperty('ONESIGNAL_REST_KEY');
+  if (!appId || !key) return { ok: false, version: VERSION, error: 'push-not-set' };
+  var who = String((body && body.to) || '').trim();
+  var payload = {
+    app_id: appId,
+    headings: { en: 'Wasl', ar: '\u0648\u0635\u0644' },
+    contents: { en: 'Test notification from Wasl.', ar: '\u0625\u0634\u0639\u0627\u0631 \u062a\u062c\u0631\u064a\u0628\u064a \u0645\u0646 \u0648\u0635\u0644.' },
+    url: 'https://mimona-elsagher.github.io/Wasl--Reports-System/hub.html'
+  };
+  if (who) {
+    payload.include_aliases = { external_id: [who] };
+    payload.target_channel = 'push';
+  } else {
+    payload.included_segments = ['Subscribed Users'];
+  }
+  var res = UrlFetchApp.fetch('https://api.onesignal.com/notifications', {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { Authorization: 'Key ' + key },
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true
+  });
+  var code = res.getResponseCode();
+  var out = {};
+  try { out = JSON.parse(res.getContentText()); } catch (e) { out = {}; }
+  return { ok: code >= 200 && code < 300, version: VERSION, code: code,
+    id: out.id || '', recipients: out.recipients === undefined ? null : out.recipients,
+    errors: out.errors || null };
+}
+
+/* Run this once from the editor so the project is allowed to reach the push service at all;
+   without the grant every send fails with a scope error. */
+function authorizePush() {
+  try {
+    UrlFetchApp.fetch('https://api.onesignal.com/', { muteHttpExceptions: true });
+  } catch (e) {}
+  return 'ok';
+}
+
 function deviceDecide(body) {
   checkAdmin(body);
   var sub = String((body && body.sub) || '').trim();

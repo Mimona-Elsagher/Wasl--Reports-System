@@ -144,7 +144,10 @@
         api = OneSignal;
         return OneSignal.init({
             appId: APP_ID,
-            serviceWorkerPath: 'OneSignalSDKWorker.js',
+            /* her other app lives at the root of this same origin, so this one is kept inside
+               our own folder: its own worker, its own scope, and no fallback to the root one */
+            serviceWorkerParam: { scope: '/Wasl--Reports-System/' },
+            serviceWorkerPath: '/Wasl--Reports-System/OneSignalSDKWorker.js',
             notifyButton: { enable: false },
             promptOptions: { slidedown: { enabled: false } }
         }).then(function () {
