@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 99;
+var VERSION = 100;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -3782,7 +3782,15 @@ function pushInfo(body) {
     has_app_id: !!p.getProperty('ONESIGNAL_APP_ID'),
     has_key: !!p.getProperty('ONESIGNAL_REST_KEY'),
     live: p.getProperty('PUSH_LIVE') === 'yes',
-    devices: readDevices().length };
+    devices: readDevices().length,
+    /* the project has never been granted permission to reach outside Google. This is the one
+       honest way to know: the status the push service gives, or the error it was refused with. */
+    can_fetch: (function () {
+      try {
+        var r = UrlFetchApp.fetch('https://api.onesignal.com/', { muteHttpExceptions: true });
+        return r.getResponseCode();
+      } catch (e) { return String((e && e.message) || e).slice(0, 140); }
+    })() };
 }
 
 /* One notification, sent on purpose, so the chain can be seen working on a real phone before
