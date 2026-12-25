@@ -179,13 +179,6 @@
             </div>
             <p class="note" id="state-teacher-start"></p>
         </div>
-        <div class="card">
-            <h3 id="devices-title"></h3>
-            <p class="note" id="devices-note"></p>
-            <div class="row">
-                <button type="button" class="btn" id="open-devices" data-en="Open" data-ar="افتح">Open</button>
-            </div>
-        </div>
         <p class="msg" id="msg"></p>
 
         <div id="people"></div>
@@ -233,9 +226,6 @@
             document.getElementById('acc-title').textContent = L('Accounting', 'الحسابات');
             document.getElementById('acc-note').textContent = L('The door to the money pages.', 'باب صفحات الحسابات.');
             document.getElementById('pass-acc').placeholder = L('New accounting password', 'باسورد حسابات جديد');
-            document.getElementById('devices-title').textContent = L('Devices', 'الأجهزة');
-            document.getElementById('devices-note').textContent = L('Who gets the reminders.', 'من يستقبل التنبيهات.');
-            document.getElementById('open-devices').textContent = L('Open', 'افتح');
             document.getElementById('teacher-start-title').textContent = L('Teacher and student', 'باسورد المعلمين والطلاب');
             document.getElementById('teacher-start-note').textContent = L('The one they sign in with first.', 'التي يدخلون بها أول مرة.');
             document.getElementById('pass-teacher-start').placeholder = L('New password', 'باسورد جديد');
@@ -511,7 +501,6 @@
 
         document.getElementById('back').addEventListener('click', function () { if (history.length > 1) history.back(); });
         document.getElementById('back-list').addEventListener('click', function () { location.href = 'hub.html'; });
-        document.getElementById('open-devices').addEventListener('click', function () { location.href = 'devices.html'; });
         document.getElementById('lang-btn').addEventListener('click', function () {
             if (window.WASL_LANG) WASL_LANG.toggle();
             paintStatic();
@@ -522,6 +511,6 @@
     })();
     </script>
     <script src="wasl-dateface.js?v=3"></script>
-    <script src="wasl-build.js?v=19"></script>
+    <script src="wasl-build.js?v=21"></script>
 </body>
 </html>

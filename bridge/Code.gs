@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 95;
+var VERSION = 96;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -3750,8 +3750,10 @@ function deviceRegister(body) {
       }
       return { ok: true, version: VERSION, state: found.state };
     }
-    sh.appendRow([sub, person, role, String((body && body.device) || '').slice(0, 60), nowStamp(), '', '', 'pending', nowStamp()]);
-    return { ok: true, version: VERSION, state: 'pending' };
+    /* her decision, 25 Dec 2026: signing in with the academy address and the password is the
+       whole gate. The phone is registered to whoever signed in, with no approval queue. */
+    sh.appendRow([sub, person, role, String((body && body.device) || '').slice(0, 60), nowStamp(), nowStamp(), 'sign-in', 'approved', nowStamp()]);
+    return { ok: true, version: VERSION, state: 'approved' };
   } finally {
     lock.releaseLock();
   }
