@@ -18,7 +18,7 @@ var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
 var STATE_HEADER = 'الولاية / المحافظة';
-var VERSION = 103;
+var VERSION = 104;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -36,27 +36,21 @@ var SPLIT2_PROP = 'wasl_split2_v1';
 
 function props() { return PropertiesService.getScriptProperties(); }
 
-function fileIds() {
-  var raw = props().getProperty(SPLIT_PROP);
-  if (raw) {
-    try {
-      var v = JSON.parse(raw);
-      if (v && v.names && v.reports && v.settings) return v;
-    } catch (e) {}
-  }
-  return { names: SHEET_ID, reports: SHEET_ID, settings: SHEET_ID, split: false };
-}
+/* The four books, named outright. They used to be read from a script property, and when that
+   property was not there the code quietly fell back to the names book - which is how the teacher
+   password came back empty and how rates were written into the wrong spreadsheet. A constant
+   cannot go missing. */
+var NAMES_SHEET_ID = '1IzDsDzX43tLz3dqsP8jl1cmuNWedZ6juCsKnWTZcUoU';
+var REPORTS_SHEET_ID = '1KMAniRoth3lb_mk0vh8ulaEVSEMFh9ZyjkqGr129_NI';
+var SETTINGS_SHEET_ID = '1WfgvvO_w2eXOxOaueTRnvKV0xhg6faaBcMcfeKblTho';
+var SCHEDULES_SHEET_ID = '13ai1ku8CUUMZhexZ-FlrTnwPH3T3Tl_W0SvoRkM1gxY';
+var LESSONS_SHEET_ID = '1T3Y0fE1FjYt02ZR8z4SBLuf2itBXW5dKIkKq_03L0QU';
 
-/* where the schedules and the lessons live: the settings file until the second split runs */
+function fileIds() {
+  return { names: NAMES_SHEET_ID, reports: REPORTS_SHEET_ID, settings: SETTINGS_SHEET_ID, split: true };
+}
 function fileIds2() {
-  var raw = props().getProperty(SPLIT2_PROP);
-  if (raw) {
-    try {
-      var v = JSON.parse(raw);
-      if (v && v.schedules && v.lessons) return v;
-    } catch (e) {}
-  }
-  return { schedules: fileIds().settings, lessons: fileIds().settings, split: false };
+  return { schedules: SCHEDULES_SHEET_ID, lessons: LESSONS_SHEET_ID, split: true };
 }
 function openSchedulesBook() { return SpreadsheetApp.openById(fileIds2().schedules); }
 function openLessonsBook() { return SpreadsheetApp.openById(fileIds2().lessons); }
