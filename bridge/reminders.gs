@@ -17,6 +17,7 @@
 
 var REMINDER_HOURS = 6;
 var REMINDER_WINDOW_MIN = 20;          /* the slot a lesson falls into, wider than the trigger */
+var SHORT_NOTICE_MIN_LEAD = 15;        /* a lesson added inside the six hours still gets one nudge */
 var REMINDER_LESSONS_ID = '1T3Y0fE1FjYt02ZR8z4SBLuf2itBXW5dKIkKq_03L0QU';
 var REMINDER_SENT_KEY = 'reminders_sent_v1';
 
@@ -50,8 +51,15 @@ function reminderLessons_(nowMs) {
     var start = Date.parse(startIso);
     if (isNaN(start)) continue;
     var at = start - REMINDER_HOURS * 3600 * 1000;
-    if (nowMs < at || nowMs >= at + REMINDER_WINDOW_MIN * 60 * 1000) continue;
-    out.push({ id: lessonId, student: String(r[6] || ''), teacher: String(r[5] || '') });
+    var lead = start - nowMs;
+    var inSlot = nowMs >= at && nowMs < at + REMINDER_WINDOW_MIN * 60 * 1000;
+    /* A lesson booked inside the six hours is already past its own slot by the time it exists,
+       so the slot alone would never nudge it. It gets one straight away instead, as long as it
+       is still far enough off to be worth opening the app for. */
+    var shortNotice = !inSlot && nowMs >= at + REMINDER_WINDOW_MIN * 60 * 1000
+      && lead >= SHORT_NOTICE_MIN_LEAD * 60 * 1000;
+    if (!inSlot && !shortNotice) continue;
+    out.push({ id: lessonId, student: String(r[6] || ''), teacher: String(r[5] || ''), short: shortNotice });
   }
   return out;
 }
