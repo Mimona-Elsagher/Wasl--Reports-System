@@ -18,7 +18,7 @@ var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
 var STATE_HEADER = 'الولاية / المحافظة';
-var VERSION = 101;
+var VERSION = 102;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -141,6 +141,7 @@ function doPost(e) {
     if (action === 'deviceList') return json(deviceList(body));
     if (action === 'deviceDecide') return json(deviceDecide(body));
     if (action === 'deviceRemove') return json(deviceRemove(body));
+    if (action === 'deviceForget') return json(deviceForget(body));
     if (action === 'pushInfo') return json(pushInfo(body));
     if (action === 'pushTest') return json(pushTest(body));
     if (action === 'teacherStartPass') return json({ ok: true, version: VERSION, has_start: !!startTeacherPass() });
@@ -3790,6 +3791,26 @@ function deviceList(body) {
   checkAdmin(body);
   return { ok: true, version: VERSION, devices: readDevices() };
 }
+/* A phone turning its own notifications off: the row goes, so the sender has nothing to reach.
+   Only the phone's own subscription id, and only for the person signed in on it. */
+function deviceForget(body) {
+  var sub = String((body && body.sub) || '').trim();
+  if (!sub || sub.length < 8) return { ok: true, version: VERSION, removed: false };
+  var me = cleanName(body && body.__staff);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = deviceTab();
+    var d = deviceBySub(sh, sub);
+    if (!d) return { ok: true, version: VERSION, removed: false };
+    if (me && normText(d.person) !== normText(me)) return { ok: true, version: VERSION, removed: false };
+    sh.deleteRow(d.row);
+    return { ok: true, version: VERSION, removed: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 /* What the project holds for push, without ever saying the key itself. */
 function pushInfo(body) {
   checkAdmin(body);
