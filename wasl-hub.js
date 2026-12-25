@@ -220,13 +220,25 @@
             if (bar) {
                 var push = document.createElement('button');
                 push.type = 'button';
-                push.className = 'lang-pill';
+                push.className = 'teacher-bell';
                 push.id = 'hub-push';
+                /* a bell, drawn here so it cannot turn into a box on an old phone: filled when
+                   the notifications are on, struck through when they are off */
+                var BELL_ON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
+                    + '<path d="M12 2.4a6.2 6.2 0 0 0-6.2 6.2c0 5-2.1 6.5-2.1 6.5h16.6s-2.1-1.5-2.1-6.5A6.2 6.2 0 0 0 12 2.4z"/>'
+                    + '<path d="M13.9 18.6a2.2 2.2 0 0 1-3.8 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
+                var BELL_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+                    + '<path d="M18 8.6a6 6 0 0 0-9.1-5.2"/><path d="M6.3 6.3A6 6 0 0 0 6 8.6c0 5-2 6.4-2 6.4h13"/>'
+                    + '<path d="M13.7 18.4a2 2 0 0 1-3.4 0"/><path d="M3 3l18 18"/></svg>';
                 var say = function (st) {
-                    push.textContent = st === 'on'
+                    var on = st === 'on';
+                    push.innerHTML = on ? BELL_ON : BELL_OFF;
+                    var words = on
                         ? L('Notifications on', '\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a \u0645\u0641\u0639\u0651\u0644\u0629')
                         : L('Notifications off', '\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a \u0645\u062a\u0648\u0642\u0641\u0629');
-                    push.setAttribute('data-on', st === 'on' ? '1' : '0');
+                    push.setAttribute('aria-label', words);
+                    push.setAttribute('title', words);
+                    push.setAttribute('data-on', on ? '1' : '0');
                 };
                 say(WASL_PUSH.state());
                 push.addEventListener('click', function () {
