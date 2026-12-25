@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 93;
+var VERSION = 94;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -132,6 +132,11 @@ function doPost(e) {
     if (action === 'teacherStartPassSet') return json(teacherStartPassSet(body));
     if (action === 'secretList') return json(secretList(body));
     if (action === 'secretSet') return json(secretSet(body));
+    if (action === 'deviceRegister') return json(deviceRegister(body));
+    if (action === 'deviceState') return json(deviceState(body));
+    if (action === 'deviceList') return json(deviceList(body));
+    if (action === 'deviceDecide') return json(deviceDecide(body));
+    if (action === 'deviceRemove') return json(deviceRemove(body));
     if (action === 'teacherStartPass') return json({ ok: true, version: VERSION, has_start: !!startTeacherPass() });
     if (action === 'teacherAccounts') return json({ ok: true, version: VERSION, teachers: readTeacherRows().map(function (r) {
       return { name: r.name, email: r.email, must: r.must, has_pass: !!r.pass, updated: r.updated };
@@ -3687,6 +3692,114 @@ function secretSet(body) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/* ---------------- the phones, and which of them may receive a reminder ----------------
+   One row per phone. A phone registers itself with the subscription id the push service gave it,
+   and it can never approve itself: administration approves or refuses it here. Only an approved
+   row is ever targeted, so a name typed into a borrowed phone reaches nobody. */
+var DEVICE_TAB = 'Devices';
+var DEVICE_HEADERS = ['subscription_id', 'person', 'role', 'device', 'added_at', 'approved_at', 'approved_by', 'state', 'last_seen'];
+
+function deviceTab() {
+  var ss = openSettings();
+  var sh = ss.getSheetByName(DEVICE_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(DEVICE_TAB);
+    sh.getRange(1, 1, 1, DEVICE_HEADERS.length).setValues([DEVICE_HEADERS]);
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function readDevices() {
+  var sh = deviceTab();
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var v = sh.getRange(2, 1, last - 1, DEVICE_HEADERS.length).getDisplayValues();
+  var out = [];
+  for (var i = 0; i < v.length; i++) {
+    if (!String(v[i][0]).trim()) continue;
+    out.push({ row: i + 2, sub: String(v[i][0]).trim(), person: String(v[i][1]).trim(), role: String(v[i][2]).trim(),
+               device: String(v[i][3]).trim(), added: String(v[i][4]).trim(), approvedAt: String(v[i][5]).trim(),
+               approvedBy: String(v[i][6]).trim(), state: String(v[i][7]).trim() || 'pending', seen: String(v[i][8]).trim() });
+  }
+  return out;
+}
+function deviceBySub(sh, sub) {
+  var list = readDevices();
+  for (var i = 0; i < list.length; i++) if (list[i].sub === sub) return list[i];
+  return null;
+}
+/* the phone says who it is; the bridge decides whether that is even a phone role */
+function deviceRegister(body) {
+  var role = String((body && body.__role) || '');
+  if (role !== 'teacher' && role !== 'student') throw new Error('not-a-phone-role');
+  var person = cleanName(body && body.__staff);
+  var sub = String((body && body.sub) || '').trim();
+  if (!sub || sub.length < 8) throw new Error('bad-device');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = deviceTab();
+    var found = deviceBySub(sh, sub);
+    if (found) {
+      sh.getRange(found.row, 9).setValue(nowStamp());
+      /* a phone already given to somebody else is never handed to this person */
+      if (normText(found.person) !== normText(person) || found.role !== role) {
+        return { ok: true, version: VERSION, state: 'taken' };
+      }
+      return { ok: true, version: VERSION, state: found.state };
+    }
+    sh.appendRow([sub, person, role, String((body && body.device) || '').slice(0, 60), nowStamp(), '', '', 'pending', nowStamp()]);
+    return { ok: true, version: VERSION, state: 'pending' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+function deviceState(body) {
+  var sub = String((body && body.sub) || '').trim();
+  if (!sub) return { ok: true, version: VERSION, state: 'none' };
+  var found = deviceBySub(deviceTab(), sub);
+  if (!found) return { ok: true, version: VERSION, state: 'none' };
+  if (normText(found.person) !== normText(body && body.__staff)) return { ok: true, version: VERSION, state: 'taken' };
+  return { ok: true, version: VERSION, state: found.state };
+}
+function deviceList(body) {
+  checkAdmin(body);
+  return { ok: true, version: VERSION, devices: readDevices() };
+}
+function deviceDecide(body) {
+  checkAdmin(body);
+  var sub = String((body && body.sub) || '').trim();
+  var yes = !!(body && body.approve === true);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = deviceTab();
+    var d = deviceBySub(sh, sub);
+    if (!d) throw new Error('device not found');
+    if (yes) {
+      sh.getRange(d.row, 6).setValue(nowStamp());
+      sh.getRange(d.row, 7).setValue(cleanName(body && body.__staff) || 'admin');
+      sh.getRange(d.row, 8).setValue('approved');
+    } else {
+      sh.getRange(d.row, 6).setValue('');
+      sh.getRange(d.row, 7).setValue('');
+      sh.getRange(d.row, 8).setValue('refused');
+    }
+    return { ok: true, version: VERSION, devices: readDevices() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+function deviceRemove(body) {
+  checkAdmin(body);
+  var sub = String((body && body.sub) || '').trim();
+  var sh = deviceTab();
+  var d = deviceBySub(sh, sub);
+  if (!d) throw new Error('device not found');
+  sh.getRange(d.row, 8).setValue('removed');
+  return { ok: true, version: VERSION, devices: readDevices() };
 }
 
 /* deleting a report: the delete password, or an admin session */

@@ -44,6 +44,23 @@
             else localStorage.removeItem(OWNER_KEY);
         } catch (e) {}
     }
+    /* the bridge keeps one row per phone: this is how the phone says which one it is */
+    function post(body) {
+        var url = (window.WASL_CONFIG || {}).SCRIPT_URL;
+        if (!url) return Promise.resolve({});
+        return fetch(url, {
+            method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(body)
+        }).then(function (r) { return r.json(); })['catch'](function () { return {}; });
+    }
+    function deviceLabel() {
+        try {
+            var ua = String(navigator.userAgent || '');
+            var phone = /iPhone/.test(ua) ? 'iPhone' : (/iPad/.test(ua) ? 'iPad' : (/Android/.test(ua) ? 'Android' : 'Browser'));
+            var m = ua.match(/(?:Version|Chrome|Firefox)\/(\d+)/);
+            return phone + (m ? ' ' + m[1] : '');
+        } catch (e) { return ''; }
+    }
     function subId() {
         try { return String((api.User && api.User.PushSubscription && api.User.PushSubscription.id) || ''); } catch (e) { return ''; }
     }
@@ -62,6 +79,8 @@
         var id = subId();
         if (!id || !optedIn()) return 'off';
         if (!o || o.name !== me.name || o.token !== me.token || o.subId !== id) return 'off';
+        /* bound is not enough: administration has to allow this phone first */
+        if (o.approved !== true) return o.approved === false ? 'refused' : 'pending';
         return 'on';
     }
 
@@ -106,8 +125,12 @@
             return waitForSub();
         }).then(function (id) {
             if (!id) return 'off';
-            writeOwner({ name: me.name, token: me.token, subId: id });
-            return state();
+            return post({ action: 'deviceRegister', sub: id, device: deviceLabel() }).then(function (j) {
+                var st = (j && j.state) || 'pending';
+                if (st === 'taken') return 'taken';
+                writeOwner({ name: me.name, token: me.token, subId: id, approved: st === 'approved' });
+                return st === 'approved' ? 'on' : st;
+            });
         })['catch'](function () { return 'off'; });
     }
 
@@ -134,5 +157,19 @@
         })['catch'](function () {});
     });
 
-    window.WASL_PUSH = { ready: true, state: state, bind: bind, forget: forget };
+    /* opening the app is also how a waiting phone learns it was allowed */
+    function refresh() {
+        var me = session();
+        var o = readOwner();
+        var id = subId();
+        if (!me || !o || o.subId !== id) return Promise.resolve(state());
+        return post({ action: 'deviceState', sub: id }).then(function (j) {
+            var st = (j && j.state) || 'none';
+            o.approved = st === 'approved';
+            writeOwner(o);
+            return state();
+        })['catch'](function () { return state(); });
+    }
+
+    window.WASL_PUSH = { ready: true, state: state, bind: bind, forget: forget, refresh: refresh };
 })();

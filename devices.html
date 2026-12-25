@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" id="html-root">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <script>
+    /* her phone keeps old copies of these pages: every visit opens a fresh copy once */
+    (function () {
+        try {
+            if (/[?&]t=/.test(location.search)) return;
+            var p = location.pathname.split('/').pop() || 'index.html';
+            var q = (location.search ? location.search + '&t=' : '?t=') + Date.now() + (location.hash || '');
+            location.replace(p + q);
+        } catch (e) {}
+    })();
+    </script>
+    <script src="wasl-theme.js?v=1"></script>
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="apple-mobile-web-app-title" content="Wasl Reports">
+    <title>Devices | Wasl Academy</title>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root { --gold: #b4975a; --dark-gold: #8e733f; --cream: #fcfaf7; --brown: #3d2c1d; }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; max-width: 100%; overflow-x: hidden; }
+        body {
+            font-family: 'Inter', 'Tajawal', sans-serif;
+            background: linear-gradient(160deg, #fcfaf7 0%, #f3ead9 100%);
+            color: var(--brown); min-height: 100dvh; padding: 58px 16px 20px;
+            display: flex; justify-content: center; align-items: flex-start;
+        }
+        html[lang="ar"] body { font-family: 'Tajawal', 'Inter', sans-serif; }
+        .app-shell { width: 100%; max-width: 430px; margin: 0 auto; background: #fff; border-radius: 24px;
+            box-shadow: 0 20px 45px rgba(142, 115, 63, .18); border: 1px solid rgba(180, 151, 90, .25); padding: 16px 16px 20px; }
+        .top-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+        .pill { padding: 7px 14px; border-radius: 999px; border: 1.5px solid var(--gold); background: #fff;
+            color: var(--dark-gold); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+        h1 { font-size: 18px; font-weight: 800; margin: 0 0 2px; }
+        .sub { font-size: 12.5px; color: var(--dark-gold); margin: 0 0 14px; font-weight: 600; }
+        .card { border: 1px solid #efe4cf; border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; background: #fff; }
+        .who { font-size: 14px; font-weight: 800; }
+        .meta { font-size: 11.5px; color: #8a7a5c; font-weight: 600; margin-top: 3px; }
+        .badge { display: inline-block; margin-top: 6px; padding: 3px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 800;
+            border: 1px solid #e2d6bd; background: #f7f2e8; color: #8a7a5c; }
+        .badge.on { border-color: rgba(47,122,77,.5); background: #eef7f1; color: #2f7a4d; }
+        .badge.wait { border-color: rgba(180,151,90,.6); background: #fdf7ea; color: var(--dark-gold); }
+        .acts { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+        .mini { flex: 1 1 0; min-width: 0; padding: 9px 10px; border-radius: 10px; border: 1px solid #e2d6bd;
+            background: #f7f2e8; color: var(--brown); font-family: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
+        .mini.gold { border-color: #b4975a; background: #fdf7ea; color: var(--dark-gold); }
+        .mini.armed { border-color: #a83228; background: #fdf1ee; color: #b23b2e; }
+        .msg { font-size: 12.5px; margin: 0 0 10px; min-height: 16px; font-weight: 700; }
+        .msg.err { color: #c0392b; } .msg.ok { color: #2f7a4d; }
+        .empty { font-size: 13px; color: var(--dark-gold); text-align: center; padding: 14px 4px; }
+        .back-list { width: 100%; margin-top: 14px; padding: 12px; border-radius: 14px; font-size: 13.5px;
+            border: 1.5px solid #e2d6bd; background: #f7f2e8; color: var(--brown); font-weight: 800; font-family: inherit; cursor: pointer; }
+    </style>
+    <link rel="stylesheet" href="wasl-dark.css?v=8">
+</head>
+<body>
+    <div class="app-shell">
+        <div class="top-row">
+            <button type="button" class="pill" id="back">← Back</button>
+            <button type="button" class="pill" id="lang-btn">العربية</button>
+        </div>
+        <h1 id="title"></h1>
+        <p class="sub" id="sub"></p>
+        <p class="msg" id="msg"></p>
+        <div id="list"></div>
+        <button type="button" class="back-list" id="back-list"></button>
+    </div>
+
+    <script src="wasl-lang.js"></script>
+    <script src="wasl-nav.js?v=8"></script>
+    <script src="wasl-session.js?v=2"></script>
+    <script src="wasl-token.js?v=4"></script>
+    <script src="wasl-config.js"></script>
+    <script>
+    (function () {
+        var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
+        if (!role || role.role !== 'admin') { location.replace('hub.html'); return; }
+        var CFG = window.WASL_CONFIG || {};
+        var devices = [];
+        var armed = null, timer = null;
+
+        function L(en, ar) { return (window.WASL_LANG && WASL_LANG.get() === 'ar') ? ar : en; }
+        function esc(s) {
+            return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+        function setMsg(t, ok) {
+            var el = document.getElementById('msg');
+            el.textContent = t || '';
+            el.className = 'msg' + (t ? (ok ? ' ok' : ' err') : '');
+        }
+        function errText(m) {
+            if (m === 'not-admin') return L('Administration only.', 'الإدارة وحدها.');
+            if (m === 'unauthorized') return L('Your session ended, sign in again.', 'انتهت الجلسة، سجّل الدخول مرة أخرى.');
+            if (m === 'device not found') return L('That phone is gone, reload the page.', 'هذا الجهاز غير موجود، حدّث الصفحة.');
+            return L('Could not do that, try again.', 'تعذّر ذلك، حاول مرة أخرى.');
+        }
+        function post(body) {
+            return fetch(CFG.SCRIPT_URL, {
+                method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify(body)
+            }).then(function (r) { return r.json(); });
+        }
+
+        function paintStatic() {
+            document.getElementById('title').textContent = L('Devices', 'الأجهزة');
+            document.getElementById('sub').textContent = L('Who gets the reminders.', 'من يستقبل التنبيهات.');
+            document.getElementById('back').textContent = L('← Back', '→ رجوع');
+            document.getElementById('back-list').textContent = L('⬅️ Back to the hub', '⬅️ رجوع للقائمة');
+        }
+
+        function stateWord(st) {
+            if (st === 'approved') return L('Approved', 'مفعّل');
+            if (st === 'refused') return L('Refused', 'مرفوض');
+            if (st === 'removed') return L('Removed', 'مُزال');
+            return L('Waiting', 'في الانتظار');
+        }
+        function roleWord(r) { return r === 'teacher' ? L('Teacher', 'معلم') : L('Student', 'طالب'); }
+
+        function render() {
+            var box = document.getElementById('list');
+            if (!devices.length) {
+                box.innerHTML = '<p class="empty">' + L('No phones yet.', 'لا توجد أجهزة بعد.') + '</p>';
+                return;
+            }
+            var html = '';
+            devices.forEach(function (d) {
+                var badge = d.state === 'approved' ? 'on' : (d.state === 'pending' ? 'wait' : '');
+                html += '<div class="card">'
+                    + '<div class="who">' + esc(d.person) + '</div>'
+                    + '<div class="meta">' + esc(roleWord(d.role)) + (d.device ? ' · ' + esc(d.device) : '')
+                    + (d.added ? ' · ' + esc(d.added) : '') + '</div>'
+                    + '<span class="badge ' + badge + '">' + esc(stateWord(d.state)) + '</span>'
+                    + '<div class="acts">'
+                    + (d.state !== 'approved' ? '<button type="button" class="mini gold" data-approve="' + esc(d.sub) + '">' + L('Approve', 'موافقة') + '</button>' : '')
+                    + (d.state !== 'refused' ? '<button type="button" class="mini" data-refuse="' + esc(d.sub) + '">' + L('Refuse', 'رفض') + '</button>' : '')
+                    + '</div></div>';
+            });
+            box.innerHTML = html;
+
+            [].forEach.call(box.querySelectorAll('[data-approve]'), function (b) {
+                b.addEventListener('click', function () { decide(b.getAttribute('data-approve'), true, b); });
+            });
+            [].forEach.call(box.querySelectorAll('[data-refuse]'), function (b) {
+                b.addEventListener('click', function () {
+                    var sub = b.getAttribute('data-refuse');
+                    if (armed !== sub) {
+                        disarm();
+                        armed = sub;
+                        b.textContent = L('Refuse? tap again', 'رفض؟ اضغط مرة أخرى');
+                        b.className = 'mini armed';
+                        timer = setTimeout(disarm, 6000);
+                        return;
+                    }
+                    disarm();
+                    decide(sub, false, b);
+                });
+            });
+        }
+        function disarm() {
+            if (timer) { clearTimeout(timer); timer = null; }
+            if (armed === null) return;
+            var old = document.querySelector('[data-refuse="' + armed + '"]');
+            if (old) { old.textContent = L('Refuse', 'رفض'); old.className = 'mini'; }
+            armed = null;
+        }
+        document.addEventListener('click', function (e) {
+            if (armed === null) return;
+            var t = e.target;
+            while (t && t !== document) {
+                if (t.getAttribute && t.getAttribute('data-refuse') === armed) return;
+                t = t.parentNode;
+            }
+            disarm();
+        }, true);
+
+        function decide(sub, yes, btn) {
+            btn.disabled = true;
+            post({ action: 'deviceDecide', sub: sub, approve: yes })
+                .then(function (j) {
+                    if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                    devices = j.devices || [];
+                    render();
+                    setMsg(yes ? L('Approved.', 'تمت الموافقة.') : L('Refused.', 'تم الرفض.'), true);
+                })
+                .catch(function (e) { setMsg(errText(e && e.message), false); })
+                .then(function () { btn.disabled = false; });
+        }
+
+        function load() {
+            post({ action: 'deviceList' })
+                .then(function (j) {
+                    if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                    devices = j.devices || [];
+                    render();
+                })
+                .catch(function (e) {
+                    setMsg(errText(e && e.message), false);
+                });
+        }
+
+        document.getElementById('back').addEventListener('click', function () { if (history.length > 1) history.back(); });
+        document.getElementById('back-list').addEventListener('click', function () { location.href = 'hub.html'; });
+        document.getElementById('lang-btn').addEventListener('click', function () {
+            if (window.WASL_LANG) WASL_LANG.toggle();
+            paintStatic(); render();
+        });
+        paintStatic();
+        load();
+    })();
+    </script>
+    <script src="wasl-build.js?v=18"></script>
+</body>
+</html>
