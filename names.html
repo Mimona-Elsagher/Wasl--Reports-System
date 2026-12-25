@@ -436,7 +436,13 @@
                 };
                 /* both languages count, so a Latin search lands on the Arabic row too */
                 var rank = function (p) { return Math.min(rankOf(p.ar), rankOf(p.en)); };
-                out.sort(function (x, y) { return rank(x) - rank(y); });
+                /* the best match first, then alphabetical in the language on screen, so the
+                   list reads in order in Arabic and in English alike */
+                out.sort(function (x, y) {
+                    var d = rank(x) - rank(y);
+                    if (d) return d;
+                    return String(ar() ? x.ar : x.en).localeCompare(String(ar() ? y.ar : y.en), ar() ? 'ar' : 'en');
+                });
                 out = out.slice(0, 40);
                 panel.innerHTML = '';
                 if (!out.length) {

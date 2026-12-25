@@ -4,7 +4,7 @@
    The line exists because of 24 Dec 2026: an iOS home-screen icon kept opening a dead copy of
    the app while the site itself was fine, and nothing on the screen said so. */
 (function () {
-    var BUILD = window.WASL_BUILD || '2026-12-24-18';
+    var BUILD = window.WASL_BUILD || '2026-12-24-19';
 
     function draw() {
         if (!BUILD || document.getElementById('wasl-build')) return;
