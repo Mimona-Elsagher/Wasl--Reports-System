@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 96;
+var VERSION = 97;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -550,7 +550,9 @@ function suggestNames(p) {
 /* A sign-in returns a token that carries the person and their role, kept in the
    script cache for eight hours. Every action except ping, status, staffNames and
    login needs it, so nothing can read the sheet without signing in. */
-var TOKEN_HOURS = 8;
+/* her rule, 25 Dec 2026: whoever signs in stays signed in for a month on that phone, across
+   closing the app and opening it again; only signing out ends it. */
+var TOKEN_HOURS = 24 * 30;
 var TOKEN_PREFIX = 'wasl_tok_';
 
 function newToken() {
