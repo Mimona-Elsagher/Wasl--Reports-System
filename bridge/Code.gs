@@ -17,7 +17,8 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 100;
+var STATE_HEADER = 'الولاية / المحافظة';
+var VERSION = 101;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -256,6 +257,7 @@ function addName(body) {
     /* the person's own room is the last column of the tab */
     row.push(zoom);
     row.push(zoneLabel);
+    row.push(String(body.state || '').trim().slice(0, 80));
     sh.appendRow(row);
   } else {
     sh.appendRow([name]);
@@ -2144,6 +2146,13 @@ function personTab(kind) {
     sh.getRange(1, 5).setFontWeight('bold').setBackground('#f4ecdc');
     sh.setColumnWidth(5, 110);
   }
+  /* the state or province she picked: the last column of the tab, added like the others */
+  var stateCol = kind === 'student' ? 8 : 7;
+  if (!String(sh.getRange(1, stateCol).getValue() || '').trim()) {
+    sh.getRange(1, stateCol).setValue(STATE_HEADER);
+    sh.getRange(1, stateCol).setFontWeight('bold').setBackground('#f4ecdc');
+    sh.setColumnWidth(stateCol, 130);
+  }
   /* the person's own Zoom room: the last column of the tab, so nothing already there moves */
   var zoomCol = kind === 'student' ? 6 : 5;
   if (!String(sh.getRange(1, zoomCol).getValue() || '').trim()) {
@@ -2166,7 +2175,7 @@ function readPlaces() {
     var sh = personTab(kind);
     var last = sh.getLastRow();
     if (last < 2) return;
-    var cols = kind === 'student' ? 7 : 6;
+    var cols = kind === 'student' ? 8 : 7;
     var v = sh.getRange(2, 1, last - 1, cols).getDisplayValues();
     for (var i = 0; i < v.length; i++) {
       var name = cleanName(v[i][0]);
@@ -2175,7 +2184,8 @@ function readPlaces() {
                  lang: cleanLang(v[i][3]),
                  since: kind === 'student' ? String(v[i][4] || '').trim() : '',
                  zoom: String(v[i][kind === 'student' ? 5 : 4] || '').trim(),
-                 zone_label: String(v[i][kind === 'student' ? 6 : 5] || '').trim() });
+                 zone_label: String(v[i][kind === 'student' ? 6 : 5] || '').trim(),
+                 state: String(v[i][kind === 'student' ? 7 : 6] || '').trim() });
     }
   });
   return out;
@@ -2226,7 +2236,7 @@ function cleanZoom(v) {
   return t;
 }
 
-function personWrite_(name, kind, zone, age, lang, since, who, zoom, label) {
+function personWrite_(name, kind, zone, age, lang, since, who, zoom, label, state) {
   var sh = personTab(kind);
   var last = sh.getLastRow();
   if (last < 2) return false;
@@ -2248,6 +2258,11 @@ function personWrite_(name, kind, zone, age, lang, since, who, zoom, label) {
         var lc = kind === 'student' ? 7 : 6;
         sh.getRange(i + 2, lc).setNumberFormat('@');
         sh.getRange(i + 2, lc).setValue(String(label || ''));
+      }
+      if (state !== undefined) {
+        var sc = kind === 'student' ? 8 : 7;
+        sh.getRange(i + 2, sc).setNumberFormat('@');
+        sh.getRange(i + 2, sc).setValue(String(state || '').slice(0, 80));
       }
       return true;
     }
@@ -2272,11 +2287,12 @@ function zoneSet(body) {
   if (since && !/^\d{4}-\d{2}-\d{2}$/.test(since)) throw new Error('bad since date');
   var zoom = body.zoom === undefined ? undefined : cleanZoom(body.zoom);
   var label = body.zone_label === undefined ? undefined : String(body.zone_label || '').trim().slice(0, 60);
+  var state = body.state === undefined ? undefined : String(body.state || '').trim().slice(0, 80);
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     if (!personWrite_(name, role, zone, age, lang, role === 'student' ? since : undefined,
-                      cleanName(body.__staff) || cleanName(body.actor), zoom, label)) throw new Error('missing name');
+                      cleanName(body.__staff) || cleanName(body.actor), zoom, label, state)) throw new Error('missing name');
     return { ok: true, version: VERSION, places: readPlaces() };
   } finally {
     lock.releaseLock();

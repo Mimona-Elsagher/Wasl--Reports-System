@@ -195,6 +195,13 @@
                     <div class="pick-panel" id="new-zone-list"></div>
                 </div>
             </div>
+            <div class="fld-row" id="state-row">
+                <div class="fld-grow">
+                    <label class="fld" id="lbl-new-state"></label>
+                    <input type="text" id="new-state" autocomplete="off" autocapitalize="words" spellcheck="false">
+                    <div class="pick-panel" id="new-state-list"></div>
+                </div>
+            </div>
             <div class="fld-row">
                 <div class="fld-grow">
                     <label class="fld" id="lbl-new-zoom"></label>
@@ -276,6 +283,7 @@
     <script src="wasl-token.js?v=4"></script>
     <script src="wasl-config.js"></script>
     <script src="wasl-zones.js?v=1"></script>
+    <script src="wasl-states.js?v=1"></script>
     <script src="wasl-places.js?v=3"></script>
     <script>
     (function () {
@@ -314,6 +322,8 @@
             var nz = document.getElementById('lbl-new-zoom');
             if (nz) nz.textContent = L('Zoom link', 'رابط الزوم');
             document.getElementById('lbl-new-age').textContent = L('Age', 'العمر');
+            var stateLbl = document.getElementById('lbl-new-state');
+            if (stateLbl) stateLbl.textContent = L('State / province', 'الولاية / المحافظة');
             document.getElementById('lbl-new-lang').textContent = L('Language', 'اللغة');
             /* the language belongs to the student, where it decides which rate applies:
                a teacher has two rates of his own, so the field is not on his page at all */
@@ -363,6 +373,7 @@
         var zoneLabels = {};   /* the place as she typed it, which is what the person reads */
         var ages = {};    /* their age, by name */
         var langs = {};   /* their language, by name */
+        var states = {};  /* their state or province, by name */
         var sinces = {};  /* the date a student started, by name */
         var rates = {};   /* a teacher's current rate per language, by name */
         function rateOf(name, lang) {
@@ -405,6 +416,78 @@
         /* ---------- the place field: a list she picks from, searchable in both languages ---------- */
         var pickedZone = {};   /* the label she picked -> the zone behind it */
         function placeList() { return window.WASL_PLACES || []; }
+
+        /* ---------- the state or province: what follows the country she picked ---------- */
+        /* the country label she picked -> the country code the state list is keyed by */
+        function ccOfPlace(label) {
+            var t = String(label || '').trim();
+            if (!t) return '';
+            var list = placeList();
+            for (var i = 0; i < list.length; i++) {
+                if (list[i].ar === t || list[i].en === t) return list[i].cc || '';
+            }
+            /* "United States - California" still belongs to the United States */
+            var head = t.split(' - ')[0];
+            for (var j = 0; j < list.length; j++) {
+                if (list[j].ar === head || list[j].en === head) return list[j].cc || '';
+            }
+            return '';
+        }
+        function stateListFor(label) {
+            var cc = ccOfPlace(label);
+            var all = window.WASL_STATES || {};
+            return (cc && all[cc]) ? all[cc] : [];
+        }
+
+        /* a list she picks from, and a field she can always type in: a state that is not on the
+           list is written, not refused */
+        function bindStateField(input, panel, countryInput) {
+            if (!input || !panel || input.__waslState) return;
+            input.__waslState = true;
+            function paint() {
+                var list = stateListFor(countryInput ? countryInput.value : '');
+                var q = String(input.value || '').trim().toLowerCase();
+                var rows = list.filter(function (st) {
+                    if (!q) return true;
+                    return String(st.ar).toLowerCase().indexOf(q) > -1 || String(st.en).toLowerCase().indexOf(q) > -1;
+                });
+                panel.innerHTML = '';
+                if (!list.length) { panel.classList.remove('open'); return; }
+                if (!rows.length) {
+                    panel.innerHTML = '<div class="pick-none">' + L('Nothing matches', 'لا توجد نتائج') + '</div>';
+                    panel.classList.add('open');
+                    return;
+                }
+                rows.slice(0, 40).forEach(function (st) {
+                    var row = document.createElement('div');
+                    row.className = 'pick-row';
+                    row.textContent = ar() ? st.ar : st.en;
+                    row.addEventListener('mousedown', function (e) {
+                        e.preventDefault();
+                        input.value = ar() ? st.ar : st.en;
+                        panel.classList.remove('open');
+                        input.blur();
+                    });
+                    panel.appendChild(row);
+                });
+                panel.classList.add('open');
+            }
+            input.addEventListener('focus', paint);
+            input.addEventListener('input', paint);
+            input.addEventListener('keydown', function (e) { if (e.key === 'Escape') panel.classList.remove('open'); });
+            document.addEventListener('click', function (e) {
+                if (e.target !== input && !panel.contains(e.target)) panel.classList.remove('open');
+            });
+            if (countryInput) {
+                countryInput.addEventListener('input', function () {
+                    var list = stateListFor(countryInput.value);
+                    var now = String(input.value || '').trim();
+                    var keeps = !now || list.some(function (st) { return st.ar === now || st.en === now; });
+                    if (!keeps) input.value = '';
+                    if (panel.classList.contains('open')) paint();
+                });
+            }
+        }
 
         function bindPlaceField(input, panel) {
             if (!input || !panel || input.__waslPlace) return;
@@ -460,6 +543,8 @@
                         pickedZone[input.value] = p.z;
                         panel.classList.remove('open');
                         input.blur();
+                        /* a new country: whatever state was there may not belong to it */
+                        input.dispatchEvent(new Event('input', { bubbles: true }));
                     });
                     panel.appendChild(row);
                 });
@@ -555,6 +640,9 @@
                               + '<label class="fld">' + L('Country', 'الدولة') + '</label>'
                               + '<input type="text" id="ez-' + i + '" list="zone-list" value="' + esc(zoneLabels[norm(names[i])] || zlab) + '" autocomplete="off">'
                               + '<div class="pick-panel" id="ezl-' + i + '"></div>'
+                              + '<label class="fld">' + L('State / province', 'الولاية / المحافظة') + '</label>'
+                              + '<input type="text" id="st-' + i + '" value="' + esc(states[norm(names[i])] || '') + '" autocomplete="off" autocapitalize="words" spellcheck="false">'
+                              + '<div class="pick-panel" id="stl-' + i + '"></div>'
                               + '<label class="fld">' + L('Zoom link', 'رابط الزوم') + '</label>'
                               + '<input type="text" id="zm-' + i + '" inputmode="url" value="' + esc(zooms[norm(names[i])] || '') + '" placeholder="https://zoom.us/j/…">'
                               + '<div class="pair">'
@@ -596,6 +684,9 @@
                           + '<label class="fld">' + L('Country', 'الدولة') + '</label>'
                           + '<input type="text" id="ez-' + i + '" list="zone-list" value="' + esc(zoneLabels[norm(names[i])] || zlab) + '" autocomplete="off">'
                           + '<div class="pick-panel" id="ezl-' + i + '"></div>'
+                          + '<label class="fld">' + L('State / province', 'الولاية / المحافظة') + '</label>'
+                          + '<input type="text" id="st-' + i + '" value="' + esc(states[norm(names[i])] || '') + '" autocomplete="off" autocapitalize="words" spellcheck="false">'
+                          + '<div class="pick-panel" id="stl-' + i + '"></div>'
                           + '<label class="fld">' + L('Zoom link', 'رابط الزوم') + '</label>'
                           + '<input type="text" id="zm-' + i + '" inputmode="url" value="' + esc(zooms[norm(names[i])] || '') + '" placeholder="https://zoom.us/j/…">'
                           + '<div class="pair">'
@@ -685,6 +776,8 @@
         function fillAddZone() {
             fillDatalist();
             bindPlaceField(document.getElementById('new-zone'), document.getElementById('new-zone-list'));
+            bindStateField(document.getElementById('new-state'), document.getElementById('new-state-list'),
+                           document.getElementById('new-zone'));
             var el = document.getElementById('new-zone');
             if (el && !el.value && window.WASL_ZONES) el.placeholder = WASL_ZONES.label(WASL_ZONES.DEFAULT, ar());
         }
@@ -698,6 +791,7 @@
                     sinces = {};
                     zooms = {};
                     zoneLabels = {};
+                    states = {};
                     ((j && (j.zones || j.places)) || []).forEach(function (z) {
                         if (z.zone) zones[norm(z.name)] = z.zone;
                         if (z.age) ages[norm(z.name)] = z.age;
@@ -705,6 +799,7 @@
                         if (z.since) sinces[norm(z.name)] = z.since;
                         if (z.zoom) zooms[norm(z.name)] = z.zoom;
                         if (z.zone_label) zoneLabels[norm(z.name)] = z.zone_label;
+                        if (z.state) states[norm(z.name)] = z.state;
                     });
                 })
                 .catch(function () { zones = {}; })
@@ -726,6 +821,8 @@
             var box = document.getElementById('list');
             [].forEach.call(box.querySelectorAll('input[id^="ez-"]'), function (inp) {
                 bindPlaceField(inp, document.getElementById('ezl-' + inp.id.slice(3)));
+                bindStateField(document.getElementById('st-' + inp.id.slice(3)),
+                               document.getElementById('stl-' + inp.id.slice(3)), inp);
             });
             [].forEach.call(box.querySelectorAll('[data-ssave]'), function (b) {
                 b.addEventListener('click', function () { saveStudentRow(b, b.getAttribute('data-ssave')); });
@@ -844,7 +941,9 @@
                     });
                 }
                 chain = chain.then(function () {
+                    var stEl = document.getElementById('st-' + i);
                     return postName('zoneSet', { name: cur, role: 'student', zone: zone, age: age, lang: lang, since: since, zoom: zoom,
+                                                 state: stEl ? String(stEl.value || '').trim() : undefined,
                                                  zone_label: String((placeEl && placeEl.value) || '').trim() })
                         .then(function (j) {
                             if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
@@ -855,6 +954,7 @@
                             if (zoom !== undefined) zooms[norm(cur)] = zoom;
                             var rawPlace = String((placeEl && placeEl.value) || '').trim();
                             if (rawPlace) zoneLabels[norm(cur)] = rawPlace;
+                            if (stEl) states[norm(cur)] = String(stEl.value || '').trim();
                             did.push(L('the record', 'البيانات'));
                         });
                 });
@@ -958,11 +1058,14 @@
                         if (zone) payload.zone = zone;
                         if (zoom2 !== undefined) payload.zoom = zoom2;
                         payload.zone_label = String(zoneText || '').trim();
+                        var stT = document.getElementById('st-' + i);
+                        if (stT) payload.state = String(stT.value || '').trim();
                         return postName('zoneSet', payload).then(function (j) {
                             if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                             if (zone) { zones[norm(cur)] = zone; did.push(L('country', 'الدولة')); }
                             if (zoom2 !== undefined) { zooms[norm(cur)] = zoom2; did.push(L('the link', 'الرابط')); }
                             if (String(zoneText || '').trim()) zoneLabels[norm(cur)] = String(zoneText || '').trim();
+                            if (stT) states[norm(cur)] = String(stT.value || '').trim();
                         });
                     });
                 }
@@ -1255,6 +1358,7 @@
                                        lang: isTeachers ? '' : ((document.getElementById('new-lang') || {}).value || ''),
                                        since: isTeachers ? '' : ((document.getElementById('new-since') || {}).value || ''),
                                        zoom: (document.getElementById('new-zoom') || {}).value || '',
+                                       state: (document.getElementById('new-state') || {}).value || '',
                                        /* what she typed stays what the student reads: EST stays EST */
                                        zone_label: String((zoneEl && zoneEl.value) || '').trim() })
             })
@@ -1267,6 +1371,8 @@
                         if (j.lang) langs[norm(name)] = j.lang;
                         var nzv = document.getElementById('new-zoom');
                         if (nzv && nzv.value) { zooms[norm(name)] = nzv.value; nzv.value = ''; }
+                        var stv = document.getElementById('new-state');
+                        if (stv) { if (stv.value) states[norm(name)] = stv.value; stv.value = ''; }
                         sinces[norm(name)] = j.since || '';
                         render();
                         saveNewRates(name);
