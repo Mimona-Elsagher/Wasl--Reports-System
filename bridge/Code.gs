@@ -18,7 +18,7 @@ var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
 var STATE_HEADER = 'الولاية / المحافظة';
-var VERSION = 102;
+var VERSION = 103;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -258,10 +258,15 @@ function addName(body) {
     /* the person's own room is the last column of the tab */
     row.push(zoom);
     row.push(zoneLabel);
-    row.push(String(body.state || '').trim().slice(0, 80));
     sh.appendRow(row);
   } else {
     sh.appendRow([name]);
+  }
+  var stateWanted = String(body.state || '').trim().slice(0, 80);
+  if (stateWanted) {
+    var stateCol = kind === 'student' ? 9 : 11;
+    sh.getRange(sh.getLastRow(), stateCol).setNumberFormat('@');
+    sh.getRange(sh.getLastRow(), stateCol).setValue(stateWanted);
   }
   return { ok: true, kind: kind, name: name, zone: goodZone ? zone : '', age: age, lang: lang || '',
            since: goodSince, zoom: zoom, names: readNames(kind) };
@@ -2148,7 +2153,7 @@ function personTab(kind) {
     sh.setColumnWidth(5, 110);
   }
   /* the state or province she picked: the last column of the tab, added like the others */
-  var stateCol = kind === 'student' ? 8 : 7;
+  var stateCol = kind === 'student' ? 9 : 11;
   if (!String(sh.getRange(1, stateCol).getValue() || '').trim()) {
     sh.getRange(1, stateCol).setValue(STATE_HEADER);
     sh.getRange(1, stateCol).setFontWeight('bold').setBackground('#f4ecdc');
@@ -2176,7 +2181,7 @@ function readPlaces() {
     var sh = personTab(kind);
     var last = sh.getLastRow();
     if (last < 2) return;
-    var cols = kind === 'student' ? 8 : 7;
+    var cols = kind === 'student' ? 9 : 11;
     var v = sh.getRange(2, 1, last - 1, cols).getDisplayValues();
     for (var i = 0; i < v.length; i++) {
       var name = cleanName(v[i][0]);
@@ -2186,7 +2191,7 @@ function readPlaces() {
                  since: kind === 'student' ? String(v[i][4] || '').trim() : '',
                  zoom: String(v[i][kind === 'student' ? 5 : 4] || '').trim(),
                  zone_label: String(v[i][kind === 'student' ? 6 : 5] || '').trim(),
-                 state: String(v[i][kind === 'student' ? 7 : 6] || '').trim() });
+                 state: String(v[i][kind === 'student' ? 8 : 10] || '').trim() });
     }
   });
   return out;
@@ -2261,7 +2266,7 @@ function personWrite_(name, kind, zone, age, lang, since, who, zoom, label, stat
         sh.getRange(i + 2, lc).setValue(String(label || ''));
       }
       if (state !== undefined) {
-        var sc = kind === 'student' ? 8 : 7;
+        var sc = kind === 'student' ? 9 : 11;
         sh.getRange(i + 2, sc).setNumberFormat('@');
         sh.getRange(i + 2, sc).setValue(String(state || '').slice(0, 80));
       }
@@ -2319,10 +2324,13 @@ function zoneList(body) {
 
 /* ---------- money: each teacher's hourly rate, and when it took effect ---------- */
 var RATE_TAB = 'Rates';
+/* the rates live in one place, named outright: the Settings spreadsheet. They are never read
+   from, or written to, any other copy of a Rates tab. */
+var RATES_SHEET_ID = '1WfgvvO_w2eXOxOaueTRnvKV0xhg6faaBcMcfeKblTho';
 var RATE_HEADERS = ['teacher', 'lang', 'rate', 'from_date', 'created_at', 'created_by'];
 
 function rateTab() {
-  var ss = openSettings();
+  var ss = RATES_SHEET_ID ? SpreadsheetApp.openById(RATES_SHEET_ID) : openSettings();
   var sh = ss.getSheetByName(RATE_TAB);
   if (!sh) {
     sh = ss.insertSheet(RATE_TAB);

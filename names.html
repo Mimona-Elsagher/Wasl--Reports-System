@@ -119,7 +119,7 @@
             color: var(--brown); margin: 2px 0 10px;
         }
         #list-search::-webkit-search-cancel-button { -webkit-appearance: none; }
-        .fld-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 8px; align-items: end; margin: 0 0 8px; }
+        .fld-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; align-items: end; margin: 0 0 8px; }
         /* the phone's own date and time controls carry a minimum width that ignores the
            space they are given: a real width and a smaller inner size make them fit */
         input[type="date"], input[type="time"], input[type="month"], input[type="datetime-local"] {
@@ -191,7 +191,7 @@
                 </div>
                 <div class="fld-small">
                     <label class="fld" id="lbl-new-zone"></label>
-                    <input type="text" id="new-zone" list="zone-list" autocomplete="off" placeholder="Egypt / EST">
+                    <input type="text" id="new-zone" autocomplete="off" placeholder="Egypt / EST">
                     <div class="pick-panel" id="new-zone-list"></div>
                 </div>
             </div>
@@ -413,6 +413,17 @@
             });
         }
 
+        /* what she typed, tidied the same way the rows are: case, accents and the Arabic letter
+           shapes that look alike all count as the same letter */
+        function tidyQuery(t) {
+            var v = String(t || '');
+            try { if (window.WASL_ZONES && WASL_ZONES.tidy) v = WASL_ZONES.tidy(v); } catch (e) {}
+            return String(v || '').toLowerCase().replace(/[\u064b-\u0652\u0670\u0640]/g, '')
+                .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627').replace(/\u0649/g, '\u064a')
+                .replace(/\u0629/g, '\u0647').replace(/\u0624/g, '\u0648').replace(/\u0626/g, '\u064a')
+                .replace(/[\u200e\u200f]/g, '').replace(/\s+/g, ' ').trim();
+        }
+
         /* ---------- the place field: a list she picks from, searchable in both languages ---------- */
         var pickedZone = {};   /* the label she picked -> the zone behind it */
         function placeList() { return window.WASL_PLACES || []; }
@@ -494,7 +505,7 @@
             input.__waslPlace = true;
             function paint(fromFocus) {
                 var q = String(input.value || '').trim();
-                var low = q.toLowerCase();
+                var low = tidyQuery(q);
                 var list = placeList();
                 /* opening the field on a place she typed herself (EST, مصر) is not a search:
                    the list opens whole, with her current pick first if it is in it */
@@ -510,17 +521,24 @@
                 /* the row whose name is what she typed comes first, then the ones that begin
                    with it, then anything that merely carries the word somewhere */
                 var rankOf = function (name) {
-                    var a = String(name || '').toLowerCase();
+                    var a = tidyQuery(name);
                     if (!low) return 0;
                     if (a === low) return 0;
                     if (a.indexOf(low) === 0) return 1;
-                    if (a.indexOf(low) > -1) return 2;
-                    return 3;
+                    if ((' ' + a).indexOf(' ' + low) > -1) return 2;   /* a later word starts with it */
+                    if (a.indexOf(low) > -1) return 3;
+                    return 9;
                 };
-                /* both languages count, so a Latin search lands on the Arabic row too */
-                var rank = function (p) { return Math.min(rankOf(p.ar), rankOf(p.en)); };
+                /* both languages count, so a Latin search lands on the Arabic row too, and the
+                   country code counts: "eg" is Egypt, "om" is Oman */
+                var rank = function (p) {
+                    var r = Math.min(rankOf(p.ar), rankOf(p.en));
+                    if (r === 9 && p.cc && String(p.cc).toLowerCase() === low) r = 2;
+                    return r;
+                };
                 /* the best match first, then alphabetical in the language on screen, so the
                    list reads in order in Arabic and in English alike */
+                out = out.filter(function (p) { return !low || rank(p) < 9; });
                 out.sort(function (x, y) {
                     var d = rank(x) - rank(y);
                     if (d) return d;
@@ -552,6 +570,9 @@
             }
             input.addEventListener('focus', function () { paint(true); });
             input.addEventListener('input', function () { paint(false); });
+            input.addEventListener('keyup', function () { paint(false); });
+            input.addEventListener('change', function () { paint(false); });
+            input.addEventListener('compositionend', function () { paint(false); });
             input.addEventListener('keydown', function (e) { if (e.key === 'Escape') panel.classList.remove('open'); });
             document.addEventListener('click', function (e) {
                 if (e.target !== input && !panel.contains(e.target)) panel.classList.remove('open');
@@ -638,7 +659,7 @@
                               + '<label class="fld">' + L('Academy email', 'الإيميل الأكاديمي') + '</label>'
                               + '<input type="text" id="em-' + i + '" inputmode="email" autocomplete="off" spellcheck="false" value="' + esc(emails[norm(names[i])] || '') + '">'
                               + '<label class="fld">' + L('Country', 'الدولة') + '</label>'
-                              + '<input type="text" id="ez-' + i + '" list="zone-list" value="' + esc(zoneLabels[norm(names[i])] || zlab) + '" autocomplete="off">'
+                              + '<input type="text" id="ez-' + i + '" value="' + esc(zoneLabels[norm(names[i])] || zlab) + '" autocomplete="off">'
                               + '<div class="pick-panel" id="ezl-' + i + '"></div>'
                               + '<label class="fld">' + L('State / province', 'الولاية / المحافظة') + '</label>'
                               + '<input type="text" id="st-' + i + '" value="' + esc(states[norm(names[i])] || '') + '" autocomplete="off" autocapitalize="words" spellcheck="false">'
@@ -682,7 +703,7 @@
                           + '<label class="fld">' + L('Academy email', 'الإيميل الأكاديمي') + '</label>'
                           + '<input type="text" id="em-' + i + '" inputmode="email" autocomplete="off" spellcheck="false" value="' + esc(emails[norm(names[i])] || '') + '">'
                           + '<label class="fld">' + L('Country', 'الدولة') + '</label>'
-                          + '<input type="text" id="ez-' + i + '" list="zone-list" value="' + esc(zoneLabels[norm(names[i])] || zlab) + '" autocomplete="off">'
+                          + '<input type="text" id="ez-' + i + '" value="' + esc(zoneLabels[norm(names[i])] || zlab) + '" autocomplete="off">'
                           + '<div class="pick-panel" id="ezl-' + i + '"></div>'
                           + '<label class="fld">' + L('State / province', 'الولاية / المحافظة') + '</label>'
                           + '<input type="text" id="st-' + i + '" value="' + esc(states[norm(names[i])] || '') + '" autocomplete="off" autocapitalize="words" spellcheck="false">'
@@ -990,7 +1011,7 @@
                 }
                 chain.then(function () {
                     render();
-                    setMsg(L('Saved: ' + did.join(', ') + '.', 'تم الحفظ: ' + did.join('، ') + '.'), true);
+                    setMsg(L('Saved', 'تم الحفظ'), true);
                 }).catch(function (err) {
                     var m = err && err.message;
                     setMsg(m === 'duplicate-email'
@@ -1106,7 +1127,7 @@
                                         ' يسري السعر الجديد من التاريخ الذي اخترته، وتبقى الحصص السابقة بالسعر القديم.');
                     return loadRates().then(function () {
                         render();
-                        setMsg(L('Saved: ' + did.join(', ') + '.' + tail, 'تم الحفظ: ' + did.join('، ') + '.' + tail), true);
+                        setMsg(L('Saved', 'تم الحفظ'), true);
                     });
                 }).catch(function (err) {
                     var m = err && err.message;
