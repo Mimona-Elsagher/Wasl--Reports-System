@@ -18,7 +18,7 @@ var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
 var STATE_HEADER = 'الولاية / المحافظة';
-var VERSION = 104;
+var VERSION = 105;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -3781,12 +3781,31 @@ function deviceRegister(body) {
     lock.releaseLock();
   }
 }
+/* The value a phone's row holds for the person signed in. A student's row is kept under his
+   academy address (that is what deviceRegister stores), so the token's name is turned into that
+   address here too. Comparing the name against a stored address made every student phone look
+   taken on the next open, which flipped the switch to refused. */
+function devicePerson_(body) {
+  var role = String((body && body.__role) || '');
+  var person = cleanName(body && body.__staff);
+  if (role !== 'student') return person;
+  var rows = readStudentRows();
+  for (var i = 0; i < rows.length; i++) {
+    if (normText(rows[i].name) === normText(person)) return String(rows[i].email || '').trim();
+  }
+  return '';
+}
+
 function deviceState(body) {
   var sub = String((body && body.sub) || '').trim();
   if (!sub) return { ok: true, version: VERSION, state: 'none' };
   var found = deviceBySub(deviceTab(), sub);
   if (!found) return { ok: true, version: VERSION, state: 'none' };
-  if (normText(found.person) !== normText(body && body.__staff)) return { ok: true, version: VERSION, state: 'taken' };
+  var role = String((body && body.__role) || '');
+  var mine = devicePerson_(body);
+  if (!mine || normText(found.person) !== normText(mine) || (role && found.role !== role)) {
+    return { ok: true, version: VERSION, state: 'taken' };
+  }
   return { ok: true, version: VERSION, state: found.state };
 }
 function deviceList(body) {
@@ -3799,13 +3818,18 @@ function deviceForget(body) {
   var sub = String((body && body.sub) || '').trim();
   if (!sub || sub.length < 8) return { ok: true, version: VERSION, removed: false };
   var me = cleanName(body && body.__staff);
+  var mine = devicePerson_(body);
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     var sh = deviceTab();
     var d = deviceBySub(sh, sub);
     if (!d) return { ok: true, version: VERSION, removed: false };
-    if (me && normText(d.person) !== normText(me)) return { ok: true, version: VERSION, removed: false };
+    /* the row may hold his name or his address, depending on the role: either one is his */
+    var his = normText(d.person);
+    if (me && his !== normText(me) && !(mine && his === normText(mine))) {
+      return { ok: true, version: VERSION, removed: false };
+    }
     sh.deleteRow(d.row);
     return { ok: true, version: VERSION, removed: true };
   } finally {

@@ -155,6 +155,34 @@ function pushSend_(live, payload) {
   return { ok: code >= 200 && code < 300, code: code };
 }
 
+
+/* ---- who a reminder may reach: the devices sheet is the gate ---- */
+/* A phone row that says approved is the only way to be reached. A refused, taken or removed
+   phone has no row, or a row that does not say approved, so nothing is sent to it - whatever the
+   lesson row happens to carry. A student's row is kept under his academy address, so his name is
+   turned into that address before the row is looked for. */
+function approvedDevices_() {
+  var ok = {};
+  readDevices().forEach(function (d) {
+    if (String(d.state || '').trim().toLowerCase() !== 'approved') return;
+    var p = String(d.person || '').trim();
+    if (p) ok[normText(p)] = true;
+  });
+  return ok;
+}
+function aliasFor_(kind, name) {
+  if (String(kind) !== 'student') return String(name || '').trim();
+  var rows = readStudentRows();
+  for (var i = 0; i < rows.length; i++) {
+    if (normText(rows[i].name) === normText(name)) return String(rows[i].email || '').trim();
+  }
+  return '';
+}
+function reachable_(ok, kind, name) {
+  var a = aliasFor_(kind, name);
+  return !!a && !!ok[normText(a)];
+}
+
 function byStart_(a, b) { return a.start - b.start; }
 
 /* ---- students: six hours before each lesson, plus the inside-six-hours case ---- */
@@ -165,10 +193,12 @@ function sendLessonReminders() {
   var now = Date.now();
   var sent = readJson_(REMINDER_SENT_KEY, {});
   var changed = false;
+  var reach = approvedDevices_();
 
   reminderLessons_(now).forEach(function (les) {
     if (sent[les.id]) return;
     if (!les.student) return;
+    if (!reachable_(reach, 'student', les.student)) return;
     /* a lesson inside the six hours says "soon"; one at the six-hour mark says "in 6 hours" */
     var soon = les.start - now < REMINDER_HOURS * 3600 * 1000 - REMINDER_WINDOW_MIN * 60 * 1000;
     var text = reminderText_(personLang_('student', les.student), soon);
@@ -213,9 +243,11 @@ function sendTeacherDigests() {
     (byTeacher[l.teacher] = byTeacher[l.teacher] || []).push(l);
   });
 
+  var reach = approvedDevices_();
   Object.keys(byTeacher).forEach(function (name) {
     /* a second run of the trigger on the same day never repeats the digest */
     if (done.byTeacher[name]) return;
+    if (!reachable_(reach, 'teacher', name)) return;
     var list = byTeacher[name].sort(byStart_);
     var res = pushSend_(live, {
       app_id: live.appId,
@@ -259,7 +291,9 @@ function sendLateDigests_(live, now) {
   });
 
   var changed = false;
+  var reachLate = approvedDevices_();
   Object.keys(byTeacher).forEach(function (name) {
+    if (!reachable_(reachLate, 'teacher', name)) return;
     var list = byTeacher[name].sort(byStart_);
     var res = pushSend_(live, {
       app_id: live.appId,
