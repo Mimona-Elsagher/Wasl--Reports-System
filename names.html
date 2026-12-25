@@ -724,7 +724,7 @@
                           + '<option value="en"' + (langs[norm(names[i])] === 'en' ? ' selected' : '') + '>' + L('English', 'إنجليزي') + '</option></select></div>'
                           + '</div>'
                           + '<label class="fld">' + L('Started on', 'بدأ من') + '</label>'
-                          + '<input type="date" id="es-' + i + '" value="' + esc(sinces[norm(names[i])] || '') + '">'
+                          + '<input type="date" id="es-' + i + '" data-since="' + esc(sinces[norm(names[i])] || '') + '" value="' + esc(sinces[norm(names[i])] || '') + '">'
                           + (isSupport ? ''
                               : '<label class="fld">' + L('Monthly amount', 'المبلغ الشهري') + '</label>'
                                 + '<input type="text" id="ef-' + i + '" inputmode="decimal" autocomplete="off" value="' + esc(feeOf(names[i])) + '">')
@@ -945,7 +945,10 @@
             var age = ageEl ? String(ageEl.value || '').trim() : '';
             var lang = langEl ? String(langEl.value || '') : '';
             var since = sinceEl ? String(sinceEl.value || '').trim() : '';
-            /* a field left empty never wipes the date she already set: the stored one stays */
+            /* a field left empty never wipes the date she already set: the stored one stays.
+               The date the card was drawn with is kept on the box itself, so this holds even
+               when she saves before the rest of the records have arrived. */
+            if (!since && sinceEl) since = String(sinceEl.getAttribute('data-since') || '').trim();
             if (!since) since = String(sinces[norm(from)] || '').trim();
             var feeEl = document.getElementById('ef-' + i);
             var fee = feeEl ? String(feeEl.value || '').replace(',', '.').trim() : '';
@@ -1477,6 +1480,6 @@
     })();
     </script>
     <script src="wasl-dateface.js?v=3"></script>
-    <script src="wasl-build.js?v=22"></script>
+    <script src="wasl-build.js?v=23"></script>
 </body>
 </html>
