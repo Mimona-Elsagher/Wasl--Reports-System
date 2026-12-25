@@ -98,6 +98,22 @@
 
     function forget() { return detach(); }
 
+    /* the switch inside the app: off means the phone stops receiving, not that a badge hides.
+       The push service is told to stop sending to this device, and the bridge drops the row. */
+    function turnOff() {
+        var id = subId();
+        var out = Promise.resolve();
+        try { out = Promise.resolve(api.User.PushSubscription.optOut()); } catch (e) {}
+        return out['catch'](function () {}).then(function () {
+            return post({ action: 'deviceForget', sub: id });
+        })['catch'](function () {}).then(function () {
+            writeOwner(null);
+            return 'off';
+        });
+    }
+
+    function turnOn() { return bind(); }
+
     function waitForSub(tries) {
         tries = tries || 0;
         return new Promise(function (resolve) {
@@ -157,6 +173,14 @@
             var o = readOwner();
             if (o && me && (o.name !== me.name || o.token !== me.token)) return detach();
             if (!me) return detach();
+        }).then(function () {
+            /* first open, whoever they are: the permission is asked for at once, so notifications
+               are on by default instead of hidden behind a menu nobody opens */
+            var me = session();
+            if (!me || state() === 'on') return;
+            var perm = 'default';
+            try { perm = (window.Notification && Notification.permission) || 'default'; } catch (e) {}
+            if (perm === 'default') return bind();
         })['catch'](function () {});
     });
 
@@ -174,5 +198,6 @@
         })['catch'](function () { return state(); });
     }
 
-    window.WASL_PUSH = { ready: true, state: state, bind: bind, forget: forget, refresh: refresh };
+    window.WASL_PUSH = { ready: true, state: state, bind: bind, forget: forget, refresh: refresh,
+                         turnOff: turnOff, turnOn: turnOn };
 })();

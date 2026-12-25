@@ -212,25 +212,34 @@
             menu.appendChild(set);
         }
 
-        /* reminders: the phone's own notification, six hours before a lesson. There is a button
-           only when the push account is set up, so nothing here can promise what cannot happen. */
+        /* notifications: the switch sits at the top of the app, where she can see it without
+           looking for it. It never says on until a confirmed subscription belongs to this person,
+           and turning it off really stops the sender reaching this phone. */
         if ((role.role === 'student' || role.role === 'teacher') && window.WASL_PUSH && WASL_PUSH.ready) {
-            var push = document.createElement('button');
-            push.type = 'button';
-            push.className = 'menu-btn';
-            push.id = 'hub-push';
-            push.textContent = L('Lesson reminders', '\u062a\u0646\u0628\u064a\u0647\u0627\u062a \u0627\u0644\u062f\u0631\u0648\u0633');
-            /* the label never says "on" until a confirmed subscription belongs to this person */
-            var say = function (st) {
-                push.textContent = st === 'on'
-                    ? L('Reminders on', '\u0627\u0644\u062a\u0646\u0628\u064a\u0647\u0627\u062a \u0645\u0641\u0639\u0651\u0644\u0629')
-                    : L('Lesson reminders', '\u062a\u0646\u0628\u064a\u0647\u0627\u062a \u0627\u0644\u062f\u0631\u0648\u0633');
-            };
-            say(WASL_PUSH.state());
-            push.addEventListener('click', function () {
-                WASL_PUSH.bind().then(say);
-            });
-            menu.appendChild(push);
+            var bar = document.querySelector('.top-row');
+            if (bar) {
+                var push = document.createElement('button');
+                push.type = 'button';
+                push.className = 'lang-pill';
+                push.id = 'hub-push';
+                var say = function (st) {
+                    push.textContent = st === 'on'
+                        ? L('Notifications on', '\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a \u0645\u0641\u0639\u0651\u0644\u0629')
+                        : L('Notifications off', '\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a \u0645\u062a\u0648\u0642\u0641\u0629');
+                    push.setAttribute('data-on', st === 'on' ? '1' : '0');
+                };
+                say(WASL_PUSH.state());
+                push.addEventListener('click', function () {
+                    var was = WASL_PUSH.state() === 'on';
+                    push.disabled = true;
+                    var act = was ? WASL_PUSH.turnOff() : WASL_PUSH.turnOn();
+                    Promise.resolve(act)['catch'](function () { return 'off'; }).then(function () {
+                        push.disabled = false;
+                        say(WASL_PUSH.state());
+                    });
+                });
+                bar.appendChild(push);
+            }
         }
 
         /* a student's own schedule: its own page, the same way the two reports open */
