@@ -323,8 +323,9 @@
             var sinceRow = document.getElementById('since-row');
             if (sinceRow) sinceRow.style.display = isTeachers ? 'none' : '';
             document.getElementById('lbl-new-since').textContent = L('Started on', 'بدأ من');
+            /* her decision, 25 Dec 2026: a student has an academy address too, the one he signs in with */
             var emailRow = document.getElementById('email-row');
-            if (emailRow) emailRow.style.display = isTeachers ? '' : 'none';
+            if (emailRow) emailRow.style.display = canEdit ? '' : 'none';
             var emailLbl = document.getElementById('lbl-new-email');
             if (emailLbl) emailLbl.textContent = L('Academy email', 'الإيميل الأكاديمي');
             var feeRow = document.getElementById('fee-row');
@@ -584,6 +585,8 @@
                           + '<div class="edit-box" id="ed-' + i + '" style="display:none">'
                           + '<label class="fld">' + L('Name', 'الاسم') + '</label>'
                           + '<input type="text" id="nm-' + i + '" value="' + esc(names[i]) + '" autocapitalize="words" spellcheck="false">'
+                          + '<label class="fld">' + L('Academy email', 'الإيميل الأكاديمي') + '</label>'
+                          + '<input type="text" id="em-' + i + '" inputmode="email" autocomplete="off" spellcheck="false" value="' + esc(emails[norm(names[i])] || '') + '">'
                           + '<label class="fld">' + L('Country', 'الدولة') + '</label>'
                           + '<input type="text" id="ez-' + i + '" list="zone-list" value="' + esc(zoneLabels[norm(names[i])] || zlab) + '" autocomplete="off">'
                           + '<div class="pick-panel" id="ezl-' + i + '"></div>'
@@ -849,6 +852,19 @@
                             did.push(L('the record', 'البيانات'));
                         });
                 });
+                /* the academy address: written only when she changed it, and it is what the
+                   student signs in with */
+                var emEl = document.getElementById('em-' + i);
+                var email = emEl ? String(emEl.value || '').trim().toLowerCase() : '';
+                if (emEl && email !== String(emails[norm(from)] || '')) {
+                    chain = chain.then(function () {
+                        return postName('studentEmailSet', { name: cur, email: email }).then(function (j) {
+                            if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
+                            if (email) emails[norm(cur)] = email; else delete emails[norm(cur)];
+                            did.push(L('the email', 'الإيميل'));
+                        });
+                    });
+                }
                 /* the amount only when she changed it: an untouched field writes nothing */
                 if (feeEl && fee && fee !== feeOf(cur)) {
                     chain = chain.then(function () {
@@ -866,13 +882,16 @@
                     setMsg(L('Saved: ' + did.join(', ') + '.', 'تم الحفظ: ' + did.join('، ') + '.'), true);
                 }).catch(function (err) {
                     var m = err && err.message;
-                    setMsg(m === 'duplicate-name'
+                    setMsg(m === 'duplicate-email'
+                        ? L('That email belongs to somebody else.', 'هذا الإيميل مستخدم لحساب آخر.')
+                        : (m === 'bad-email' ? L('That is not an email.', 'هذا ليس إيميلًا.')
+                        : m === 'duplicate-name'
                         ? L('That name already exists. Add something to tell them apart.', 'هذا الاسم موجود بالفعل. أضف ما يميّزه.')
                         : (m === 'only-admin-deletes'
                             ? L('Only administration deletes users.', 'الإدارة وحدها تحذف المستخدمين.')
                             : (m === 'not-admin'
                                 ? L('Only an administration account can change this.', 'الإدارة وحدها تستطيع التعديل.')
-                                : L('Could not save, try again.', 'تعذّر الحفظ، حاول مرة أخرى.'))), false);
+                                : L('Could not save, try again.', 'تعذّر الحفظ، حاول مرة أخرى.')))), false);
                 }).then(function () { btn.disabled = false; });
             });
         }
@@ -943,7 +962,7 @@
                 }
                 if (email !== emailOf(was)) {
                     chain = chain.then(function () {
-                        return postName('teacherEmailSet', { name: cur, email: email }).then(function (j) {
+                        return postName(isTeachers ? 'teacherEmailSet' : 'studentEmailSet', { name: cur, email: email }).then(function (j) {
                             if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                             if (email) emails[norm(cur)] = email; else delete emails[norm(cur)];
                             did.push(L('the email', 'الإيميل'));
@@ -1031,11 +1050,11 @@
            what the payment cycle and the receipt read, so it belongs with the name */
         /* a teacher's academy address, saved with the name he was added under */
         function saveNewEmail(name) {
-            if (!isTeachers || !canEdit) return Promise.resolve();
+            if (!canEdit) return Promise.resolve();
             var box = document.getElementById('new-email');
             var email = String((box || {}).value || '').trim().toLowerCase();
             if (!email) return Promise.resolve();
-            return postName('teacherEmailSet', { name: name, email: email })
+            return postName(isTeachers ? 'teacherEmailSet' : 'studentEmailSet', { name: name, email: email })
                 .then(function (j) {
                     if (j && j.ok) {
                         emails[norm(name)] = email;
@@ -1070,12 +1089,21 @@
         function emailOf(name) { return emails[norm(name)] || ''; }
 
         function loadEmails() {
-            if (!isTeachers) return Promise.resolve();
-            return postName('teacherAccounts', {})
+            if (isTeachers) {
+                return postName('teacherAccounts', {})
+                    .then(function (j) {
+                        if (!j || !j.ok) return;
+                        emails = {};
+                        (j.teachers || []).forEach(function (t) { if (t.email) emails[norm(t.name)] = t.email; });
+                        render();
+                    })
+                    .catch(function () {});
+            }
+            return postName('studentAccounts', {})
                 .then(function (j) {
                     if (!j || !j.ok) return;
                     emails = {};
-                    (j.teachers || []).forEach(function (t) { if (t.email) emails[norm(t.name)] = t.email; });
+                    (j.students || []).forEach(function (t) { if (t.email) emails[norm(t.name)] = t.email; });
                     render();
                 })
                 .catch(function () {});
@@ -1305,6 +1333,6 @@
     })();
     </script>
     <script src="wasl-dateface.js?v=3"></script>
-    <script src="wasl-build.js?v=18"></script>
+    <script src="wasl-build.js?v=19"></script>
 </body>
 </html>

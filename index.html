@@ -741,8 +741,9 @@
             var staff = role === 'support' || role === 'supervision';
             var box = document.getElementById('role-pass');
             document.getElementById('role-title').textContent = L('Sign in as ' + oneLabel(role), 'دخول ' + oneLabel(role));
-            if (role === 'teacher') {
-                /* his academy address is his sign-in name: he types it, with his password */
+            if (role === 'teacher' || role === 'student') {
+                /* her decision, 25 Dec 2026: both sign in with an academy address and the one
+                   password in B6. The name is only the display name now. */
                 var tw = document.getElementById('role-name-wrap');
                 if (tw) tw.classList.add('open');
                 var tn = document.getElementById('role-name');
@@ -767,36 +768,6 @@
                 pickedName = '';
                 document.getElementById('role-modal').classList.add('open');
                 setTimeout(function () { try { tn.focus(); } catch (e) {} }, 60);
-                return;
-            }
-            document.getElementById('role-pass2-wrap').style.display = 'none';
-            if (role === 'student') {
-                var sw = document.getElementById('role-name-wrap');
-                if (sw) sw.classList.add('open');
-                var s1 = document.getElementById('role-name');
-                s1.type = 'text';
-                s1.value = '';
-                s1.setAttribute('inputmode', 'text');
-                s1.setAttribute('autocomplete', 'off');
-                s1.placeholder = L('Your full name', 'اسمك الكامل');
-                document.getElementById('role-name2-wrap').style.display = 'none';
-                document.getElementById('role-name2').value = '';
-                var sp = document.getElementById('role-pass');
-                sp.type = 'password';
-                sp.value = '';
-                sp.placeholder = L('Password', 'كلمة السر');
-                var spc = document.getElementById('role-pass-caret');
-                if (spc) spc.style.display = 'none';
-                var sc = document.getElementById('role-name-caret');
-                if (sc) sc.style.display = 'none';
-                hideStaffNames();
-                document.getElementById('role-msg').textContent = L('Type your full name, pick yourself from the list, then the password.',
-                                                                   'اكتب اسمك الكامل، ثم اختر نفسك من القائمة، ثم كلمة السر.');
-                document.getElementById('role-err').textContent = '';
-                hideSuggestions();
-                pickedName = '';
-                document.getElementById('role-modal').classList.add('open');
-                setTimeout(function () { try { s1.focus(); } catch (e) {} }, 60);
                 return;
             }
             document.getElementById('role-name2-wrap').style.display = 'none';
@@ -952,23 +923,14 @@
             }
             var typed = document.getElementById('role-pass').value;
             if (role === 'student') {
-                var full = String((document.getElementById('role-name') || {}).value || '').trim().replace(/\s+/g, ' ');
+                var em = String((document.getElementById('role-name') || {}).value || '').trim();
                 var pwS = String((document.getElementById('role-pass') || {}).value || '');
                 var se = document.getElementById('role-err');
-                if (!full) { se.textContent = L('Type your name.', 'اكتب اسمك.'); return; }
-                if (full.indexOf(' ') < 0) { se.textContent = L('Type your full name.', 'اكتب اسمك الكامل.'); return; }
+                if (!em) { se.textContent = L('Type your email.', 'اكتب إيميلك.'); return; }
                 if (!pwS) { se.textContent = L('Type the password.', 'اكتب كلمة السر.'); return; }
-                var okS = pickedName && normName(pickedName) === normName(full);
-                if (!okS) {
-                    var cs = LAST_MATCHES['student'] || [];
-                    for (var si = 0; si < cs.length; si++) {
-                        if (normName(cs[si]) === normName(full)) { full = cs[si]; okS = true; break; }
-                    }
-                }
-                if (!okS) { se.textContent = L('Pick yourself from the list after the first name.', 'اختر نفسك من القائمة بعد الاسم الأول.'); return; }
                 fetch((window.WASL_CONFIG || {}).SCRIPT_URL, {
                     method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({ action: 'login', role: 'student', name: full, pass: pwS })
+                    body: JSON.stringify({ action: 'studentLogin', email: em, pass: pwS })
                 }).then(function (r) { return r.json(); }).then(function (j) {
                     if (!j || !j.ok) throw new Error((j && j.error) || 'failed');
                     saveRole('student', '', j.name, j.token, j.exp);
@@ -977,8 +939,10 @@
                 }).catch(function (e) {
                     var m = e && e.message;
                     se.textContent = m === 'wrong-password' ? L('Wrong password.', 'كلمة السر غير صحيحة.')
+                        : m === 'unknown-email' ? L('No student has that email.', 'لا يوجد طالب بهذا الإيميل.')
+                        : m === 'missing-email' ? L('Type your email.', 'اكتب إيميلك.')
+                        : m === 'use-address' ? L('Sign in with your email.', 'ادخل بإيميلك.')
                         : m === 'no-start-password' ? L('Ask administration for the password.', 'اطلب كلمة السر من الإدارة.')
-                        : m === 'unknown-name' ? L('Pick yourself from the list.', 'اختر نفسك من القائمة.')
                         : L('Cannot sign in right now, try again.', 'تعذّر تسجيل الدخول الآن، حاول مرة أخرى.');
                 });
                 return;
@@ -1104,16 +1068,6 @@
                 });
         });
         document.getElementById('role-name').addEventListener('input', function () {
-            if (pending === 'student') {
-                /* the list opens when the first name he has typed is complete - the whole of a
-                   student's first name - and never on part of it */
-                pickedName = '';
-                var typedName = String(this.value || '');
-                var firstWord = typedName.trim().split(/\s+/)[0] || '';
-                if (!firstWord) { hideSuggestions(); return; }
-                showSuggestions('student', firstWord);
-                return;
-            }
             if (pending && STAFF_ROLES[pending] && staffNames && staffNames.length) showStaffNames(this.value);
         });
         document.getElementById('role-name').addEventListener('focus', function () {
@@ -1187,6 +1141,6 @@
     })();
     </script>
     <script src="wasl-dateface.js?v=3"></script>
-    <script src="wasl-build.js?v=18"></script>
+    <script src="wasl-build.js?v=19"></script>
 </body>
 </html>

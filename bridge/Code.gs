@@ -17,7 +17,7 @@ var TABS = { teacher: 'Teacher', student: 'Student', daily: 'Daily', monthly: 'M
 var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
-var VERSION = 94;
+var VERSION = 95;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -107,6 +107,7 @@ function doPost(e) {
     var action = body.action || 'add';
     if (action === 'login') return json(staffLogin(body));
     if (action === 'teacherLogin') return json(teacherLogin(body));
+    if (action === 'studentLogin') return json(studentLogin(body));
     if (action === 'teacherPassSet') return json(teacherPassSet(body));
     if (action === 'checkRole') return json(checkRole(body));
     requireToken(body, null);
@@ -129,6 +130,8 @@ function doPost(e) {
     if (action === 'recent') return json(recentAdditions(body));
     if (action === 'staffLogin') return json(staffLogin(body));
     if (action === 'teacherEmailSet') return json(teacherEmailSet(body));
+    if (action === 'studentEmailSet') return json(studentEmailSet(body));
+    if (action === 'studentAccounts') return json({ ok: true, version: VERSION, students: readStudentRows() });
     if (action === 'teacherStartPassSet') return json(teacherStartPassSet(body));
     if (action === 'secretList') return json(secretList(body));
     if (action === 'secretSet') return json(secretSet(body));
@@ -555,10 +558,10 @@ function newToken() {
   return raw.slice(0, 32);
 }
 
-function saveToken(name, role) {
+function saveToken(name, role, email) {
   var token = newToken();
   var exp = new Date().getTime() + TOKEN_HOURS * 3600 * 1000;
-  var payload = JSON.stringify({ name: String(name || ''), role: String(role || ''), exp: exp });
+  var payload = JSON.stringify({ name: String(name || ''), role: String(role || ''), email: String(email || ''), exp: exp });
   try {
     CacheService.getScriptCache().put(TOKEN_PREFIX + token, payload, TOKEN_HOURS * 3600);
   } catch (e) {}
@@ -708,19 +711,9 @@ function staffLogin(body) {
   var name = cleanName(body.name);
   var pass = String(body.pass == null ? '' : body.pass);
   if (role === 'teacher') throw new Error('use-address');
-  if (role === 'student') {
-    /* a student signs in with his full name and the one password in Settings B6, the same one
-       the teachers start with */
-    var names = readNames(role);
-    var hit = '';
-    for (var n = 0; n < names.length; n++) if (normText(names[n]) === normText(name)) { hit = names[n]; break; }
-    if (!hit) throw new Error('unknown-name');
-    var startS = startTeacherPass();
-    if (!startS) throw new Error('no-start-password');
-    if (pass !== startS) throw new Error('wrong-password');
-    var made0 = saveToken(hit, role);
-    return { ok: true, version: VERSION, role: role, name: made0.name, token: made0.token, exp: made0.exp };
-  }
+  /* her decision, 25 Dec 2026: a student signs in by address too. The name route is gone, so
+     nothing can slip in by typing a name after the door was closed. */
+  if (role === 'student') throw new Error('use-address');
   if (STAFF_ROLES.indexOf(role) < 0) throw new Error('unknown role');
   var rows = activeStaffForRole(role);
   var person = null;
@@ -3734,7 +3727,14 @@ function deviceBySub(sh, sub) {
 function deviceRegister(body) {
   var role = String((body && body.__role) || '');
   if (role !== 'teacher' && role !== 'student') throw new Error('not-a-phone-role');
+  /* a student's phone belongs to his academy address; a teacher's to his own name */
   var person = cleanName(body && body.__staff);
+  if (role === 'student') {
+    var mine = null, rows = readStudentRows();
+    for (var i = 0; i < rows.length; i++) if (normText(rows[i].name) === normText(person)) mine = rows[i];
+    if (!mine || !mine.email) return { ok: true, version: VERSION, state: 'no-email' };
+    person = mine.email;
+  }
   var sub = String((body && body.sub) || '').trim();
   if (!sub || sub.length < 8) throw new Error('bad-device');
   var lock = LockService.getScriptLock();
@@ -4116,6 +4116,81 @@ var FORCE_TEACHER_CHANGE = false;
 /* The teacher's row already carries his place, age, language and Zoom link. The account columns
    are added after whatever the row already has, found by their own header, so nothing that is
    already written is moved or overwritten. */
+/* her decision, 25 Dec 2026: a student signs in with an academy email she makes for him, not
+   with his name. The name stays the display name on cards and reports. */
+var STUDENT_ACCOUNT_COLS = ['البريد'];
+
+function studentCols() {
+  var sh = tab('student');
+  var last = Math.max(sh.getLastColumn(), 1);
+  var head = sh.getRange(1, 1, 1, last).getDisplayValues()[0].map(function (h) { return String(h).trim(); });
+  var added = false;
+  for (var i = 0; i < STUDENT_ACCOUNT_COLS.length; i++) {
+    if (head.indexOf(STUDENT_ACCOUNT_COLS[i]) < 0) {
+      last += 1;
+      sh.getRange(1, last).setValue(STUDENT_ACCOUNT_COLS[i]).setFontWeight('bold');
+      head.push(STUDENT_ACCOUNT_COLS[i]);
+      added = true;
+    }
+  }
+  if (added) { try { sh.setFrozenRows(1); } catch (e) {} }
+  var at = {};
+  for (var k = 0; k < head.length; k++) at[head[k]] = k + 1;
+  return { sh: sh, at: at, cols: head.length };
+}
+function readStudentRows() {
+  var c = studentCols();
+  var sh = c.sh;
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var v = sh.getRange(2, 1, last - 1, c.cols).getDisplayValues();
+  var out = [];
+  for (var i = 0; i < v.length; i++) {
+    var name = cleanName(v[i][0]);
+    if (!name) continue;
+    out.push({ row: i + 2, name: name, email: String(v[i][c.at['البريد'] - 1] || '').trim().toLowerCase() });
+  }
+  return out;
+}
+function studentByEmail(email) {
+  var want = String(email || '').trim().toLowerCase();
+  if (!want) return null;
+  var rows = readStudentRows();
+  for (var i = 0; i < rows.length; i++) if (rows[i].email && rows[i].email === want) return rows[i];
+  return null;
+}
+/* a student signs in with the academy address she made for him and the one password in B6 */
+function studentLogin(body) {
+  var email = String((body && body.email) || '').trim().toLowerCase();
+  var pass = String((body && body.pass) == null ? '' : body.pass);
+  if (!email) throw new Error('missing-email');
+  var t = studentByEmail(email);
+  if (!t) throw new Error('unknown-email');
+  var start = startTeacherPass();
+  if (!start) throw new Error('no-start-password');
+  if (pass !== start) throw new Error('wrong-password');
+  var made = saveToken(t.name, 'student', email);
+  return { ok: true, version: VERSION, role: 'student', name: t.name, email: email, token: made.token, exp: made.exp };
+}
+/* she fills the address on the student's card, the same way as a teacher's */
+function studentEmailSet(body) {
+  requireScheduleEditor(body);
+  var name = cleanName(body && body.name);
+  var email = String((body && body.email) || '').trim().toLowerCase();
+  if (!name) throw new Error('missing name');
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('bad-email');
+  var rows = readStudentRows();
+  var mine = null;
+  for (var i = 0; i < rows.length; i++) if (normText(rows[i].name) === normText(name)) mine = rows[i];
+  if (!mine) throw new Error('unknown-name');
+  for (var k = 0; k < rows.length; k++) {
+    if (rows[k].row !== mine.row && email && rows[k].email === email) throw new Error('duplicate-email');
+  }
+  var c = studentCols();
+  c.sh.getRange(mine.row, c.at['البريد']).setValue(email);
+  return { ok: true, version: VERSION, students: readStudentRows() };
+}
+
 function teacherCols() {
   var sh = tab('teacher');
   var last = Math.max(sh.getLastColumn(), 1);
