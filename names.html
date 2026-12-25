@@ -325,10 +325,10 @@
             var stateLbl = document.getElementById('lbl-new-state');
             if (stateLbl) stateLbl.textContent = L('State / province', 'الولاية / المحافظة');
             document.getElementById('lbl-new-lang').textContent = L('Language', 'اللغة');
-            /* the language belongs to the student, where it decides which rate applies:
-               a teacher has two rates of his own, so the field is not on his page at all */
+            /* the language is on both records: it is the language of that person's messages,
+               and on a student's record it also decides which rate applies */
             var langRow = document.getElementById('lang-row');
-            if (langRow) langRow.style.display = isTeachers ? 'none' : '';
+            if (langRow) langRow.style.display = '';
             /* the start date belongs to the student's own record, like his age */
             var sinceRow = document.getElementById('since-row');
             if (sinceRow) sinceRow.style.display = isTeachers ? 'none' : '';
@@ -687,6 +687,11 @@
                           + '<label class="fld">' + L('State / province', 'الولاية / المحافظة') + '</label>'
                           + '<input type="text" id="st-' + i + '" value="' + esc(states[norm(names[i])] || '') + '" autocomplete="off" autocapitalize="words" spellcheck="false">'
                           + '<div class="pick-panel" id="stl-' + i + '"></div>'
+                          + '<label class="fld">' + L('Language', 'اللغة') + '</label>'
+                          + '<select id="tl-' + i + '">'
+                          + '<option value="ar"' + ((langs[norm(names[i])] || 'ar') === 'ar' ? ' selected' : '') + '>' + L('Arabic', 'عربي') + '</option>'
+                          + '<option value="en"' + (langs[norm(names[i])] === 'en' ? ' selected' : '') + '>' + L('English', 'إنجليزي') + '</option>'
+                          + '</select>'
                           + '<label class="fld">' + L('Zoom link', 'رابط الزوم') + '</label>'
                           + '<input type="text" id="zm-' + i + '" inputmode="url" value="' + esc(zooms[norm(names[i])] || '') + '" placeholder="https://zoom.us/j/…">'
                           + '<div class="pair">'
@@ -1052,9 +1057,13 @@
                 var zoomEl2 = document.getElementById('zm-' + i);
                 var zoom2 = zoomEl2 ? String(zoomEl2.value || '').trim() : undefined;
                 var zoomChanged = zoom2 !== undefined && zoom2 !== (zooms[norm(was)] || '');
-                if ((zone && zone !== (zones[norm(was)] || '')) || zoomChanged) {
+                var langEl = document.getElementById('tl-' + i);
+                var langWanted = langEl ? String(langEl.value || '') : '';
+                var langChanged = !!langEl && langWanted !== (langs[norm(was)] || 'ar');
+                if ((zone && zone !== (zones[norm(was)] || '')) || zoomChanged || langChanged) {
                     chain = chain.then(function () {
                         var payload = { name: cur, role: kind };
+                        if (langChanged) payload.lang = langWanted;
                         if (zone) payload.zone = zone;
                         if (zoom2 !== undefined) payload.zoom = zoom2;
                         payload.zone_label = String(zoneText || '').trim();
@@ -1066,6 +1075,7 @@
                             if (zoom2 !== undefined) { zooms[norm(cur)] = zoom2; did.push(L('the link', 'الرابط')); }
                             if (String(zoneText || '').trim()) zoneLabels[norm(cur)] = String(zoneText || '').trim();
                             if (stT) states[norm(cur)] = String(stT.value || '').trim();
+                            if (langChanged) { langs[norm(cur)] = langWanted === 'en' ? 'en' : 'ar'; did.push(L('the language', 'اللغة')); }
                         });
                     });
                 }
@@ -1354,8 +1364,7 @@
                 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                 body: JSON.stringify({ action: 'add', kind: kind, name: name, pass: String(role.pass || ''),
                                        zone: zone, age: ageEl ? ageEl.value : '',
-                                       /* a teacher carries no language: it is the student's */
-                                       lang: isTeachers ? '' : ((document.getElementById('new-lang') || {}).value || ''),
+                                       lang: (document.getElementById('new-lang') || {}).value || '',
                                        since: isTeachers ? '' : ((document.getElementById('new-since') || {}).value || ''),
                                        zoom: (document.getElementById('new-zoom') || {}).value || '',
                                        state: (document.getElementById('new-state') || {}).value || '',
