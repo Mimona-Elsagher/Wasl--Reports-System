@@ -524,7 +524,43 @@
        the bell that opens her notifications. A toggle, so nobody mistakes it for a second bell:
        on fills it and slides the knob across, off empties it and slides back. Turning it off
        really stops the sender reaching this phone. */
+    /* our own word for a blocked phone: the browser asks once and then stays silent, so the
+       only way she learns the permission is still refused is if we say it here, plainly, with
+       where to allow it. It never pretends to be a browser prompt. */
+    function pushNote(text) {
+        var old = document.getElementById('hub-push-note');
+        if (old && old.parentNode) old.parentNode.removeChild(old);
+        if (!text) return;
+        var el = document.createElement('div');
+        el.id = 'hub-push-note';
+        el.className = 'push-note';
+        el.setAttribute('role', 'status');
+        el.textContent = text;
+        var row = document.querySelector('.top-row');
+        if (row && row.parentNode) row.parentNode.insertBefore(el, row.nextSibling);
+    }
+    function blockedText() {
+        return L("Notifications are blocked - allow them in this site's settings in the browser",
+                 '\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a \u0645\u062d\u0638\u0648\u0631\u0629 \u00b7 \u0627\u0633\u0645\u062d\u064a \u0628\u0647\u0627 \u0645\u0646 \u0625\u0639\u062f\u0627\u062f\u0627\u062a \u0627\u0644\u0645\u0648\u0642\u0639 \u0641\u064a \u0627\u0644\u0645\u062a\u0635\u0641\u062d');
+    }
+    function permission() {
+        try { return (window.Notification && Notification.permission) || 'default'; } catch (e) { return 'default'; }
+    }
+
     function pushSwitch() {
+        var box = document.createElement('div');
+        box.className = 'push-box';
+        box.id = 'hub-push-box';
+        /* the switch alone said nothing about what it switches: a bell and the word sit beside
+           it, in the same control, so the top row still reads at a glance */
+        var mark = document.createElement('span');
+        mark.className = 'push-bell-icon';
+        mark.setAttribute('aria-hidden', 'true');
+        mark.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8.6a6 6 0 1 0-12 0c0 5-2 6.4-2 6.4h16s-2-1.4-2-6.4"/><path d="M13.7 18.4a2 2 0 0 1-3.4 0"/></svg>';
+        var name = document.createElement('span');
+        name.className = 'push-name';
+        name.id = 'hub-push-name';
+        name.textContent = L('Notifications', '\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a');
         var btn = document.createElement('button');
         btn.type = 'button';
         btn.id = 'hub-push';
@@ -550,9 +586,16 @@
             Promise.resolve(act)['catch'](function () { return 'off'; }).then(function () {
                 btn.disabled = false;
                 say(WASL_PUSH.state());
+                /* turning it on is the moment to say the permission is still refused: granted,
+                   and there is nothing to tell her, so nothing is shown */
+                if (!was && permission() !== 'granted') pushNote(blockedText());
+                else if (permission() === 'granted') pushNote('');
             });
         });
-        return btn;
+        box.appendChild(mark);
+        box.appendChild(name);
+        box.appendChild(btn);
+        return box;
     }
 
     function paintMissing() {
