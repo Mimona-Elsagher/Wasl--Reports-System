@@ -212,6 +212,13 @@
             menu.appendChild(set);
         }
 
+        /* her own switch, beside the language pill: on or off, and nothing else in that row
+           changes - the bell stays exactly the bell she knows */
+        if ((role.role === 'student' || role.role === 'teacher') && window.WASL_PUSH && WASL_PUSH.ready) {
+            var bar = document.querySelector('.top-row');
+            if (bar) bar.appendChild(pushSwitch());
+        }
+
         /* a student's own schedule: its own page, the same way the two reports open */
         if (role.role === 'student') {
             var mine = document.createElement('a');
@@ -446,8 +453,6 @@
         var h = document.createElement('h2');
         h.textContent = L('Notifications', 'التنبيهات');
         box.appendChild(h);
-        /* the switch is held back until its merged version is seen: no second bell, no
-           control that has not been looked at */
         notes.forEach(function (n) {
             var note = document.createElement('div');
             /* the renewal reminder is a letter from the academy, not a warning: its own block,
@@ -515,45 +520,39 @@
         }).catch(function () { settledNotices = []; });
     }
 
-    /* The phone's own notifications: one switch, at the head of the notifications list the bell
-       opens. A filled bell when they are on, a struck one when they are off, and turning them off
+    /* The phone's own notifications: its own switch, next to the language pill and separate from
+       the bell that opens her notifications. A toggle, so nobody mistakes it for a second bell:
+       on fills it and slides the knob across, off empties it and slides back. Turning it off
        really stops the sender reaching this phone. */
-    function pushSwitchRow() {
-        var BELL_ON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
-            + '<path d="M12 2.4a6.2 6.2 0 0 0-6.2 6.2c0 5-2.1 6.5-2.1 6.5h16.6s-2.1-1.5-2.1-6.5A6.2 6.2 0 0 0 12 2.4z"/>'
-            + '<path d="M13.9 18.6a2.2 2.2 0 0 1-3.8 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
-        var BELL_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-            + '<path d="M18 8.6a6 6 0 0 0-9.1-5.2"/><path d="M6.3 6.3A6 6 0 0 0 6 8.6c0 5-2 6.4-2 6.4h13"/>'
-            + '<path d="M13.7 18.4a2 2 0 0 1-3.4 0"/><path d="M3 3l18 18"/></svg>';
-        var row = document.createElement('button');
-        row.type = 'button';
-        row.id = 'hub-push';
-        row.className = 'push-row';
+    function pushSwitch() {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = 'hub-push';
+        btn.className = 'push-toggle';
         var say = function (st) {
             var on = st === 'on';
-            row.innerHTML = '<span class="push-bell">' + (on ? BELL_ON : BELL_OFF) + '</span>';
             var words = on
                 ? L('Notifications on', '\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a \u0645\u0641\u0639\u0651\u0644\u0629')
                 : L('Notifications off', '\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a \u0645\u062a\u0648\u0642\u0641\u0629');
-            var words2 = document.createElement('span');
-            words2.className = 'push-words';
-            words2.textContent = words;
-            row.appendChild(words2);
-            row.setAttribute('aria-label', words);
-            row.setAttribute('data-on', on ? '1' : '0');
+            btn.setAttribute('data-on', on ? '1' : '0');
+            btn.setAttribute('aria-label', words);
+            btn.setAttribute('title', words);
+            btn.setAttribute('role', 'switch');
+            btn.setAttribute('aria-checked', on ? 'true' : 'false');
+            btn.innerHTML = '<span class="push-knob"></span>';
         };
         say(window.WASL_PUSH ? WASL_PUSH.state() : 'off');
-        row.addEventListener('click', function () {
+        btn.addEventListener('click', function () {
             if (!window.WASL_PUSH) return;
             var was = WASL_PUSH.state() === 'on';
-            row.disabled = true;
+            btn.disabled = true;
             var act = was ? WASL_PUSH.turnOff() : WASL_PUSH.turnOn();
             Promise.resolve(act)['catch'](function () { return 'off'; }).then(function () {
-                row.disabled = false;
+                btn.disabled = false;
                 say(WASL_PUSH.state());
             });
         });
-        return row;
+        return btn;
     }
 
     function paintMissing() {
