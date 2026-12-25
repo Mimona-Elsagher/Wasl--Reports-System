@@ -1228,7 +1228,9 @@
             if (!String((zoomBox || {}).value || '').trim()) {
                 setMsg(L('Add the Zoom link.', 'حط رابط الزوم.'), false); return;
             }
-            if (!String((ageBox2 || {}).value || '').trim()) {
+            /* the age belongs to a student only: the teacher form has no age field at all,
+               so asking for one there blocked every teacher she tried to add */
+            if (!isTeachers && !String((ageBox2 || {}).value || '').trim()) {
                 setMsg(L('Type the age.', 'اكتب العمر.'), false); return;
             }
             var url = (window.WASL_CONFIG || {}).SCRIPT_URL;
