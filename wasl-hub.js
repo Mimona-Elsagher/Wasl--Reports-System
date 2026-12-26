@@ -596,6 +596,25 @@
             btn.innerHTML = '<span class="push-knob"></span>';
         };
         say(window.WASL_PUSH ? WASL_PUSH.state() : 'off');
+        /* until the push service has finished loading, the switch says so and does not take a
+           tap: a tap that silently does nothing reads as a broken switch */
+        function waiting(on) {
+            btn.disabled = !!on;
+            btn.setAttribute('data-wait', on ? '1' : '0');
+            if (on) {
+                var w = L('Starting', '\u062c\u0627\u0631\u064d \u0627\u0644\u062a\u062c\u0647\u064a\u0632');
+                btn.setAttribute('aria-label', w);
+                btn.setAttribute('title', w);
+            }
+        }
+        var readyNow = !window.WASL_PUSH || !WASL_PUSH.whenReady || !!(WASL_PUSH.sdkReady && WASL_PUSH.sdkReady());
+        waiting(!readyNow);
+        if (!readyNow) {
+            Promise.resolve(WASL_PUSH.whenReady).then(function () {
+                waiting(false);
+                say(WASL_PUSH.state());
+            }, function () { waiting(false); say(WASL_PUSH.state()); });
+        }
         btn.addEventListener('click', function () {
             if (!window.WASL_PUSH) return;
             var was = WASL_PUSH.state() === 'on';

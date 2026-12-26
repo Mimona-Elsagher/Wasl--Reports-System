@@ -19,6 +19,8 @@
     function quiet() {
         return {
             ready: false,
+            sdkReady: function () { return false; },
+            whenReady: Promise.resolve(false),
             state: function () { return 'off'; },
             bind: function () { return Promise.resolve('off'); },
             forget: function () { return Promise.resolve(); }
@@ -27,6 +29,11 @@
     if (!APP_ID || !VERIFIED) { window.WASL_PUSH = quiet(); return; }
 
     var api = null;
+    /* the switch waits on this: a tap in the first second, before the push service has loaded,
+       used to do nothing at all and look like a broken switch */
+    var readyResolve = null;
+    var readyPromise = new Promise(function (res) { readyResolve = res; });
+    function sdkReady() { return !!api; }
 
     function session() {
         try {
@@ -193,7 +200,8 @@
             var perm = 'default';
             try { perm = (window.Notification && Notification.permission) || 'default'; } catch (e) {}
             if (perm === 'default') return bind();
-        })['catch'](function () {});
+        })['catch'](function () {})
+          .then(function () { if (readyResolve) readyResolve(!!api); });
     });
 
     /* opening the app is also how a waiting phone learns it was allowed */
@@ -210,6 +218,7 @@
         })['catch'](function () { return state(); });
     }
 
-    window.WASL_PUSH = { ready: true, state: state, bind: bind, forget: forget, refresh: refresh,
+    window.WASL_PUSH = { ready: true, sdkReady: sdkReady, whenReady: readyPromise,
+                         state: state, bind: bind, forget: forget, refresh: refresh,
                          turnOff: turnOff, turnOn: turnOn };
 })();
