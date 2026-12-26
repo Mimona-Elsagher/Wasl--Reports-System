@@ -539,7 +539,25 @@
         var row = document.querySelector('.top-row');
         if (row && row.parentNode) row.parentNode.insertBefore(el, row.nextSibling);
     }
+    /* an iPhone in a browser tab has no notification setting to point at: web push only exists
+       once the site is on the Home Screen. Saying "browser settings" there would send her looking
+       for a switch that is not there, so the line names the step that actually exists. */
+    function iosInBrowser() {
+        var ua = '';
+        try { ua = String((navigator && navigator.userAgent) || ''); } catch (e) {}
+        var ios = /iPhone|iPad|iPod/.test(ua);
+        try { if (!ios && navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ios = true; } catch (e) {}
+        if (!ios) return false;
+        var home = false;
+        try { home = !!window.navigator.standalone; } catch (e) {}
+        try { if (!home && window.matchMedia) home = matchMedia('(display-mode: standalone)').matches; } catch (e) {}
+        return !home;
+    }
     function blockedText() {
+        if (iosInBrowser()) {
+            return L('Add Wasl to your Home Screen, open it from the icon, then turn notifications on',
+                     '\u0623\u0636\u064a\u0641\u064a \u0627\u0644\u062a\u0637\u0628\u064a\u0642 \u0625\u0644\u0649 \u0627\u0644\u0634\u0627\u0634\u0629 \u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629\u060c \u0648\u0627\u0641\u062a\u062d\u064a\u0647 \u0645\u0646 \u0627\u0644\u0623\u064a\u0642\u0648\u0646\u0629\u060c \u062b\u0645 \u0634\u063a\u0651\u0644\u064a \u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a');
+        }
         return L("Notifications are blocked - allow them in this site's settings in the browser",
                  '\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a \u0645\u062d\u0638\u0648\u0631\u0629 \u00b7 \u0627\u0633\u0645\u062d\u064a \u0628\u0647\u0627 \u0645\u0646 \u0625\u0639\u062f\u0627\u062f\u0627\u062a \u0627\u0644\u0645\u0648\u0642\u0639 \u0641\u064a \u0627\u0644\u0645\u062a\u0635\u0641\u062d');
     }

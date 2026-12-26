@@ -112,7 +112,8 @@
         });
     }
 
-    function turnOn() { return bind(); }
+    /* the tap path: the prompt is asked for here, synchronously, then the rest follows */
+    function turnOn() { return bind(askPermissionNow()); }
 
     function waitForSub(tries) {
         tries = tries || 0;
@@ -123,17 +124,28 @@
         });
     }
 
-    function bind() {
+    /* iOS only shows the permission prompt while the tap is still being handled. Anything that
+       waits first - a detach, a fetch, a promise chain - loses the gesture and the prompt never
+       appears, so the request is started the moment the switch is tapped and carried in. */
+    function askPermissionNow() {
+        try {
+            if (api && api.Notifications && api.Notifications.requestPermission) {
+                return Promise.resolve(api.Notifications.requestPermission())['catch'](function () {});
+            }
+        } catch (e) {}
+        return Promise.resolve(false);
+    }
+
+    function bind(asked) {
         var me = session();
         if (!api || !me) return Promise.resolve('off');
         var o = readOwner();
+        /* the ask may already be running from the tap itself */
+        var asking = asked || null;
         /* another person was on this phone: detach them before this one is bound */
         var first = (o && (o.name !== me.name || o.token !== me.token)) ? detach() : Promise.resolve();
         return first.then(function () {
-            var ask = (api.Notifications && api.Notifications.requestPermission)
-                ? api.Notifications.requestPermission()
-                : Promise.resolve(false);
-            return Promise.resolve(ask)['catch'](function () {});
+            return asking || askPermissionNow();
         }).then(function () {
             try { api.login(me.name); } catch (e) {}
             try { return api.User.PushSubscription.optIn(); } catch (e) {}

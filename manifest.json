@@ -1,7 +1,7 @@
 {
   "name": "Wasl Academy Reports",
   "short_name": "Wasl Reports System",
-  "start_url": "index.html",
+  "start_url": "./hub.html",
   "display": "standalone",
   "background_color": "#4B3621",
   "theme_color": "#6F4E37",
@@ -12,5 +12,7 @@
       "type": "image/png",
       "purpose": "any maskable"
     }
-  ]
+  ],
+  "id": "./",
+  "scope": "./"
 }
