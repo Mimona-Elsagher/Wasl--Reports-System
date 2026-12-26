@@ -539,30 +539,43 @@
         var row = document.querySelector('.top-row');
         if (row && row.parentNode) row.parentNode.insertBefore(el, row.nextSibling);
     }
-    /* an iPhone in a browser tab has no notification setting to point at: web push only exists
-       once the site is on the Home Screen. Saying "browser settings" there would send her looking
-       for a switch that is not there, so the line names the step that actually exists. */
-    function iosInBrowser() {
-        var ua = '';
+    /* Where the person actually has to go to allow this. A blocked site cannot ask again, so a
+       generic "site settings" sends her hunting; the line names the phone's own path instead.
+       Three cases, one or two short lines each. */
+    function platform() {
+        var ua = '', plat = '', touch = 0;
         try { ua = String((navigator && navigator.userAgent) || ''); } catch (e) {}
-        var ios = /iPhone|iPad|iPod/.test(ua);
-        try { if (!ios && navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ios = true; } catch (e) {}
-        if (!ios) return false;
+        try { plat = String((navigator && navigator.platform) || ''); } catch (e) {}
+        try { touch = Number((navigator && navigator.maxTouchPoints) || 0); } catch (e) {}
+        var ios = /iPhone|iPad|iPod/.test(ua) || (plat === 'MacIntel' && touch > 1);
         var home = false;
         try { home = !!window.navigator.standalone; } catch (e) {}
         try { if (!home && window.matchMedia) home = matchMedia('(display-mode: standalone)').matches; } catch (e) {}
-        return !home;
+        if (ios) return home ? 'ios-home' : 'ios-tab';
+        if (/Android/.test(ua)) return 'android';
+        return 'other';
+    }
+    /* what the browser itself says, read fresh at the moment of the tap */
+    function permission() {
+        try { return (window.Notification && Notification.permission) || 'default'; } catch (e) { return 'default'; }
     }
     function blockedText() {
-        if (iosInBrowser()) {
-            return L('Add Wasl to your Home Screen, open it from the icon, then turn notifications on',
-                     '\u0623\u0636\u064a\u0641\u064a \u0627\u0644\u062a\u0637\u0628\u064a\u0642 \u0625\u0644\u0649 \u0627\u0644\u0634\u0627\u0634\u0629 \u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629\u060c \u0648\u0627\u0641\u062a\u062d\u064a\u0647 \u0645\u0646 \u0627\u0644\u0623\u064a\u0642\u0648\u0646\u0629\u060c \u062b\u0645 \u0634\u063a\u0651\u0644\u064a \u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a');
+        var p = platform();
+        if (p === 'ios-tab') {
+            /* first, because in a Safari tab nothing else can work at all */
+            return L('Add Wasl\u00a0System to your Home Screen, open it from the icon, then turn notifications on',
+                     '\u0623\u0636\u064a\u0641\u064a Wasl\u00a0System \u0625\u0644\u0649 \u0627\u0644\u0634\u0627\u0634\u0629 \u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629\u060c \u0648\u0627\u0641\u062a\u062d\u064a\u0647 \u0645\u0646 \u0627\u0644\u0623\u064a\u0642\u0648\u0646\u0629\u060c \u062b\u0645 \u0634\u063a\u0651\u0644\u064a \u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a');
+        }
+        if (p === 'ios-home') {
+            return L('Notifications are off - Settings \u203a Notifications \u203a Wasl\u00a0System, turn it on',
+                     '\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a \u0645\u062d\u0638\u0648\u0631\u0629 \u00b7 \u0627\u0644\u0625\u0639\u062f\u0627\u062f\u0627\u062a \u203a \u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a \u203a Wasl\u00a0System\u060c \u0648\u0634\u063a\u0651\u0644\u064a\u0647\u0627');
+        }
+        if (p === 'android') {
+            return L('Notifications are off - Settings \u203a Apps \u203a browser \u203a Notifications, then allow the site',
+                     '\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a \u0645\u062d\u0638\u0648\u0631\u0629 \u00b7 \u0627\u0644\u0625\u0639\u062f\u0627\u062f\u0627\u062a \u203a \u0627\u0644\u062a\u0637\u0628\u064a\u0642\u0627\u062a \u203a \u0627\u0644\u0645\u062a\u0635\u0641\u062d \u203a \u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a\u060c \u062b\u0645 \u0627\u0633\u0645\u062d\u064a \u0644\u0644\u0645\u0648\u0642\u0639');
         }
         return L("Notifications are blocked - allow them in this site's settings in the browser",
                  '\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a \u0645\u062d\u0638\u0648\u0631\u0629 \u00b7 \u0627\u0633\u0645\u062d\u064a \u0628\u0647\u0627 \u0645\u0646 \u0625\u0639\u062f\u0627\u062f\u0627\u062a \u0627\u0644\u0645\u0648\u0642\u0639 \u0641\u064a \u0627\u0644\u0645\u062a\u0635\u0641\u062d');
-    }
-    function permission() {
-        try { return (window.Notification && Notification.permission) || 'default'; } catch (e) { return 'default'; }
     }
 
     function pushSwitch() {

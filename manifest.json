@@ -1,6 +1,6 @@
 {
-  "name": "Wasl Academy Reports",
-  "short_name": "Wasl Reports System",
+  "name": "Wasl System",
+  "short_name": "Wasl System",
   "start_url": "./hub.html",
   "display": "standalone",
   "background_color": "#4B3621",
