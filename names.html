@@ -718,10 +718,8 @@
                           + '<div class="pair">'
                           + '<div><label class="fld">' + L('Age', 'العمر') + '</label>'
                           + '<input type="number" id="ea-' + i + '" min="0" max="120" inputmode="numeric" value="' + esc(ages[norm(names[i])] || '') + '"></div>'
-                          + '<div><label class="fld">' + L('Language', 'اللغة') + '</label>'
-                          /* both choices follow the page's language, never a fixed word */
-                          + '<select id="el-' + i + '"><option value="ar"' + (langs[norm(names[i])] === 'en' ? '' : ' selected') + '>' + L('Arabic', 'عربي') + '</option>'
-                          + '<option value="en"' + (langs[norm(names[i])] === 'en' ? ' selected' : '') + '>' + L('English', 'إنجليزي') + '</option></select></div>'
+                          /* the language is one control, on its own row above: this card used to
+                             carry a second one beside Age, and two fields for one value is a trap */
                           + '</div>'
                           + '<label class="fld">' + L('Started on', 'بدأ من') + '</label>'
                           + '<input type="date" id="es-' + i + '" data-since="' + esc(sinces[norm(names[i])] || '') + '" value="' + esc(sinces[norm(names[i])] || '') + '">'
@@ -938,7 +936,7 @@
             var nameEl = document.getElementById('nm-' + i);
             var placeEl = document.getElementById('ez-' + i);
             var ageEl = document.getElementById('ea-' + i);
-            var langEl = document.getElementById('el-' + i);
+            var langEl = document.getElementById('tl-' + i);
             var sinceEl = document.getElementById('es-' + i);
             var to = String((nameEl || {}).value || '').replace(/\s+/g, ' ').trim();
             if (!to) { setMsg(L('Type a name first.', 'اكتب الاسم أولًا.'), false); return; }
@@ -1480,6 +1478,6 @@
     })();
     </script>
     <script src="wasl-dateface.js?v=3"></script>
-    <script src="wasl-build.js?v=27"></script>
+    <script src="wasl-build.js?v=28"></script>
 </body>
 </html>
