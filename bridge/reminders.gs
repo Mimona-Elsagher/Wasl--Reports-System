@@ -152,7 +152,28 @@ function pushSend_(live, payload) {
     muteHttpExceptions: true
   });
   var code = res.getResponseCode();
-  return { ok: code >= 200 && code < 300, code: code };
+  var out = { ok: false, code: code, recipients: 0, id: '', errors: '' };
+  var body = '';
+  try { body = res.getContentText() || ''; } catch (e) { body = ''; }
+  if (code >= 200 && code < 300) {
+    var j = null;
+    try { j = JSON.parse(body); } catch (e) { j = null; }
+    if (j) {
+      out.id = String(j.id || '');
+      out.recipients = Number(j.recipients || 0);
+      if (j.errors && j.errors.length) out.errors = JSON.stringify(j.errors);
+    }
+    /* A send that reached nobody is not a send. The service answers 200 with zero recipients
+       when no phone matches the name - a phone that is opted out, or one whose push service
+       identity is not the person's. Treating that as success hid exactly that fault on
+       26 Dec, so it is a failure here and it says so in the execution log. */
+    out.ok = out.recipients > 0;
+  }
+  if (!out.ok) {
+    console.error('Wasl push reached nobody: HTTP ' + code + ', recipients ' + out.recipients
+      + (out.errors ? ', errors ' + out.errors : '') + ' - "' + String(payload.headings && payload.headings.en || '') + '"');
+  }
+  return out;
 }
 
 

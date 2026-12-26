@@ -74,6 +74,33 @@
     function optedIn() {
         try { return !!(api.User && api.User.PushSubscription && api.User.PushSubscription.optedIn); } catch (e) { return false; }
     }
+    /* who the push service thinks this phone belongs to: '' when nobody, null when this SDK
+       does not expose it (then there is nothing to check and login is simply called) */
+    function externalId() {
+        try {
+            var u = api.User || {};
+            if (!('externalId' in u)) return null;
+            return String(u.externalId || '');
+        } catch (e) { return null; }
+    }
+    /* the phone must end up under the signed-in person, not beside them: binding a name while
+       the push service keeps the subscription on an anonymous identity leaves a push to that
+       name with nobody to reach, which is exactly what happened on 26 Dec */
+    function linkTo(name) {
+        var tries = 0;
+        function step() {
+            var cur = externalId();
+            /* this SDK does not say who the phone belongs to, so there is nothing to check and
+               login has already been called once above */
+            if (cur === null) return Promise.resolve(true);
+            if (cur === name) return Promise.resolve(true);
+            if (tries >= 12) return Promise.resolve(false);
+            tries++;
+            try { api.login(name); } catch (e) {}
+            return new Promise(function (r) { setTimeout(r, 250); }).then(step);
+        }
+        return step();
+    }
 
     /* "on" means one thing only: this phone holds a live subscription, confirmed by the push
        service, and that subscription belongs to the person signed in right now. Permission from
@@ -160,11 +187,15 @@
             return waitForSub();
         }).then(function (id) {
             if (!id) return 'off';
-            return post({ action: 'deviceRegister', sub: id, device: deviceLabel() }).then(function (j) {
-                var st = (j && j.state) || 'pending';
-                if (st === 'taken') return 'taken';
-                writeOwner({ name: me.name, token: me.token, subId: id, approved: st === 'approved' });
-                return st === 'approved' ? 'on' : st;
+            /* the subscription exists: now the name has to be on it, not beside it */
+            return linkTo(me.name).then(function (linked) {
+                if (!linked) return 'off';
+                return post({ action: 'deviceRegister', sub: id, device: deviceLabel() }).then(function (j) {
+                    var st = (j && j.state) || 'pending';
+                    if (st === 'taken') return 'taken';
+                    writeOwner({ name: me.name, token: me.token, subId: id, approved: st === 'approved' });
+                    return st === 'approved' ? 'on' : st;
+                });
             });
         })['catch'](function () { return 'off'; });
     }
@@ -191,7 +222,12 @@
             var me = session();
             var o = readOwner();
             if (o && me && (o.name !== me.name || o.token !== me.token)) return detach();
-            if (!me) return detach();
+            /* No session readable is not the same as "nobody is signed in here". A page that
+               loads before the session is written - or any page at all - used to opt this phone
+               out on the spot, which is how a phone that had just registered ended up
+               unsubscribed twenty seconds later. Without a session, the subscription is left
+               exactly as it is; the next sign-in binds it. */
+            if (!me) return;
         }).then(function () {
             /* first open, whoever they are: the permission is asked for at once, so notifications
                are on by default instead of hidden behind a menu nobody opens */
