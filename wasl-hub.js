@@ -596,8 +596,11 @@
         btn.type = 'button';
         btn.id = 'hub-push';
         btn.className = 'push-toggle';
+        /* A phone whose subscription is live but whose row still waits for administration shows
+           ON: the notifications really are arriving. Showing it off said the opposite of the
+           truth, and the person tapping it had nothing left to do. */
         var say = function (st) {
-            var on = st === 'on';
+            var on = st === 'on' || st === 'pending';
             var words = on
                 ? L('Notifications on', '\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a \u0645\u0641\u0639\u0651\u0644\u0629')
                 : L('Notifications off', '\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a \u0645\u062a\u0648\u0642\u0641\u0629');
@@ -607,6 +610,12 @@
             btn.setAttribute('role', 'switch');
             btn.setAttribute('aria-checked', on ? 'true' : 'false');
             btn.innerHTML = '<span class="push-knob"></span>';
+        };
+        /* the two states a person can be left in, each in two words */
+        var noteFor = function (st) {
+            if (st === 'pending') return L('Waiting for approval', '\u0628\u0627\u0646\u062a\u0638\u0627\u0631 \u0627\u0644\u0645\u0648\u0627\u0641\u0642\u0629');
+            if (st === 'refused') return L('This phone was refused', '\u0627\u0644\u062c\u0647\u0627\u0632 \u0645\u0631\u0641\u0648\u0636');
+            return '';
         };
         say(window.WASL_PUSH ? WASL_PUSH.state() : 'off');
         /* until the push service has finished loading, the switch says so and does not take a
@@ -622,24 +631,48 @@
         }
         var readyNow = !window.WASL_PUSH || !WASL_PUSH.whenReady || !!(WASL_PUSH.sdkReady && WASL_PUSH.sdkReady());
         waiting(!readyNow);
+        if (readyNow && window.WASL_PUSH) pushNote(noteFor(WASL_PUSH.state()));
+        /* the push service never arriving used to leave the switch disabled for good, which
+           reads as a switch that cannot be tapped. It gives up after ten seconds and says why. */
+        var serviceDown = function () {
+            return !!(window.WASL_PUSH && WASL_PUSH.failed && WASL_PUSH.failed());
+        };
         if (!readyNow) {
             Promise.resolve(WASL_PUSH.whenReady).then(function () {
                 waiting(false);
                 say(WASL_PUSH.state());
+                if (serviceDown()) pushNote(L('Notifications did not load. Reload the page.',
+                                              '\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a \u0644\u0645 \u062a\u064f\u062d\u0645\u0651\u0644. \u0623\u0639\u062f \u062a\u062d\u0645\u064a\u0644 \u0627\u0644\u0635\u0641\u062d\u0629.'));
             }, function () { waiting(false); say(WASL_PUSH.state()); });
         }
         btn.addEventListener('click', function () {
             if (!window.WASL_PUSH) return;
+            /* nothing to switch when the service is not there: say so instead of flipping back */
+            if (serviceDown()) {
+                pushNote(L('Notifications did not load. Reload the page.',
+                           '\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a \u0644\u0645 \u062a\u064f\u062d\u0645\u0651\u0644. \u0623\u0639\u062f \u062a\u062d\u0645\u064a\u0644 \u0627\u0644\u0635\u0641\u062d\u0629.'));
+                return;
+            }
             var was = WASL_PUSH.state() === 'on';
+            /* the shape moves under her finger, then the truth corrects it: a switch that waits
+               three seconds for a promise reads as a switch that did not take the tap */
+            say(was ? 'off' : 'on');
+            pushNote('');
             btn.disabled = true;
             var act = was ? WASL_PUSH.turnOff() : WASL_PUSH.turnOn();
             Promise.resolve(act)['catch'](function () { return 'off'; }).then(function () {
                 btn.disabled = false;
-                say(WASL_PUSH.state());
-                /* turning it on is the moment to say the permission is still refused: granted,
-                   and there is nothing to tell her, so nothing is shown */
-                if (!was && permission() !== 'granted') pushNote(blockedText());
-                else if (permission() === 'granted') pushNote('');
+                var now = WASL_PUSH.state();
+                say(now);
+                var said = noteFor(now);
+                if (said) { pushNote(said); return; }
+                if (was && now === 'on') { pushNote(L('Could not turn it off. Try again.', '\u062a\u0639\u0630\u0651\u0631 \u0627\u0644\u0625\u064a\u0642\u0627\u0641. \u062d\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062e\u0631\u0649.')); return; }
+                if (!was && now !== 'on') {
+                    pushNote(permission() !== 'granted' ? blockedText()
+                        : L('Could not turn it on. Try again.', '\u062a\u0639\u0630\u0651\u0631 \u0627\u0644\u062a\u0641\u0639\u064a\u0644. \u062d\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062e\u0631\u0649.'));
+                    return;
+                }
+                pushNote('');
             });
         });
         box.appendChild(mark);

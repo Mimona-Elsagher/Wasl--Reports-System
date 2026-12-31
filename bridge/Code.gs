@@ -18,7 +18,7 @@ var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
 var STATE_HEADER = 'الولاية / المحافظة';
-var VERSION = 106;
+var VERSION = 107;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -3767,11 +3767,21 @@ function deviceRegister(body) {
     var found = deviceBySub(sh, sub);
     if (found) {
       sh.getRange(found.row, 9).setValue(nowStamp());
-      /* a phone already given to somebody else is never handed to this person */
-      if (normText(found.person) !== normText(person) || found.role !== role) {
-        return { ok: true, version: VERSION, state: 'taken' };
+      if (normText(found.person) === normText(person) && found.role === role) {
+        return { ok: true, version: VERSION, state: found.state };
       }
-      return { ok: true, version: VERSION, state: found.state };
+      /* Administration refused this phone: that stands, whatever name signs in next. */
+      if (String(found.state || '').trim().toLowerCase() === 'refused') {
+        return { ok: true, version: VERSION, state: 'refused' };
+      }
+      /* The same phone, signed in as somebody else. The phone has just proved who it is - it
+         registered only after signing in and subscribing - so the row follows that person
+         instead of keeping a name that no longer holds this phone. Leaving the old name there
+         sent one person's lesson reminders to another person's handset. */
+      sh.getRange(found.row, 2, 1, 3).setValues([[person, role, String((body && body.device) || '').slice(0, 60)]]);
+      sh.getRange(found.row, 6, 1, 2).setValues([[nowStamp(), 'sign-in']]);
+      sh.getRange(found.row, 8).setValue('approved');
+      return { ok: true, version: VERSION, state: 'approved' };
     }
     /* her decision, 25 Dec 2026: signing in with the academy address and the password is the
        whole gate. The phone is registered to whoever signed in, with no approval queue. */

@@ -34,6 +34,18 @@
     var readyResolve = null;
     var readyPromise = new Promise(function (res) { readyResolve = res; });
     function sdkReady() { return !!api; }
+    /* The switch waits on readyPromise, and readyPromise used to be settled only from inside the
+       push service's own init. If that script never arrived - a slow network, a blocked CDN, a
+       cached page missing it - nothing settled it and the switch stayed dead forever with no word
+       on screen. Ten seconds is long enough for the service on any working connection, and short
+       enough that a person is still looking at the screen when it gives up. */
+    var readyDone = false;
+    function settleReady(v) {
+        if (readyDone) return;
+        readyDone = true;
+        if (readyResolve) readyResolve(!!v);
+    }
+    setTimeout(function () { settleReady(sdkReady()); }, 10000);
 
     function session() {
         try {
@@ -237,7 +249,7 @@
             try { perm = (window.Notification && Notification.permission) || 'default'; } catch (e) {}
             if (perm === 'default') return bind();
         })['catch'](function () {})
-          .then(function () { if (readyResolve) readyResolve(!!api); });
+          .then(function () { settleReady(sdkReady()); });
     });
 
     /* opening the app is also how a waiting phone learns it was allowed */
@@ -255,6 +267,8 @@
     }
 
     window.WASL_PUSH = { ready: true, sdkReady: sdkReady, whenReady: readyPromise,
+                         /* true when the push service never arrived: the switch can say so */
+                         failed: function () { return !api; },
                          state: state, bind: bind, forget: forget, refresh: refresh,
                          turnOff: turnOff, turnOn: turnOn };
 })();
