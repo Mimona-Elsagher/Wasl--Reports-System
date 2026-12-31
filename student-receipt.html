@@ -240,7 +240,7 @@
             g.textAlign = rtl ? 'right' : 'left';
             var x = rtl ? PAGE_W - pad : pad, y = 46;
             g.fillStyle = '#8e733f'; g.font = '700 19px ' + FONT;
-            g.textAlign = 'center'; g.fillText(L('Wasl System', 'وصل سيستم'), PAGE_W / 2, y);
+            g.textAlign = 'center'; g.fillText('Wasl System', PAGE_W / 2, y);
             y += 26; g.fillStyle = '#3d2c1d'; g.font = '700 21px ' + FONT;
             g.fillText(r.name, PAGE_W / 2, y);
             y += 20; g.strokeStyle = '#e6d9be'; g.lineWidth = 1.5;
@@ -250,6 +250,7 @@
             groups.forEach(function (grp) {
                 var meta = KINDS.filter(function (k) { return k.k === grp.k; })[0];
                 g.fillStyle = '#8e733f'; g.font = '700 13.5px ' + FONT;
+                g.textAlign = rtl ? 'right' : 'left';
                 g.fillText(L(meta.en, meta.ar), x, y);
                 y += 20;
                 g.fillStyle = '#3d2c1d'; g.font = '600 13px ' + FONT;
