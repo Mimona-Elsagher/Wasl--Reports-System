@@ -80,6 +80,7 @@
     <script src="wasl-lang.js"></script>
     <script src="wasl-session.js?v=2"></script>
     <script src="wasl-token.js?v=4"></script>
+    <script src="wasl-acc.js?v=1"></script>
     <script src="wasl-config.js"></script>
     <script src="wasl-pdf.js?v=1"></script>
     <script src="wasl-build.js?v=28"></script>
@@ -87,9 +88,15 @@
     (function () {
         var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
         if (!role || (role.role !== 'admin' && role.role !== 'support')) { location.replace('hub.html'); return; }
+        /* support reaches the money only after the accounting password: back to the door */
+        if (window.WASL_ACC && WASL_ACC.locked()) { location.replace('accounting.html'); return; }
 
         function L(en, ar) { return (window.WASL_LANG && WASL_LANG.get() === 'ar') ? ar : en; }
         function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+        /* support reaches the money through the accounting door: its token travels with the request */
+        function acc() {
+            try { return (window.WASL_ACC && WASL_ACC.token && WASL_ACC.token()) || ''; } catch (e) { return ''; }
+        }
         function post(body) {
             return fetch((window.WASL_CONFIG || {}).SCRIPT_URL, {
                 method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body)
@@ -132,19 +139,42 @@
             el.className = 'msg' + (t ? (ok ? ' ok' : ' err') : '');
         }
 
+        function paintNames(names) {
+            var sel = document.getElementById('who');
+            sel.innerHTML = names.map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join('');
+            if (!names.length) msg(L('No students in the list.', 'مفيش طلاب في القائمة.'), false);
+            return names.length;
+        }
+        function sortNames(a, b) { return String(a).localeCompare(String(b), 'ar'); }
+        /* the students come from the Student tab, through the same call the receipts page makes */
         function fillStudents() {
-            return post({ action: 'list', kind: 'student' }).then(function (j) {
-                var names = (j && j.names) || [];
-                var sel = document.getElementById('who');
-                sel.innerHTML = names.map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join('');
-                if (!names.length) msg(L('No students in the list.', 'مفيش طلاب في القائمة.'), false);
-            })['catch'](function () { msg(L('Could not load the list.', 'تعذّر تحميل القائمة.'), false); });
+            return post({ action: 'receiptNames', __role: role.role, __staff: role.name || '', acc: acc() })
+                .then(function (j) {
+                    var names = (j && j.students) || [];
+                    if (names.length) { paintNames(names.slice().sort(sortNames)); return; }
+                    return fromLessons();
+                })
+                ['catch'](function () { return fromLessons(); });
+        }
+        /* and if that list cannot be read, the lessons still carry every student name */
+        function fromLessons() {
+            return post({ action: 'lessonList', __role: role.role, __staff: role.name || '', acc: acc() })
+                .then(function (j) {
+                    allLessons = (j && j.lessons) || [];
+                    var seen = {}, out = [];
+                    allLessons.forEach(function (x) {
+                        var n = String(x.student || '').trim();
+                        if (n && !seen[n]) { seen[n] = 1; out.push(n); }
+                    });
+                    if (!paintNames(out.sort(sortNames))) msg(L('Could not load the list.', 'تعذّر تحميل القائمة.'), false);
+                })
+                ['catch'](function () { msg(L('Could not load the list.', 'تعذّر تحميل القائمة.'), false); });
         }
 
         function lessonsOf(name) {
             var mine = allLessons.filter(function (x) { return String(x.student || '') === String(name); });
             if (mine.length) return Promise.resolve(mine);
-            return post({ action: 'lessonList' }).then(function (j) {
+            return post({ action: 'lessonList', __role: role.role, __staff: role.name || '', acc: acc() }).then(function (j) {
                 allLessons = (j && j.lessons) || [];
                 return allLessons.filter(function (x) { return String(x.student || '') === String(name); });
             });
