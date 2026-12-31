@@ -46,6 +46,7 @@
         #paper { background: #fff; border: 1px solid #efe4cf; border-radius: 18px; padding: 16px; margin-bottom: 14px; }
         #paper h2 { font-size: 16px; margin: 0 0 2px; color: var(--dark-gold); }
         #paper .who { font-size: 15px; font-weight: 800; margin: 0 0 12px; }
+        #paper .nozone { font-size: 12px; font-weight: 700; color: #a33; margin: -6px 0 12px; }
         .grp { margin-bottom: 14px; }
         .grp h3 { font-size: 13.5px; margin: 0 0 6px; color: var(--dark-gold); border-bottom: 1px solid #efe4cf; padding-bottom: 5px; }
         .grp .ln { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; padding: 5px 0; }
@@ -82,6 +83,7 @@
     <script src="wasl-token.js?v=4"></script>
     <script src="wasl-acc.js?v=1"></script>
     <script src="wasl-config.js"></script>
+    <script src="wasl-time.js?v=3"></script>
     <script src="wasl-pdf.js?v=1"></script>
     <script src="wasl-build.js?v=29"></script>
     <script>
@@ -102,13 +104,40 @@
                 method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body)
             }).then(function (r) { return r.json(); });
         }
+        /* the receipt goes to the student, so every time on it is read on the student's own
+           place, never on the office clock. A lesson stored as an instant is moved to that place;
+           an old row that was written on the office clock is turned into an instant there first. */
+        function clockOf(x, zone) {
+            var use = zone || (window.WASL_TIME ? WASL_TIME.STAFF_ZONE : 'Africa/Cairo');
+            var ms = (window.WASL_TIME && WASL_TIME.orderMs) ? WASL_TIME.orderMs(x) : 0;
+            var p = ms && window.WASL_TIME ? WASL_TIME.partsIn(new Date(ms), use) : null;
+            if (!p) return { day: dmy(x.date), time: String(x.time || ''), ms: ms };
+            var two = function (n) { return (n < 10 ? '0' : '') + n; };
+            return { day: two(p.d) + '/' + two(p.m) + '/' + p.y, time: two(p.h) + ':' + two(p.mi), ms: ms };
+        }
+        /* the place administration stored for this student; empty when nothing is stored */
+        function loadZone(name) {
+            studentZone = ''; studentZoneLabel = '';
+            return post({ action: 'zoneList', __role: role.role, __staff: role.name || '', acc: acc() })
+                .then(function (j) {
+                    var all = (j && (j.zones || j.places)) || [];
+                    for (var i = 0; i < all.length; i++) {
+                        if (String(all[i].role || '') === 'student' && String(all[i].name || '') === String(name)) {
+                            studentZone = String(all[i].zone || '');
+                            studentZoneLabel = String(all[i].zone_label || '');
+                            break;
+                        }
+                    }
+                })
+                ['catch'](function () {});
+        }
         /* day first in both languages, the way the whole app writes a date */
         function dmy(s) {
             var m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
             return m ? (m[3] + '/' + m[2] + '/' + m[1]) : String(s || '');
         }
         var KINDS = [
-            { k: 'done', en: 'Lessons that took place', ar: 'الحصص التي تمت', pickEn: 'Took place', pickAr: 'تمت' },
+            { k: 'done', en: 'Lessons that took place', ar: 'الحصص التي تمت', pickEn: 'Done', pickAr: 'تمت' },
             { k: 'apologized', en: 'Apologised by the student', ar: 'المعتذر عنها من الطالب', pickEn: 'Student apology', pickAr: 'اعتذار الطالب' },
             { k: 'teacher-apology', en: 'Apologised by the teacher', ar: 'المعتذر عنها من المعلم', pickEn: 'Teacher apology', pickAr: 'اعتذار المعلم' },
             { k: 'absent', en: 'Student absent', ar: 'غياب الطالب', pickEn: 'Student absent', pickAr: 'غياب الطالب' },
@@ -117,6 +146,8 @@
         var chosen = { done: true, apologized: true, 'teacher-apology': true, absent: true, 'teacher-absent': true };
         var allLessons = [];
         var shown = null;
+        var studentZone = '';       /* the place stored for the student: the clock the receipt is read on */
+        var studentZoneLabel = '';
 
         function paintStatic() {
             document.getElementById('title').textContent = L('Student receipt', 'وصل الطالب');
@@ -189,15 +220,21 @@
             btn.disabled = true;
             msg(L('Loading…', 'جارٍ التحميل…'), true);
             lessonsOf(name).then(function (rows) {
+                return loadZone(name).then(function () { return rows; });
+            }).then(function (rows) {
                 btn.disabled = false;
                 var groups = want.map(function (k) {
                     var list = rows.filter(function (x) { return String(x.status || '') === k; })
-                        .sort(function (a, b) { return (String(a.date) + String(a.time)) < (String(b.date) + String(b.time)) ? -1 : 1; });
+                        .map(function (x) {
+                            var c = clockOf(x, studentZone);
+                            return { day: c.day, time: c.time, teacher: String(x.teacher || ''), ms: c.ms };
+                        })
+                        .sort(function (a, b) { return a.ms - b.ms; });
                     return { k: k, list: list };
                 });
                 var total = groups.reduce(function (n, g) { return n + g.list.length; }, 0);
                 if (!total) { document.getElementById('paper').hidden = true; document.getElementById('share').hidden = true; msg(L('Nothing to show for that choice.', 'مفيش حصص بالاختيار ده.'), false); return; }
-                shown = { name: name, groups: groups };
+                shown = { name: name, groups: groups, noZone: !studentZone };
                 paintPaper(shown);
                 msg(L(total + ' lessons', total + ' حصة'), true);
             })['catch'](function () {
@@ -208,11 +245,13 @@
 
         function paintPaper(r) {
             var box = document.getElementById('paper');
-            var head = '<h2>' + esc(L('Lessons receipt', 'وصل الحصص')) + '</h2><p class="who">' + esc(r.name) + '</p>';
+            var head = '<h2>' + esc(L('Lessons receipt', 'وصل الحصص')) + '</h2><p class="who">' + esc(r.name) + '</p>'
+                + (r.noZone ? '<p class="nozone">' + esc(L('No time zone saved for this student. Times are Egypt time.',
+                                                          'مفيش توقيت مسجل للطالب. الأوقات بتوقيت مصر.')) + '</p>' : '');
             var body = r.groups.filter(function (g) { return g.list.length; }).map(function (g) {
                 var meta = KINDS.filter(function (x) { return x.k === g.k; })[0];
                 var lines = g.list.map(function (x) {
-                    return '<div class="ln"><span>' + esc(dmy(x.date)) + '</span><span class="d">'
+                    return '<div class="ln"><span>' + esc(x.day) + '</span><span class="d">'
                         + esc(x.time || '') + ' · ' + esc(x.teacher || '') + '</span></div>';
                 }).join('');
                 return '<div class="grp"><h3>' + esc(L(meta.en, meta.ar)) + '</h3>' + lines + '</div>';
@@ -226,8 +265,9 @@
         var FONT = '"Tajawal", "Segoe UI", Tahoma, sans-serif';
         var PAGE_W = 420, SCALE = 3;
         function canvasOf(r) {
-            var pad = 26, headH = 132, lineH = 26, grpH = 34, footH = 54;
+            var pad = 26, lineH = 26, grpH = 34, footH = 54;
             var rtl = !!(window.WASL_LANG && WASL_LANG.get() === 'ar');
+            var headH = r.noZone ? 154 : 132;
             var lines = 0, groups = r.groups.filter(function (g) { return g.list.length; });
             groups.forEach(function (g) { lines += g.list.length; });
             var H = headH + groups.length * grpH + lines * lineH + footH;
@@ -243,6 +283,11 @@
             g.textAlign = 'center'; g.fillText('Wasl System', PAGE_W / 2, y);
             y += 26; g.fillStyle = '#3d2c1d'; g.font = '700 21px ' + FONT;
             g.fillText(r.name, PAGE_W / 2, y);
+            /* a student with no place stored is never shown a time as if it were his own */
+            if (r.noZone) {
+                y += 18; g.fillStyle = '#a33'; g.font = '700 12px ' + FONT;
+                g.fillText(L('No time zone saved · Egypt time', 'مفيش توقيت مسجل · بتوقيت مصر'), PAGE_W / 2, y);
+            }
             y += 20; g.strokeStyle = '#e6d9be'; g.lineWidth = 1.5;
             g.beginPath(); g.moveTo(pad, y); g.lineTo(PAGE_W - pad, y); g.stroke();
             y += 26;
@@ -255,7 +300,7 @@
                 y += 20;
                 g.fillStyle = '#3d2c1d'; g.font = '600 13px ' + FONT;
                 grp.list.forEach(function (it) {
-                    var left = dmy(it.date);
+                    var left = it.day;
                     var right = String(it.time || '') + ' · ' + String(it.teacher || '');
                     g.textAlign = rtl ? 'right' : 'left';
                     g.fillText(left, x, y);
