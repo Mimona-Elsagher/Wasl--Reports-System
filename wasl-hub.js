@@ -653,7 +653,10 @@
                            '\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a \u0644\u0645 \u062a\u064f\u062d\u0645\u0651\u0644. \u0623\u0639\u062f \u062a\u062d\u0645\u064a\u0644 \u0627\u0644\u0635\u0641\u062d\u0629.'));
                 return;
             }
-            var was = WASL_PUSH.state() === 'on';
+            /* what the shape shows is what the tap must act on: a phone shown on - including a
+               live subscription still waiting for approval - turns off when tapped */
+            var wasSt = WASL_PUSH.state();
+            var was = wasSt === 'on' || wasSt === 'pending';
             /* the shape moves under her finger, then the truth corrects it: a switch that waits
                three seconds for a promise reads as a switch that did not take the tap */
             say(was ? 'off' : 'on');

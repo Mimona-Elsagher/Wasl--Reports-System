@@ -167,7 +167,11 @@ function pushSend_(live, payload) {
        when no phone matches the name - a phone that is opted out, or one whose push service
        identity is not the person's. Treating that as success hid exactly that fault on
        26 Dec, so it is a failure here and it says so in the execution log. */
-    out.ok = out.recipients > 0;
+    /* OneSignal answers a real, delivered send to an alias with recipients 0 - measured on
+       31 Dec: the create call said 0 recipients while the dashboard said 1 sent, 1 delivered.
+       So the send counts when the service accepted it and named a message, and it fails when the
+       service itself says it reached nobody ("All included players are not subscribed"). */
+    out.ok = !!out.id && !out.errors;
   }
   if (!out.ok) {
     console.error('Wasl push reached nobody: HTTP ' + code + ', recipients ' + out.recipients

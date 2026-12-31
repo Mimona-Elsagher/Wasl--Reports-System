@@ -18,7 +18,7 @@ var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
 var STATE_HEADER = 'الولاية / المحافظة';
-var VERSION = 107;
+var VERSION = 108;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -3840,8 +3840,13 @@ function deviceForget(body) {
     if (me && his !== normText(me) && !(mine && his === normText(mine))) {
       return { ok: true, version: VERSION, removed: false };
     }
-    sh.deleteRow(d.row);
-    return { ok: true, version: VERSION, removed: true };
+    /* Her rule: notifications are access, not a queue. A phone that turns them off keeps its
+       row - it is only marked off, so nothing is sent to it - and turning them back on puts the
+       same row back to approved with no administration step. Deleting the row threw away that
+       history and made the phone look new on the next tap. */
+    sh.getRange(d.row, 8).setValue('off');
+    sh.getRange(d.row, 9).setValue(nowStamp());
+    return { ok: true, version: VERSION, removed: false, state: 'off' };
   } finally {
     lock.releaseLock();
   }
