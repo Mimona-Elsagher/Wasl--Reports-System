@@ -134,9 +134,9 @@ function digestBody_(lessons, lang) {
   var parts = [];
   for (var i = 0; i < lessons.length && i < 4; i++) {
     var t = timeInCairo_(lessons[i].start);
-    parts.push(lang === 'ar'
-      ? '\u0645\u0639 ' + lessons[i].student + ' ' + t
-      : 'With ' + lessons[i].student + ' ' + t);
+    /* the time first, then the student: a name first ran into the Arabic around it and read
+       as one word ("مع Haroun Alqirsh 10:00") - her decision, 31 Dec */
+    parts.push(t + ' ' + lessons[i].student);
   }
   var extra = lessons.length - 4;
   if (extra > 0) parts.push(lang === 'ar' ? '\u0648' + extra + ' \u063a\u064a\u0631\u0647\u0627' : '+' + extra + ' more');
