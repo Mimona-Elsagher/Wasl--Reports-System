@@ -124,10 +124,18 @@
         var o = readOwner();
         var id = subId();
         if (!id || !optedIn()) return 'off';
-        if (!o || o.name !== me.name || o.token !== me.token || o.subId !== id) return 'off';
-        /* bound is not enough: administration has to allow this phone first */
-        if (o.approved !== true) return o.approved === false ? 'refused' : 'pending';
-        return 'on';
+        /* The token is renewed on a session refresh, and comparing it made the same person look
+           like a different person: the switch then read off and the phone was detached. The name
+           and the subscription are what identify a phone's owner; the token is not. */
+        if (!o || o.name !== me.name || o.subId !== id) return 'off';
+        /* the bridge's own words, one to one: approved = on, off = the person turned it off,
+           refused = administration refused this phone, anything else = waiting for approval.
+           'off' is not a refusal and must never be read as one. */
+        var st = String(o.state || (o.approved === true ? 'approved' : ''));
+        if (st === 'refused' || st === 'rejected') return 'refused';
+        if (st === 'off') return 'off';
+        if (st === 'approved') return 'on';
+        return 'pending';
     }
 
     /* a phone that belonged to someone else is detached: its subscription is opted out and the
@@ -189,7 +197,7 @@
         /* the ask may already be running from the tap itself */
         var asking = asked || null;
         /* another person was on this phone: detach them before this one is bound */
-        var first = (o && (o.name !== me.name || o.token !== me.token)) ? detach() : Promise.resolve();
+        var first = (o && o.name !== me.name) ? detach() : Promise.resolve();
         return first.then(function () {
             return asking || askPermissionNow();
         }).then(function () {
@@ -205,7 +213,7 @@
                 return post({ action: 'deviceRegister', sub: id, device: deviceLabel() }).then(function (j) {
                     var st = (j && j.state) || 'pending';
                     if (st === 'taken') return 'taken';
-                    writeOwner({ name: me.name, token: me.token, subId: id, approved: st === 'approved' });
+                    writeOwner({ name: me.name, token: me.token, subId: id, state: st, approved: st === 'approved' });
                     return st === 'approved' ? 'on' : st;
                 });
             });
@@ -233,7 +241,8 @@
                is not the one this phone was registered to, the old one is detached at once */
             var me = session();
             var o = readOwner();
-            if (o && me && (o.name !== me.name || o.token !== me.token)) return detach();
+            /* only a different person detaches this phone, never a renewed token */
+            if (o && me && o.name !== me.name) return detach();
             /* No session readable is not the same as "nobody is signed in here". A page that
                loads before the session is written - or any page at all - used to opt this phone
                out on the spot, which is how a phone that had just registered ended up
@@ -260,6 +269,7 @@
         if (!me || !o || o.subId !== id) return Promise.resolve(state());
         return post({ action: 'deviceState', sub: id }).then(function (j) {
             var st = (j && j.state) || 'none';
+            o.state = st;
             o.approved = st === 'approved';
             writeOwner(o);
             return state();

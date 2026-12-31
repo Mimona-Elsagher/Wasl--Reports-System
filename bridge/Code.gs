@@ -18,7 +18,7 @@ var HEADER = 'الاسم';
 var REPORT_HEADERS = ['التاريخ', 'المعلم', 'الطالب', 'التقرير', 'وقت الإضافة', 'بواسطة', 'lesson_id'];
 var ADDED_HEADER = 'وقت الإضافة';
 var STATE_HEADER = 'الولاية / المحافظة';
-var VERSION = 110;
+var VERSION = 111;
 
 /* ---------------- three files instead of one ---------------- */
 /* The names, the reports and the settings can each live in their own spreadsheet.
@@ -3768,6 +3768,16 @@ function deviceRegister(body) {
     if (found) {
       sh.getRange(found.row, 9).setValue(nowStamp());
       if (normText(found.person) === normText(person) && found.role === role) {
+        /* The same phone registering again is the phone turning its notifications back on:
+           an 'off' row comes back to approved with no administration step. A refusal stands. */
+        if (String(found.state || '').trim().toLowerCase() === 'refused') {
+          return { ok: true, version: VERSION, state: 'refused' };
+        }
+        if (String(found.state || '').trim().toLowerCase() !== 'approved') {
+          sh.getRange(found.row, 6, 1, 2).setValues([[nowStamp(), 'sign-in']]);
+          sh.getRange(found.row, 8).setValue('approved');
+          return { ok: true, version: VERSION, state: 'approved' };
+        }
         return { ok: true, version: VERSION, state: found.state };
       }
       /* Administration refused this phone: that stands, whatever name signs in next. */
