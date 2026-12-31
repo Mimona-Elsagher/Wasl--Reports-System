@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" id="html-root">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wasl System</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="apple-mobile-web-app-title" content="Wasl System">
+    <script>
+    (function () {
+        try {
+            if (/[?&]t=/.test(location.search)) return;
+            var p = location.pathname.split('/').pop() || 'index.html';
+            var q = (location.search ? location.search + '&t=' : '?t=') + Date.now() + (location.hash || '');
+            location.replace(p + q);
+        } catch (e) {}
+    })();
+    </script>
+    <style>
+        :root { --gold: #b4975a; --dark-gold: #8e733f; --brown: #4a3d2a; --cream: #fbf7ef; }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: var(--cream); font-family: -apple-system, "Segoe UI", Tahoma, sans-serif; color: var(--brown); }
+        .app-shell { max-width: 720px; margin: 0 auto; padding: 18px 16px 40px; }
+        .top-row { display: flex; justify-content: space-between; margin-bottom: 14px; }
+        .pill { padding: 8px 14px; border-radius: 999px; border: 1.5px solid var(--gold); background: #fff;
+                color: var(--dark-gold); font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+        h1 { font-size: 20px; margin: 0 0 4px; }
+        .sub { font-size: 13px; color: var(--dark-gold); margin: 0 0 16px; }
+        .card { background: #fff; border: 1px solid #efe4cf; border-radius: 18px; padding: 14px; margin-bottom: 14px; }
+        .fld { display: block; font-size: 12.5px; font-weight: 700; color: var(--dark-gold); margin-bottom: 6px; }
+        select { width: 100%; padding: 11px; border: 1.5px solid #e2d6bd; border-radius: 12px;
+                 font-family: inherit; font-size: 15px; background: #fff; color: var(--brown); }
+        .picks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+        .pick { display: flex; align-items: center; gap: 8px; border: 1.5px solid #e2d6bd; border-radius: 12px;
+                padding: 10px 11px; font-size: 13.5px; font-weight: 600; background: #fffdf8; cursor: pointer; }
+        .pick input { width: 18px; height: 18px; margin: 0; accent-color: var(--dark-gold); }
+        .go { width: 100%; padding: 13px; border: none; border-radius: 14px; background: var(--gold); color: #fff;
+              font-family: inherit; font-size: 15px; font-weight: 800; cursor: pointer; margin-top: 12px; }
+        .go:disabled { opacity: .55; }
+        .msg { font-size: 13px; margin-top: 10px; min-height: 18px; }
+        .msg.err { color: #a33; }
+        .msg.ok { color: #2e6b3e; }
+        #paper { background: #fff; border: 1px solid #efe4cf; border-radius: 18px; padding: 16px; margin-bottom: 14px; }
+        #paper h2 { font-size: 16px; margin: 0 0 2px; color: var(--dark-gold); }
+        #paper .who { font-size: 15px; font-weight: 800; margin: 0 0 12px; }
+        .grp { margin-bottom: 14px; }
+        .grp h3 { font-size: 13.5px; margin: 0 0 6px; color: var(--dark-gold); border-bottom: 1px solid #efe4cf; padding-bottom: 5px; }
+        .grp .ln { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; padding: 5px 0; }
+        .grp .ln .d { color: #7a6a4d; font-variant-numeric: tabular-nums; }
+        .share { width: 100%; padding: 13px; border: 1.5px solid var(--gold); border-radius: 14px; background: #fff;
+                 color: var(--dark-gold); font-family: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+        .empty { font-size: 13.5px; color: var(--dark-gold); }
+    </style>
+</head>
+<body>
+    <div class="app-shell">
+        <div class="top-row">
+            <button type="button" class="pill" id="back">↩ Back</button>
+            <button type="button" class="pill" id="lang-btn">العربية</button>
+        </div>
+        <h1 id="title">Student receipt</h1>
+        <p class="sub" id="sub">Pick the student and the lessons to show.</p>
+
+        <div class="card">
+            <label class="fld" id="lbl-who" for="who">Student</label>
+            <select id="who"></select>
+            <label class="fld" id="lbl-picks" style="margin-top:14px">Which lessons</label>
+            <div class="picks" id="picks"></div>
+            <button type="button" class="go" id="show">Show the receipt</button>
+            <div class="msg" id="msg"></div>
+        </div>
+
+        <div id="paper" hidden></div>
+        <button type="button" class="share" id="share" hidden>📤 Save or share</button>
+    </div>
+
+    <script src="wasl-lang.js"></script>
+    <script src="wasl-session.js?v=2"></script>
+    <script src="wasl-token.js?v=4"></script>
+    <script src="wasl-config.js"></script>
+    <script src="wasl-pdf.js?v=1"></script>
+    <script src="wasl-build.js?v=28"></script>
+    <script>
+    (function () {
+        var role = window.WASL_SESSION ? WASL_SESSION.read() : null;
+        if (!role || (role.role !== 'admin' && role.role !== 'support')) { location.replace('hub.html'); return; }
+
+        function L(en, ar) { return (window.WASL_LANG && WASL_LANG.get() === 'ar') ? ar : en; }
+        function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+        function post(body) {
+            return fetch((window.WASL_CONFIG || {}).SCRIPT_URL, {
+                method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body)
+            }).then(function (r) { return r.json(); });
+        }
+        /* day first in both languages, the way the whole app writes a date */
+        function dmy(s) {
+            var m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+            return m ? (m[3] + '/' + m[2] + '/' + m[1]) : String(s || '');
+        }
+        var KINDS = [
+            { k: 'done', en: 'Lessons that took place', ar: 'الحصص التي تمت', pickEn: 'Took place', pickAr: 'تمت' },
+            { k: 'apologized', en: 'Apologised by the student', ar: 'المعتذر عنها من الطالب', pickEn: 'Student apology', pickAr: 'اعتذار الطالب' },
+            { k: 'teacher-apology', en: 'Apologised by the teacher', ar: 'المعتذر عنها من المعلم', pickEn: 'Teacher apology', pickAr: 'اعتذار المعلم' },
+            { k: 'absent', en: 'Student absent', ar: 'غياب الطالب', pickEn: 'Student absent', pickAr: 'غياب الطالب' },
+            { k: 'teacher-absent', en: 'Teacher absent', ar: 'غياب المعلم', pickEn: 'Teacher absent', pickAr: 'غياب المعلم' }
+        ];
+        var chosen = { done: true, apologized: true, 'teacher-apology': true, absent: true, 'teacher-absent': true };
+        var allLessons = [];
+        var shown = null;
+
+        function paintStatic() {
+            document.getElementById('title').textContent = L('Student receipt', 'وصل الطالب');
+            document.getElementById('sub').textContent = L('Pick the student and the lessons to show.', 'اختاري الطالب والحصص اللي تظهر في الوصل.');
+            document.getElementById('lbl-who').textContent = L('Student', 'الطالب');
+            document.getElementById('lbl-picks').textContent = L('Which lessons', 'أي حصص');
+            document.getElementById('show').textContent = L('Show the receipt', 'اعرض الوصل');
+            document.getElementById('share').textContent = L('📤 Save or share', '📤 حفظ أو مشاركة');
+            document.getElementById('back').textContent = L('↩ Back', '↩ رجوع');
+            document.getElementById('lang-btn').textContent = L('العربية', 'English');
+            document.getElementById('picks').innerHTML = KINDS.map(function (x) {
+                return '<label class="pick"><input type="checkbox" data-k="' + x.k + '"' + (chosen[x.k] ? ' checked' : '') + '>'
+                    + '<span>' + esc(L(x.pickEn, x.pickAr)) + '</span></label>';
+            }).join('');
+        }
+
+        function msg(t, ok) {
+            var el = document.getElementById('msg');
+            el.textContent = t || '';
+            el.className = 'msg' + (t ? (ok ? ' ok' : ' err') : '');
+        }
+
+        function fillStudents() {
+            return post({ action: 'list', kind: 'student' }).then(function (j) {
+                var names = (j && j.names) || [];
+                var sel = document.getElementById('who');
+                sel.innerHTML = names.map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join('');
+                if (!names.length) msg(L('No students in the list.', 'مفيش طلاب في القائمة.'), false);
+            })['catch'](function () { msg(L('Could not load the list.', 'تعذّر تحميل القائمة.'), false); });
+        }
+
+        function lessonsOf(name) {
+            var mine = allLessons.filter(function (x) { return String(x.student || '') === String(name); });
+            if (mine.length) return Promise.resolve(mine);
+            return post({ action: 'lessonList' }).then(function (j) {
+                allLessons = (j && j.lessons) || [];
+                return allLessons.filter(function (x) { return String(x.student || '') === String(name); });
+            });
+        }
+
+        function build() {
+            var name = document.getElementById('who').value;
+            if (!name) { msg(L('Pick a student.', 'اختاري الطالب.'), false); return; }
+            var want = KINDS.filter(function (x) { return chosen[x.k]; }).map(function (x) { return x.k; });
+            if (!want.length) { msg(L('Pick at least one kind.', 'اختاري نوع واحد على الأقل.'), false); return; }
+            var btn = document.getElementById('show');
+            btn.disabled = true;
+            msg(L('Loading…', 'جارٍ التحميل…'), true);
+            lessonsOf(name).then(function (rows) {
+                btn.disabled = false;
+                var groups = want.map(function (k) {
+                    var list = rows.filter(function (x) { return String(x.status || '') === k; })
+                        .sort(function (a, b) { return (String(a.date) + String(a.time)) < (String(b.date) + String(b.time)) ? -1 : 1; });
+                    return { k: k, list: list };
+                });
+                var total = groups.reduce(function (n, g) { return n + g.list.length; }, 0);
+                if (!total) { document.getElementById('paper').hidden = true; document.getElementById('share').hidden = true; msg(L('Nothing to show for that choice.', 'مفيش حصص بالاختيار ده.'), false); return; }
+                shown = { name: name, groups: groups };
+                paintPaper(shown);
+                msg(L(total + ' lessons', total + ' حصة'), true);
+            })['catch'](function () {
+                btn.disabled = false;
+                msg(L('Could not build the receipt, try again.', 'تعذّر تجهيز الوصل، حاول مرة أخرى.'), false);
+            });
+        }
+
+        function paintPaper(r) {
+            var box = document.getElementById('paper');
+            var head = '<h2>' + esc(L('Lessons receipt', 'وصل الحصص')) + '</h2><p class="who">' + esc(r.name) + '</p>';
+            var body = r.groups.filter(function (g) { return g.list.length; }).map(function (g) {
+                var meta = KINDS.filter(function (x) { return x.k === g.k; })[0];
+                var lines = g.list.map(function (x) {
+                    return '<div class="ln"><span>' + esc(dmy(x.date)) + '</span><span class="d">'
+                        + esc(x.time || '') + ' · ' + esc(x.teacher || '') + '</span></div>';
+                }).join('');
+                return '<div class="grp"><h3>' + esc(L(meta.en, meta.ar)) + '</h3>' + lines + '</div>';
+            }).join('');
+            box.innerHTML = head + body;
+            box.hidden = false;
+            document.getElementById('share').hidden = false;
+        }
+
+        /* the receipt drawn on a canvas is the file: what she shares is what she sees */
+        var FONT = '"Tajawal", "Segoe UI", Tahoma, sans-serif';
+        var PAGE_W = 420, SCALE = 3;
+        function canvasOf(r) {
+            var pad = 26, headH = 132, lineH = 26, grpH = 34, footH = 54;
+            var rtl = !!(window.WASL_LANG && WASL_LANG.get() === 'ar');
+            var lines = 0, groups = r.groups.filter(function (g) { return g.list.length; });
+            groups.forEach(function (g) { lines += g.list.length; });
+            var H = headH + groups.length * grpH + lines * lineH + footH;
+            var cv = document.createElement('canvas');
+            cv.width = Math.round(PAGE_W * SCALE); cv.height = Math.round(H * SCALE);
+            var g = cv.getContext('2d');
+            g.scale(SCALE, SCALE);
+            g.fillStyle = '#ffffff'; g.fillRect(0, 0, PAGE_W, H);
+            g.direction = rtl ? 'rtl' : 'ltr';
+            g.textAlign = rtl ? 'right' : 'left';
+            var x = rtl ? PAGE_W - pad : pad, y = 46;
+            g.fillStyle = '#8e733f'; g.font = '700 19px ' + FONT;
+            g.textAlign = 'center'; g.fillText(L('Wasl System', 'وصل سيستم'), PAGE_W / 2, y);
+            y += 26; g.fillStyle = '#3d2c1d'; g.font = '700 21px ' + FONT;
+            g.fillText(r.name, PAGE_W / 2, y);
+            y += 20; g.strokeStyle = '#e6d9be'; g.lineWidth = 1.5;
+            g.beginPath(); g.moveTo(pad, y); g.lineTo(PAGE_W - pad, y); g.stroke();
+            y += 26;
+            g.textAlign = rtl ? 'right' : 'left';
+            groups.forEach(function (grp) {
+                var meta = KINDS.filter(function (k) { return k.k === grp.k; })[0];
+                g.fillStyle = '#8e733f'; g.font = '700 13.5px ' + FONT;
+                g.fillText(L(meta.en, meta.ar), x, y);
+                y += 20;
+                g.fillStyle = '#3d2c1d'; g.font = '600 13px ' + FONT;
+                grp.list.forEach(function (it) {
+                    var left = dmy(it.date);
+                    var right = String(it.time || '') + ' · ' + String(it.teacher || '');
+                    g.textAlign = rtl ? 'right' : 'left';
+                    g.fillText(left, x, y);
+                    g.textAlign = rtl ? 'left' : 'right';
+                    g.fillText(right, rtl ? pad : PAGE_W - pad, y);
+                    y += lineH - 6;
+                });
+                y += 14;
+            });
+            return cv;
+        }
+        function fileOf(r) {
+            var cv = canvasOf(r);
+            var bytes = window.WASL_PDF.fromJpeg(cv.toDataURL('image/jpeg', 0.94), PAGE_W, cv.height / SCALE, cv.width, cv.height);
+            return new File([bytes], 'wasl-lessons-' + r.name.replace(/\s+/g, '-') + '.pdf', { type: 'application/pdf' });
+        }
+        function shareIt() {
+            if (!shown) return;
+            var file;
+            try { file = fileOf(shown); } catch (e) { window.print(); return; }
+            var canFiles = !!(navigator.canShare && navigator.share && navigator.canShare({ files: [file] }));
+            if (!canFiles) { window.print(); return; }
+            navigator.share({ files: [file], title: file.name }).catch(function (err) {
+                if (err && err.name === 'NotAllowedError') window.print();
+            });
+        }
+
+        paintStatic();
+        document.getElementById('picks').addEventListener('change', function (ev) {
+            var k = ev.target.getAttribute('data-k');
+            if (!k) return;
+            chosen[k] = ev.target.checked;
+        });
+        document.getElementById('show').addEventListener('click', build);
+        document.getElementById('share').addEventListener('click', shareIt);
+        document.getElementById('back').addEventListener('click', function () { location.href = 'hub.html'; });
+        document.getElementById('lang-btn').addEventListener('click', function () {
+            if (window.WASL_LANG) WASL_LANG.toggle();
+            paintStatic();
+            if (shown) paintPaper(shown);
+        });
+        try { if (document.fonts && document.fonts.load) { document.fonts.load('700 19px Tajawal'); document.fonts.load('600 13px Tajawal'); } } catch (e) {}
+        fillStudents();
+    })();
+    </script>
+</body>
+</html>
