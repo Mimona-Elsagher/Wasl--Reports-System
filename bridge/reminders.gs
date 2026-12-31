@@ -140,7 +140,9 @@ function digestBody_(lessons, lang) {
   }
   var extra = lessons.length - 4;
   if (extra > 0) parts.push(lang === 'ar' ? '\u0648' + extra + ' \u063a\u064a\u0631\u0647\u0627' : '+' + extra + ' more');
-  return parts.join(' \u00b7 ');
+  /* one lesson per line, a real newline between them: her decision, 31 Dec - a dot between two
+     lessons read as one long sentence on the phone */
+  return parts.join('\n');
 }
 
 function pushSend_(live, payload) {
